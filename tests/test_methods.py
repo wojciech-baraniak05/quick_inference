@@ -11,6 +11,7 @@ from conftest import (T, all_vote_states, check_batch_equals_online, full_vote,
 from scipy.stats import betabinom, norm
 from sklearn.ensemble import RandomForestClassifier
 
+import data_paths
 from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, Own, generate_table,
                      ib_pruning)
 from methods.base import fast_trees
@@ -95,8 +96,7 @@ def test_ib_p_same_matches_beta_binomial(t0, t1, T_):
 def test_ib_stored_table_matches_regenerated(table_dir):
     """Plik z repozytorium jest tym, co liczy generate_table (zmiana rekurencji albo
     konwencji remisu rozjechałaby oba)."""
-    stored, pi = load_table(ib_pruning.Path(__file__).resolve().parents[1]
-                            / "data" / "tablice" / "T51_L2_pi95.npz")
+    stored, pi = load_table(data_paths.TABLE_DIR / "T51_L2_pi95.npz")
     fresh, pi_fresh = load_table(generate_table(51, 2, 0.95))
     np.testing.assert_array_equal(fresh, stored)
     assert pi == pi_fresh == 0.95

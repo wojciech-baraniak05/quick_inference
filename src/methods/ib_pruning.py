@@ -13,10 +13,10 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier
 
+from data_paths import ROOT, TABLE_DIR
+
 from .base import (MULTICLASS, MULTICLASS_SUFFIX, ORDER_SUFFIX, BoolArray, IntArray, Multiclass,
                    Order, SequentialPruning, check_choice, pi_tag, stop_pair, stop_pair_one)
-
-TABLE_DIR = Path(__file__).resolve().parents[2] / "data" / "tablice"
 
 Votes = tuple[int, ...]         # liczba głosów na każdą klasę
 
@@ -84,8 +84,8 @@ def load_table(table: str | Path, hint: str = "") -> tuple[IntArray, float]:
     """(threshold, pi) z pliku .npz; ścieżka względna jest liczona od data/tablice/."""
     path = TABLE_DIR / table                        # ścieżka bezwzględna zostaje bez zmian
     if not path.exists():
-        root = TABLE_DIR.parents[1]                 # w komunikacie ścieżka względem repozytorium
-        shown = path.relative_to(root).as_posix() if path.is_relative_to(root) else path
+        # w komunikacie ścieżka względem repozytorium
+        shown = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path
         raise FileNotFoundError(f"threshold table not found: {shown}{hint}")
     return _load_npz(str(path))
 

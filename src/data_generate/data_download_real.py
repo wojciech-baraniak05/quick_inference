@@ -1,5 +1,6 @@
 """Pobiera rzeczywiste zbiory danych z repozytorium UCI do data/real_data/."""
 import io
+import sys
 import urllib.request
 import zipfile
 from collections.abc import Hashable, Sequence
@@ -7,7 +8,9 @@ from pathlib import Path
 
 import pandas as pd
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "real_data"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from data_paths import REAL_DIR as DATA_DIR  # noqa: E402
+
 UCI = "https://archive.ics.uci.edu/static/public"
 
 

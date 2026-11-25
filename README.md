@@ -534,6 +534,7 @@ analysis/                    all analysis of the results (run from the repositor
   stat_tests.py              McNemar, Wilcoxon pairs, Friedman + Nemenyi, Holm
 src/
   config.py                  reads config.toml
+  data_paths.py              data directories (data/generated, real_data, results, tablice)
   methods/                   inference methods, one module each
     base.py                  InferenceMethod interface, FastTree (tree evaluation without
                              scikit-learn's per-call validation), FixedVoting (fixed tree

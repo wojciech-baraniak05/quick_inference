@@ -252,7 +252,7 @@ z założeń nie była potrzebna. Uwaga: `rf_sklearn` to soft voting, `full_voti
   razem 32 pliki, więc liczba ≥ 20 jest spełniona;
 - pokrywane cechy: zbalansowane / niezbalansowane (`imbalanced`, `rare_event`,
   `multi_rare_class`) ✅, cechy zależne (`collinear_unscaled`, `reg_collinear`) ✅,
-  dane rzeczywiste ✅ (po jednym na typ zadania; dodatkowe w `data/real_data/extra_time_data/`);
+  dane rzeczywiste ✅ (po jednym na typ zadania);
 - **braki danych ❌**: żaden zbiór nie zawiera wartości `NaN`. Mechanizm jest gotowy
   (`FastTree` używa `tree_.apply`, który stosuje kierunek braków z treningu scikit-learn),
   ale nie ma zbioru ani testu, który by to sprawdzał (założenie o odtworzeniu reguły

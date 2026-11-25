@@ -584,8 +584,8 @@ Dostępne zbiory i ich liczba klas (liczba klas jest istotna, patrz rozdz. 8):
 | `real_data/multiclass/shuttle` | 7 | 58 000 |
 | `generated/regression/*` (8 plików), `real_data/regression/gas_turbine` | regresja | 1 000 – 500 000; wymagają `task = "regression"` |
 
-Folder `data/real_data/extra_time_data/` (MetroPT, WISDM, czujniki gazu) zawiera surowe pliki
-dodane ręcznie. Kod ich nie używa.
+Katalogi danych (`data/generated`, `data/real_data`, `data/results`, `data/tablice`) są
+zdefiniowane w jednym miejscu: `src/data_paths.py`.
 
 ### 6.2. Tablice progów (`data/tablice/T{T}_L{l}_pi{pi·100}.npz`)
 

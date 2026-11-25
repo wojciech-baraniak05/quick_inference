@@ -8,10 +8,10 @@ import pyarrow.parquet as pq
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
+from data_paths import DATA_DIR
 from methods.base import FloatArray, Forest, Task
 
 TASKS: tuple[Task, ...] = get_args(Task)
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 
 def find_datasets(paths: Iterable[str]) -> list[Path]:

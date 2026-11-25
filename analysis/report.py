@@ -36,12 +36,12 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import evaluation as ev  # noqa: E402
+import evaluation as ev  # noqa: E402  (dokłada src do sys.path)
 import stat_tests as st  # noqa: E402
+from data_paths import REPORT_DIR, RESULTS_DIR  # noqa: E402
 
-DEFAULT_OUT = ev.ROOT / "data" / "results" / "report"
-DEFAULT_FILES = [ev.ROOT / "data" / "results" / "classification_all.parquet",
-                 ev.ROOT / "data" / "results" / "regression.parquet"]
+DEFAULT_OUT = REPORT_DIR
+DEFAULT_FILES = [RESULTS_DIR / "classification_all.parquet", RESULTS_DIR / "regression.parquet"]
 
 # metryki testów WF-07: (kolumna, scenariusz: "speed" = --speed-mode, większa = lepsza, log)
 TEST_METRICS = [("speedup_vs_full", "speed", True, True), ("agree_full", "batch", True, False)]

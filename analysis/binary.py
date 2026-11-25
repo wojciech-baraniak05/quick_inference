@@ -45,10 +45,11 @@ for _p in (ROOT / "src", ROOT / "analysis"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+from data_paths import RESULTS_DIR  # noqa: E402
 from metrics import REF_FULL, REF_RF, compute_metrics  # noqa: E402
 
-FULL_FILE = ROOT / "data" / "results" / "classification_all.parquet"
-TEST_FILE = ROOT / "data" / "results" / "binary_test.parquet"
+FULL_FILE = RESULTS_DIR / "classification_all.parquet"
+TEST_FILE = RESULTS_DIR / "binary_test.parquet"
 RESULTS_FILE = TEST_FILE            # FULL_FILE: pełna analiza (wszystkie seedy)
 TEST_SEEDS = [1, 2, 3]              # seedy w pliku testowym
 REBUILD_TEST = False                # True: plik testowy od nowa (np. po nowym przebiegu)

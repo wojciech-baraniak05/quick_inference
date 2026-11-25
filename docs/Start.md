@@ -27,6 +27,7 @@ część drzew** (wczesny stop), i jak często taki skrócony wynik zgadza się 
 |---|---|---|
 | [[config]] | `src/config.py` | wczytuje i waliduje `config.toml` |
 | [[testing]] | `src/testing.py` | skrypt główny benchmarku |
+| [[data_paths]] | `src/data_paths.py` | katalogi danych (`data/...`) w jednym miejscu |
 
 ### Metody inferencji (`src/methods/`)
 | Notatka | Plik | Rola |

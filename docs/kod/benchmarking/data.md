@@ -6,7 +6,8 @@ aliases: [data.py]
 
 # data — `src/benchmarking/data.py`
 
-Zbiory danych i trening lasu do benchmarku. `DATA_DIR` = `<repo>/data`, `TASKS` =
+Zbiory danych i trening lasu do benchmarku. `DATA_DIR` = `<repo>/data` (z [[data_paths]]),
+`TASKS` =
 `("classification", "regression")`.
 
 ## find_datasets
