@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pandas as pd
+import pyarrow.parquet as pq
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
@@ -25,6 +26,20 @@ def find_datasets(paths: Iterable[str]) -> list[Path]:
         else:
             raise FileNotFoundError(f"dataset not found: {p}")
     return files
+
+
+def dataset_path(path: str | Path) -> str:
+    """Ścieżka zbioru do pliku wyników: względem data/ (np. "generated/binary/imbalanced.parquet"),
+    a dla pliku spoza data/ bezwzględna. Odróżnia zbiory o tej samej nazwie z różnych folderów."""
+    path = Path(path).resolve()
+    return (path.relative_to(DATA_DIR) if path.is_relative_to(DATA_DIR) else path).as_posix()
+
+
+def dropped_columns(path: str | Path, drop_columns: Iterable[str]) -> list[str]:
+    """Kolumny z drop_columns, które load_dataset faktycznie pominie w tym pliku (bez
+    wczytywania danych, ze schematu Parquet)."""
+    names = set(pq.read_schema(path).names)
+    return [c for c in drop_columns if c in names]
 
 
 def load_dataset(path: str | Path,

@@ -619,7 +619,8 @@ obejmuje też stare przebiegi.
 | Kolumny | Znaczenie |
 |---|---|
 | `dataset`, `seed` | zbiór i powtórzenie |
-| `task`, `n_trees`, `max_depth`, `val_size`, `sklearn_soft_voting`, `T`, `l`, `n_test`, `n_online`, `n_repeats` | ustawienia przebiegu (metadane z `testing.py` i `Benchmark`) |
+| `dataset_path`, `task`, `n_trees`, `max_depth`, `test_size`, `val_size`, `drop_columns`, `forest_data`, `n_train`, `sklearn_soft_voting`, `T`, `l`, `n_test`, `n_online`, `n_repeats` | ustawienia przebiegu (metadane z `testing.py` i `Benchmark`) |
+| `config`, `git_rev` | pochodzenie wiersza: plik konfiguracji i commit (z `-dirty` przy niezacommitowanych zmianach); nie rozróżniają przebiegów |
 | `mode`, `method` | scenariusz (`batch` / `online`) i metoda |
 | `pi`, `delta` | poziom ufności i tolerancja metody (puste, gdy metoda ich nie ma) |
 | `time_s` | czas predykcji wszystkich próbek scenariusza (mediana z `n_repeats`) |
@@ -629,9 +630,13 @@ obejmuje też stare przebiegi.
 **Zapis.** Po każdym przebiegu (zbiór, seed) plik jest pisany od nowa przez plik
 tymczasowy i podmianę, więc przerwany benchmark zostawia policzone przebiegi. Nowy wiersz
 zastępuje zapisany wiersz z tymi samymi ustawieniami przebiegu, scenariuszem i metodą;
-reszta zostaje. Przebiegi z innymi ustawieniami (np. inne `max_depth` albo `val_size`)
-dopisują się obok, a metoda dodana później dołącza do zapisanych przebiegów tego samego
-zbioru i seeda. Nie ma wznawiania: ponowne uruchomienie liczy wszystko od początku.
+reszta zostaje. Przebiegi z innymi ustawieniami (np. inne `max_depth`, `val_size` albo
+`test_size`) dopisują się obok, a metoda dodana później dołącza do zapisanych przebiegów tego samego
+zbioru i seeda. Nie ma wznawiania: ponowne uruchomienie liczy wszystko od początku. Plik
+zapisany starszą wersją benchmarku nie ma części kolumn przebiegu (np. `test_size`,
+`dataset_path`); nowe wiersze nie zastąpią wtedy starych, tylko dopiszą się obok, o czym
+`testing.py` ostrzega (`UserWarning`). Wtedy najlepiej podać nowy `out_file` albo przenieść
+stary plik.
 
 **Podsumowanie** (z katalogu głównego; domyślnie plik z `out_file`, można podać inny):
 

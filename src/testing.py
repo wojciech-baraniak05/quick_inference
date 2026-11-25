@@ -15,7 +15,8 @@ from sklearn.model_selection import train_test_split
 
 import config as cfg
 from benchmarking import (DATA_DIR, Benchmark, BenchmarkSuite, ForestMethods, check_modes,
-                          find_datasets, load_dataset, train_forest)
+                          code_version, dataset_path, dropped_columns, find_datasets,
+                          load_dataset, train_forest)
 from methods import build_methods, methods_for_forest, uses_val
 
 # %%
@@ -41,8 +42,12 @@ elif any(uses_val(m) for m in _methods):
 else:
     FORESTS, SPLIT_METHODS = ["train"], True
 datasets = find_datasets(cfg.DATASETS)
+# pochodzenie wierszy w pliku wyników (nie należy do tożsamości przebiegu, storage.py)
+CONFIG_NAME = (cfg.CONFIG_PATH.relative_to(cfg.ROOT).as_posix()
+               if cfg.CONFIG_PATH.is_relative_to(cfg.ROOT) else str(cfg.CONFIG_PATH))
+GIT_REV = code_version(cfg.ROOT)
 
-print(f"config: {cfg.CONFIG_PATH}")
+print(f"config: {cfg.CONFIG_PATH} | code: {GIT_REV or 'unknown (no git)'}")
 print(f"task={cfg.TASK} | {len(datasets)} datasets | seeds={cfg.SEEDS} | "
       f"modes={','.join(MODES)}")
 print(f"forest: {cfg.N_TREES} trees, max_depth={cfg.MAX_DEPTH} | "
@@ -68,6 +73,7 @@ skipped: set[tuple[str, str]] = set()      # (metoda, błąd) już zgłoszone: r
 for path in datasets:
     X, y = load_dataset(path, cfg.DROP_COLUMNS)
     forest = cfg.forest_params(path.stem)      # [forest] z nadpisaniami dla tego zbioru
+    dropped = ",".join(dropped_columns(path, cfg.DROP_COLUMNS))  # "" = wszystkie kolumny
 
     for seed in cfg.SEEDS:
         X_train, X_test, y_train, y_test = train_test_split(
@@ -106,13 +112,16 @@ for path in datasets:
                 continue
 
             b = Benchmark(m, X_test, y_test,
-                          metadata={"dataset": path.stem, "seed": seed, "task": cfg.TASK,
+                          metadata={"dataset": path.stem, "dataset_path": dataset_path(path),
+                                    "seed": seed, "task": cfg.TASK,
                                     "n_trees": forest["n_trees"],
                                     "max_depth": forest["max_depth"],
-                                    "val_size": cfg.VAL_SIZE,
+                                    "test_size": cfg.TEST_SIZE, "val_size": cfg.VAL_SIZE,
+                                    "drop_columns": dropped,
                                     # na czym uczono las i ile miał próbek uczących
                                     "forest_data": forest_data, "n_train": len(X_f),
-                                    "sklearn_soft_voting": cfg.SKLEARN_SOFT_VOTING},
+                                    "sklearn_soft_voting": cfg.SKLEARN_SOFT_VOTING,
+                                    "config": CONFIG_NAME, "git_rev": GIT_REV},
                           n_online=cfg.N_ONLINE, n_repeats=cfg.N_REPEATS,
                           save_proba=cfg.SAVE_PROBA)
             b.run(modes=MODES)

@@ -9,7 +9,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from benchmarking import Benchmark, BenchmarkSuite, ForestMethods, store_runs
+from benchmarking import (DATA_DIR, Benchmark, BenchmarkSuite, ForestMethods, code_version,
+                          dataset_path, dropped_columns, run_columns, store_runs)
 from benchmarking import suite as suite_module
 from methods import (METHOD_TYPES, FullAveraging, FullVoting, Glee, IBPruning, IBRegression,
                      SklearnRF, SklearnRFReg, build_method, build_methods, methods_for_forest)
@@ -196,8 +197,34 @@ def test_store_runs_missing_column_in_old_rows_counts_as_none(tmp_path):
     store_runs(path, [frame(val_size=None, time_s=3.0)])
     table = pd.read_parquet(path)
     assert len(table) == 2 and (table["time_s"] == 3.0).all()
-    store_runs(path, [frame(val_size=0.1)])         # inna wartość: dopisany obok
+    # inna wartość: dopisany obok, z ostrzeżeniem o wierszach bez tej kolumny (starszy plik)
+    with pytest.warns(UserWarning, match=r"without run columns \['val_size'\]"):
+        store_runs(path, [frame(val_size=0.1)])
     assert len(pd.read_parquet(path)) == 4
+
+
+def test_store_runs_ignores_provenance_in_identity(tmp_path):
+    # ten sam przebieg z innego configu i commita zastępuje zapisany, bez ostrzeżenia
+    path = tmp_path / "r.parquet"
+    store_runs(path, [frame(config="config.toml", git_rev="aaa", test_size=0.3)])
+    store_runs(path, [frame(config="configs/x.toml", git_rev="bbb", test_size=0.3, time_s=2.0)])
+    table = pd.read_parquet(path)
+    assert len(table) == 2 and (table["git_rev"] == "bbb").all()
+    assert "git_rev" not in run_columns(table) and "config" not in run_columns(table)
+    store_runs(path, [frame(test_size=0.2)])        # inny podział: osobny przebieg
+    assert len(pd.read_parquet(path)) == 4
+
+
+def test_code_version_and_dataset_ids(tmp_path):
+    rev = code_version(ROOT)
+    assert rev is None or len(rev.removesuffix("-dirty")) == 12
+    assert code_version(tmp_path) is None           # nie repozytorium
+    f = DATA_DIR / "generated" / "binary" / "x.parquet"
+    assert dataset_path(f) == "generated/binary/x.parquet"
+    assert dataset_path(tmp_path / "y.parquet") == (tmp_path / "y.parquet").resolve().as_posix()
+    data = tmp_path / "d.parquet"
+    pd.DataFrame({"f0": [1.0], "year": [2020], "target": [0]}).to_parquet(data)
+    assert dropped_columns(data, ["year", "CO"]) == ["year"]
 
 
 def test_suite_retries_failed_write(tmp_path, monkeypatch, capsys):

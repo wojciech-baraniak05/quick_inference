@@ -710,16 +710,22 @@ w każdym przebiegu inną tolerancję. Metryki regresji: rozdz. 9.6.
 wiersze o tej samej tożsamości i dopisuje nowe, a potem zapisuje całość przez plik
 tymczasowy i podmianę. Tożsamość wiersza to wartości wszystkich kolumn przebiegu (spoza
 `ROW_COLS` i `ARRAY_COLS`, czyli `dataset`, `seed` i ustawienia) oraz `mode` i `method`;
-brak kolumny (starszy przebieg) liczy się jako `None`. Stąd:
+brak kolumny (starszy przebieg) liczy się jako `None`. Do kolumn przebiegu należą m.in.
+`dataset_path` (ścieżka zbioru względem `data/`), `test_size` i `drop_columns`, więc zmiana
+podziału albo pominiętych kolumn nie nadpisuje wyników. `config` i `git_rev`
+(`PROVENANCE_COLS`) opisują pochodzenie wiersza i do tożsamości nie należą. Stąd:
 
 - powtórzenie z tymi samymi ustawieniami zastępuje wiersze metod, które policzyło,
   a wiersze innych metod tego przebiegu zostają,
 - przebieg z innymi ustawieniami (np. `max_depth`, `val_size`) dopisuje się obok,
+- nowe kolumny przebiegu w pliku starszego formatu: wiersze bez nich zostają obok nowych
+  (`UserWarning`); lepiej zacząć nowy `out_file`,
 - `date` nie należy do tożsamości: w jednym przebiegu mogą być wiersze z różnych
   uruchomień. Las i podział zależą tylko od seeda i ustawień, więc predykcje są
   porównywalne; czasy już mniej.
 
-`run_columns(df)` zwraca kolumny przebiegu (wszystkie spoza `ROW_COLS` i `ARRAY_COLS`);
+`run_columns(df)` zwraca kolumny przebiegu (wszystkie spoza `ROW_COLS`, `ARRAY_COLS`,
+`PROBA_COLS` i `PROVENANCE_COLS`);
 korzysta z niej też analiza.
 
 Formaty plików wynikowych: [instrukcja.md, rozdz. 6.3](instrukcja.md).

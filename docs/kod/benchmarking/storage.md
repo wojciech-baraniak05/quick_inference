@@ -16,16 +16,27 @@ Wiersz = (przebieg, scenariusz, metoda); tylko dane surowe.
 | `ARRAY_COLS` | `y_true`, `y_pred`, `n_used` — tablice, wartość na próbkę |
 | `PROBA_COLS` | `y_proba`, `proba_classes` — opcjonalne: rozkład głosów (n · l, `float32`, tylko klasyfikacja / `batch` / `save_proba`) i kolejność jego kolumn; tylko do metryk |
 | `ROW_COLS` | `mode`, `method`, `pi`, `delta`, `time_s`, `date` — zmieniają się w obrębie przebiegu |
-| kolumny przebiegu | wszystkie pozostałe: `dataset`, `seed`, `task`, `T`, `l`, `n_trees`, `max_depth`, `val_size`, `forest_data`, … |
+| `PROVENANCE_COLS` | `config`, `git_rev` — skąd pochodzi wiersz (plik konfiguracji, [[#code_version]]) |
+| kolumny przebiegu | wszystkie pozostałe: `dataset`, `dataset_path`, `seed`, `task`, `T`, `l`, `n_trees`, `max_depth`, `test_size`, `val_size`, `drop_columns`, `forest_data`, `n_train`, … |
 
 `date` należy do `ROW_COLS`, bo metoda może być doliczona w późniejszym uruchomieniu.
+`config` i `git_rev` nie należą do tożsamości przebiegu: ten sam przebieg z innego configu
+albo commita zastępuje zapisany.
 
 ## run_columns
 ```python
 def run_columns(df) -> list[str]
 ```
-Kolumny przebiegu: wszystko spoza `ROW_COLS`, `ARRAY_COLS` i `PROBA_COLS`. Używana przez
+Kolumny przebiegu: wszystko spoza `ROW_COLS`, `ARRAY_COLS`, `PROBA_COLS` i `PROVENANCE_COLS`. Używana przez
 [[metrics#compute_metrics]], [[summary#group_columns]].
+
+## code_version
+```python
+def code_version(root) -> str | None
+```
+Skrócony (12 znaków) hash `HEAD` repozytorium `root`, z dopiskiem `-dirty`, gdy śledzone pliki
+mają niezacommitowane zmiany; `None` bez gita albo poza repozytorium. Zapisywany w kolumnie
+`git_rev` przez [[testing]].
 
 ## proba_matrix
 ```python
@@ -52,6 +63,9 @@ Dopisuje przebiegi ([[benchmark#to_frame]]) do pliku:
    przebiegu z obu tabel + `mode` + `method`. Stare wiersze o tym samym kluczu są
    **zastępowane**, pozostałe zostają — także metody, których nowy przebieg nie liczył,
    i przebiegi z innymi ustawieniami (np. inne `max_depth`).
+   Gdy nowa ramka ma kolumny przebiegu, których zapisane wiersze nie mają (plik ze starszej
+   wersji benchmarku), `UserWarning`: takie wiersze liczą się jako inne przebiegi i zostają
+   obok nowych, więc formaty lepiej trzymać w osobnych plikach (`out_file`).
 3. Brak czegokolwiek do zapisu → `ValueError`.
 4. Zapis do `<plik>.tmp` i atomowa podmiana (`replace`) — przerwany zapis nie psuje pliku.
 

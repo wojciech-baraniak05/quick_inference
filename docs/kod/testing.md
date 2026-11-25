@@ -63,8 +63,10 @@ dla każdego pliku:
 - Błędy `ValueError` / `FileNotFoundError` w `add_method` (np. brak tablicy IB, za dużo
   stanów HYPER, `calib="val"` bez zbioru walidacyjnego) **pomijają metodę** z komunikatem
   pokazanym raz na parę (metoda, błąd).
-- Metadane przebiegu: `dataset, seed, task, n_trees, max_depth, val_size, forest_data,
-  n_train, sklearn_soft_voting` — razem z polami z [[benchmark#Benchmark — konstruktor]] stają się
+- Metadane przebiegu: `dataset, dataset_path, seed, task, n_trees, max_depth, test_size,
+  val_size, drop_columns` (kolumny faktycznie pominięte w tym pliku), `forest_data, n_train,
+  sklearn_soft_voting`, a do tego pochodzenie: `config` (ścieżka configu względem katalogu
+  głównego) i `git_rev` ([[storage#code_version]]) — razem z polami z [[benchmark#Benchmark — konstruktor]] stają się
   kolumnami przebiegu w pliku ([[storage#run_columns]]).
 
 ## Komórka 4: zapis

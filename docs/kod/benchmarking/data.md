@@ -18,6 +18,21 @@ Każda ścieżka jest względna do `data/`:
 - plik → ten plik,
 - nie istnieje → `FileNotFoundError`.
 
+## dataset_path
+```python
+def dataset_path(path) -> str
+```
+Ścieżka zbioru do kolumny `dataset_path` pliku wyników: względem `data/`
+(np. `generated/binary/imbalanced.parquet`), dla pliku spoza `data/` bezwzględna. Odróżnia
+zbiory o tej samej nazwie pliku z różnych folderów (`dataset` to tylko nazwa bez `.parquet`).
+
+## dropped_columns
+```python
+def dropped_columns(path, drop_columns) -> list[str]
+```
+Kolumny z `drop_columns`, które [[#load_dataset]] faktycznie pominie w tym pliku — ze schematu
+Parquet, bez wczytywania danych. Zapisywane w kolumnie `drop_columns` (po przecinku).
+
 ## load_dataset
 ```python
 def load_dataset(path, drop_columns=()) -> (X, y)
