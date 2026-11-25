@@ -28,23 +28,24 @@ except ImportError:                                 # bez IPython: zwykły wydru
 
 
 def _find_root() -> Path:
-    """Katalog główny repozytorium (ten z src/analysis): od pliku, a w Interactive Window,
-    gdzie __file__ bywa nieustawione, od katalogu roboczego w górę."""
+    """Katalog główny repozytorium (ten z analysis/metrics.py): od pliku, a w Interactive
+    Window, gdzie __file__ bywa nieustawione, od katalogu roboczego w górę."""
     starts = [Path(__file__).resolve().parent] if "__file__" in globals() else []
     starts.append(Path.cwd().resolve())
     for start in starts:
         for p in (start, *start.parents):
-            if (p / "src" / "analysis" / "metrics.py").exists():
+            if (p / "analysis" / "metrics.py").exists() and (p / "src").is_dir():
                 return p
-    raise FileNotFoundError("repository root (directory with src/analysis) not found")
+    raise FileNotFoundError("repository root (directory with analysis/ and src/) not found")
 
 
 ROOT = _find_root()
-# src na początek ścieżki: "import analysis" ma trafić w src/analysis, nie w ten katalog
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
+# analysis/ (metrics, tradeoff) i src (benchmarking, methods) na początek ścieżki
+for _p in (ROOT / "src", ROOT / "analysis"):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
-from analysis.metrics import REF_FULL, REF_RF, compute_metrics  # noqa: E402
+from metrics import REF_FULL, REF_RF, compute_metrics  # noqa: E402
 
 FULL_FILE = ROOT / "data" / "results" / "classification_all.parquet"
 TEST_FILE = ROOT / "data" / "results" / "binary_test.parquet"
@@ -244,7 +245,7 @@ if RESULTS_FILE == TEST_FILE and (REBUILD_TEST or not TEST_FILE.exists()):
 print(f"results: {RESULTS_FILE}")
 
 # %% [markdown]
-# ## 2. Wczytanie, metryki z src/analysis, kompletność przebiegów
+# ## 2. Wczytanie, metryki z metrics.py, kompletność przebiegów
 
 # %%
 raw = pd.read_parquet(RESULTS_FILE)
@@ -268,7 +269,7 @@ if not complete.all():
 if REF not in METHODS:
     raise ValueError(f"{REF} not in the results: no reference for agreement and tests")
 
-m = compute_metrics(raw)                            # src/analysis: ten sam indeks co raw
+m = compute_metrics(raw)                            # metrics.py: ten sam indeks co raw
 T = int(raw["T"].iloc[0])
 MODES = list(dict.fromkeys(raw["mode"]))
 EARLY = [x for x in METHODS if x not in (REF, REF_RF)]   # metody wczesnego zatrzymania

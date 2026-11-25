@@ -1,7 +1,8 @@
 # Pełny przebieg klasyfikacji: wszystkie metody klasyfikacyjne na syntetycznych zbiorach
 # binarnych i wieloklasowych. Uruchomienie z src/:
 #   python testing.py ../configs/classification_all.toml
-#   python -m analysis.summary ../data/results/classification_all.parquet
+# podsumowanie z katalogu głównego:
+#   python analysis/summary.py data/results/classification_all.parquet
 # Opis kluczy: config.toml w katalogu głównym i README (sekcja Configuration).
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)

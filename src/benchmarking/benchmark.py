@@ -15,17 +15,20 @@ from .modes import SUPPORTED_MODES, Mode, check_modes
 
 class Benchmark:
     """Uruchamia metody z ForestMethods w wybranych scenariuszach i zbiera surowe wyniki:
-    predykcje, liczby odpytanych drzew i czasy. Metryk nie liczy (to robi src/analysis)."""
+    predykcje, liczby odpytanych drzew i czasy. Metryk nie liczy (to robi analysis/)."""
 
     def __init__(self, models: ForestMethods, X_test: ArrayLike, y_test: ArrayLike,
                  metadata: Mapping[str, Any] | None = None, n_online: int = 500,
-                 n_repeats: int = 1) -> None:
+                 n_repeats: int = 1, save_proba: bool = True) -> None:
         self.models: ForestMethods | None = models
         self.X_test: NDArray[Any] | None = np.asarray(X_test)
         self.y_test: Labels = np.asarray(y_test)
         self.n_test = len(self.X_test)
         self.n_online = min(n_online, self.n_test)
         self.n_repeats = n_repeats
+        # klasyfikacja, batch: rozkład głosów odpytanych drzew w wynikach (tylko do metryk,
+        # liczony poza pomiarem czasu: ForestMethods.run(proba=True))
+        self.save_proba = save_proba
         self.T, self.classes = models.T, models.classes
         self.task: Task = models.task
         self.names: list[str] = []
@@ -41,6 +44,7 @@ class Benchmark:
         self.Y_pred: dict[Mode, Labels] = {}
         self.N_used: dict[Mode, IntArray] = {}
         self.times: dict[Mode, FloatArray] = {}
+        self.proba: dict[Mode, NDArray[np.float32]] = {}
 
     def _snapshot_methods(self, models: ForestMethods) -> None:
         self.names = list(models.names)
@@ -60,8 +64,12 @@ class Benchmark:
             self.metadata["deltas"] = self.deltas
         for mode in check_modes(modes):
             Y, N, t = self.models.run(self.X_test[: self._n(mode)], mode=mode,
-                                      n_repeats=self.n_repeats)
+                                      n_repeats=self.n_repeats, proba=self.save_proba)
             self.Y_pred[mode], self.N_used[mode], self.times[mode] = Y, N, t
+            if mode in self.models.proba:
+                self.proba[mode] = self.models.proba[mode]
+            else:
+                self.proba.pop(mode, None)
         return self
 
     def release(self) -> Self:
@@ -73,15 +81,20 @@ class Benchmark:
     def to_frame(self) -> pd.DataFrame:
         """Surowe wyniki w układzie pliku wyników (storage.py): wiersz na (scenariusz, metoda),
         kolumny to metadane przebiegu, mode, method, pi, delta, time_s i tablice y_true,
-        y_pred, n_used."""
+        y_pred, n_used. Gdy w scenariuszu liczono rozkład głosów (save_proba, klasyfikacja,
+        batch), dochodzą y_proba (spłaszczone (n, l), float32) i proba_classes."""
         # listy i słowniki metadanych (methods, deltas) są już wierszami i kolumnami pi, delta
         run = {k: v for k, v in self.metadata.items() if not isinstance(v, (list, dict))}
         rows = []
         for mode, Y in self.Y_pred.items():
             y_true = self.y_test[: Y.shape[1]]
             for i, name in enumerate(self.names):
-                rows.append({**run, "mode": mode, "method": name,
-                             "pi": self.pi_levels.get(name), "delta": self.deltas.get(name),
-                             "time_s": float(self.times[mode][i]), "y_true": y_true,
-                             "y_pred": Y[i], "n_used": self.N_used[mode][i]})
+                row = {**run, "mode": mode, "method": name,
+                       "pi": self.pi_levels.get(name), "delta": self.deltas.get(name),
+                       "time_s": float(self.times[mode][i]), "y_true": y_true,
+                       "y_pred": Y[i], "n_used": self.N_used[mode][i]}
+                if mode in self.proba:
+                    row["y_proba"] = self.proba[mode][i].ravel()
+                    row["proba_classes"] = self.classes
+                rows.append(row)
         return pd.DataFrame(rows)

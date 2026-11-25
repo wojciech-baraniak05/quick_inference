@@ -13,8 +13,8 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (MULTICLASS, ORDER_SUFFIX, BoolArray, IntArray, Multiclass, Order,
-                   SequentialPruning, pi_tag, stop_pair, stop_pair_one)
+from .base import (MULTICLASS, MULTICLASS_SUFFIX, ORDER_SUFFIX, BoolArray, IntArray, Multiclass,
+                   Order, SequentialPruning, check_choice, pi_tag, stop_pair, stop_pair_one)
 
 TABLE_DIR = Path(__file__).resolve().parents[2] / "data" / "tablice"
 
@@ -105,9 +105,7 @@ class IBPruning(SequentialPruning):
                  table: str | Path | None = None, name: str | None = None,
                  order: Order = "fixed", seed: int | None = None,
                  multiclass: Multiclass = "full") -> None:
-        if multiclass not in MULTICLASS:
-            raise ValueError(f"{type(self).__name__}: multiclass must be one of {MULTICLASS}, "
-                             f"got {multiclass!r}")
+        check_choice(type(self).__name__, "multiclass", multiclass, MULTICLASS)
         self.multiclass = multiclass
         if table is not None:
             threshold, pi = load_table(table)
@@ -115,10 +113,11 @@ class IBPruning(SequentialPruning):
             raise ValueError(f"{type(self).__name__}: give pi, table or threshold")
         self._threshold = None if threshold is None else np.asarray(threshold)
         self.pi = pi
-        if name is None:
-            name = f"IB_pi{pi_tag(pi)}" if pi is not None else "ib_pruning"
-            name += ("_pair" if multiclass == "pair" else "") + ORDER_SUFFIX.get(order, "")
         super().__init__(name, order=order, seed=seed)
+
+    def _default_name(self) -> str:
+        base = f"IB_pi{pi_tag(self.pi)}" if self.pi is not None else "ib_pruning"
+        return base + MULTICLASS_SUFFIX[self.multiclass] + ORDER_SUFFIX[self.order]
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,

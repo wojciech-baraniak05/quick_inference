@@ -65,11 +65,11 @@ sequenceDiagram
 ```
 
 Metrics are not part of the benchmark. They are computed afterwards, from the file, by
-`src/analysis` (`python -m analysis.summary` from `src/`):
+`analysis/` (`python analysis/summary.py` from the repository root):
 
 ```mermaid
 sequenceDiagram
-  participant U as python -m<br/>analysis.summary
+  participant U as python<br/>analysis/summary.py
   participant P as data/results/<br/>binary.parquet
   participant A as analysis<br/>metrics
 
@@ -93,4 +93,4 @@ sequenceDiagram
 | Stop thresholds (`threshold`, `voters`) | each method's `fit`: IB from a `.npz` table, HYPER/OWN/MARGIN from out-of-bag predictions on `X_train` (or, with `calib = "val"`, predictions on `X_val`), GLEE from `T` and `pi` | `predict_batch` / `predict_one` |
 | `Y_pred, N_used, times` (one row per method) | `ForestMethods.run` on `X_test` | `Benchmark.to_frame` |
 | Raw rows (settings, `pi`, `delta`, `time_s`, `y_true`, `y_pred`, `n_used`) | `Benchmark.to_frame()` | `store_runs` (`benchmarking/storage.py`), which writes them to the results `.parquet` |
-| Metrics table (accuracy, f1, `agree_*`, `speedup_vs_*`, `trees_*`) | `analysis.compute_metrics` from the results file | `analysis.summary`: tables and the `agree_full` vs `pi` check; own analysis |
+| Metrics table (accuracy, f1, `agree_*`, `speedup_vs_*`, `trees_*`) | `compute_metrics` (`analysis/metrics.py`) from the results file | `analysis/summary.py`: tables and the `agree_full` vs `pi` check; own analysis |

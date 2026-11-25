@@ -7,7 +7,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import CALIB_SUFFIX, Calib, FixedVoting, FloatArray, IntArray, check_calib
+from .base import CALIB_SUFFIX, CALIBS, Calib, FixedVoting, FloatArray, IntArray, check_choice
 from .oob import oob_predictions, sample_rows
 from .validation import val_predictions
 
@@ -111,12 +111,13 @@ class MarginEarlyStop(FixedVoting):
     def __init__(self, k: float = 0.0, ranking: Ranking = "mean_d_m",
                  n_calib: int | None = 20000, name: str | None = None,
                  calib: Calib = "oob") -> None:
-        if ranking not in RANKINGS:
-            raise ValueError(f"{type(self).__name__}: unknown ranking {ranking!r}, "
-                             f"expected one of {RANKINGS}")
-        check_calib(type(self).__name__, calib)
+        check_choice(type(self).__name__, "ranking", ranking, RANKINGS)
+        check_choice(type(self).__name__, "calib", calib, CALIBS)
         self.k, self.ranking, self.n_calib, self.calib = k, ranking, n_calib, calib
-        super().__init__(name or f"MARGIN_k{k:g}{CALIB_SUFFIX[calib]}")
+        super().__init__(name)
+
+    def _default_name(self) -> str:
+        return f"MARGIN_k{self.k:g}{CALIB_SUFFIX[self.calib]}"
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,

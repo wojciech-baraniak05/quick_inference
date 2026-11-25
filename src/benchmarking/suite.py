@@ -11,7 +11,7 @@ from .storage import store_runs
 
 class BenchmarkSuite:
     """Dopisuje każdy dodany benchmark do pliku wyników od razu po policzeniu. Wyników nie
-    trzyma: są w pliku, a metryki liczy src/analysis."""
+    trzyma: są w pliku, a metryki liczy analysis/."""
 
     def __init__(self, out_file: str | Path) -> None:
         self.out_file = Path(out_file)

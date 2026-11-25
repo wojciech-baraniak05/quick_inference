@@ -9,7 +9,8 @@ import pandas as pd
 from sklearn.metrics import (accuracy_score, f1_score, mean_absolute_error, precision_score,
                              r2_score, recall_score, root_mean_squared_error)
 
-from benchmarking import ARRAY_COLS, run_columns
+import paths  # noqa: F401  (src na sys.path)
+from benchmarking import ARRAY_COLS, PROBA_COLS, run_columns
 from methods import FullAveraging, FullVoting, SklearnRF
 from methods.base import FloatArray, IntArray, Labels
 
@@ -98,5 +99,6 @@ def compute_metrics(raw: pd.DataFrame) -> pd.DataFrame:
         m = method_metrics(g["method"].tolist(), g["y_true"].iloc[0], np.stack(g["y_pred"]),
                            np.stack(g["n_used"]), g["time_s"].to_numpy(dtype=float),
                            int(g["T"].iloc[0]), g["task"].iloc[0], deltas)
-        parts.append(g.drop(columns=[*ARRAY_COLS, "time_s"]).join(m, on="method"))
+        drop = [*ARRAY_COLS, *[c for c in PROBA_COLS if c in g], "time_s"]
+        parts.append(g.drop(columns=drop).join(m, on="method"))
     return pd.concat(parts).loc[raw.index]

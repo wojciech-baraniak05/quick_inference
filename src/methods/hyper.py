@@ -8,8 +8,9 @@ from numpy.typing import ArrayLike
 from scipy.ndimage import uniform_filter
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (CALIB_SUFFIX, MULTICLASS, ORDER_SUFFIX, BoolArray, Calib, FloatArray, IntArray,
-                   Multiclass, Order, SequentialPruning, check_calib, pi_tag)
+from .base import (CALIB_SUFFIX, CALIBS, MULTICLASS, MULTICLASS_SUFFIX, ORDER_SUFFIX, BoolArray,
+                   Calib, FloatArray, IntArray, Multiclass, Order, SequentialPruning, check_choice,
+                   check_pi, pi_tag)
 from .oob import oob_votes
 from .validation import val_votes
 
@@ -40,12 +41,6 @@ def urn_composition(votes: IntArray, T: int) -> IntArray:
     by_remainder = np.argsort(comp - ideal, axis=1, kind="stable")  # największe reszty najpierw
     comp[np.arange(len(comp))[:, None], by_remainder] += np.arange(l) < n_missing[:, None]
     return comp
-
-
-def check_smooth_mode(cls_name: str, smooth_mode: str) -> None:
-    if smooth_mode not in SMOOTH_MODES:
-        raise ValueError(f"{cls_name}: smooth_mode must be one of {SMOOTH_MODES}, "
-                         f"got {smooth_mode!r}")
 
 
 def smooth_valid(hist: FloatArray, valid: BoolArray, size: int | tuple[int, ...],
@@ -216,7 +211,6 @@ class Hyper(SequentialPruning):
     smooth_mode="mass": wygładzanie a priori zachowujące masę (sugestia własna, nie z artykułu;
     opis: smooth_valid); domyślne "mean" to wygładzanie z kodu autorów."""
 
-    PREFIX = "HYPER"
     pi: float
     prior: FloatArray
     threshold: IntArray
@@ -225,26 +219,28 @@ class Hyper(SequentialPruning):
                  name: str | None = None, order: Order = "fixed", seed: int | None = None,
                  multiclass: Multiclass = "full", calib: Calib = "oob",
                  smooth_mode: SmoothMode = "mean") -> None:
-        if not 0 < pi <= 1:
-            raise ValueError(f"{type(self).__name__}: pi must be in (0, 1], got {pi}")
-        if multiclass not in MULTICLASS:
-            raise ValueError(f"{type(self).__name__}: multiclass must be one of {MULTICLASS}, "
-                             f"got {multiclass!r}")
-        check_calib(type(self).__name__, calib)
-        check_smooth_mode(type(self).__name__, smooth_mode)
+        owner = type(self).__name__
+        check_pi(owner, pi)
+        check_choice(owner, "multiclass", multiclass, MULTICLASS)
+        check_choice(owner, "calib", calib, CALIBS)
+        check_choice(owner, "smooth_mode", smooth_mode, SMOOTH_MODES)
         self.pi, self.n_prior, self.smooth, self.multiclass = pi, n_prior, smooth, multiclass
         self.calib, self.smooth_mode = calib, smooth_mode
-        if name is None:
-            name = (f"{self.PREFIX}_pi{pi_tag(pi)}" + ("_pair" if multiclass == "pair" else "")
-                    + SMOOTH_SUFFIX[smooth_mode] + CALIB_SUFFIX[calib]
-                    + ORDER_SUFFIX.get(order, ""))
         super().__init__(name, order=order, seed=seed)
 
-    def _prior(self, prior: FloatArray) -> FloatArray:
+    def _default_name(self) -> str:
+        return f"HYPER_pi{pi_tag(self.pi)}{self._variant_suffix()}"
+
+    def _variant_suffix(self) -> str:
+        """Przyrostki nazwy dla multiclass, smooth_mode, calib i order (wspólne z Own)."""
+        return (MULTICLASS_SUFFIX[self.multiclass] + SMOOTH_SUFFIX[self.smooth_mode]
+                + CALIB_SUFFIX[self.calib] + ORDER_SUFFIX[self.order])
+
+    def _adjust_prior(self, prior: FloatArray) -> FloatArray:
         """A priori użyte do tablicy progów; podklasa może zmienić oszacowanie z głosów."""
         return prior
 
-    def _threshold(self, threshold: IntArray) -> IntArray:
+    def _adjust_threshold(self, threshold: IntArray) -> IntArray:
         """Tablica progów użyta przy predykcji; podklasa może ją połączyć z inną regułą."""
         return threshold
 
@@ -267,13 +263,9 @@ class Hyper(SequentialPruning):
             votes = val_votes(rf, X_val, self.n_prior)
         else:
             votes = oob_votes(rf, X_train, self.n_prior)
-        if pair:
-            self.prior = self._prior(pair_prior(votes, self.T, self.smooth, self.smooth_mode))
-            self.threshold = self._threshold(pair_table(self.prior, self.pi))
-        else:
-            self.prior = self._prior(prior_from_votes(votes, self.T, self.smooth,
-                                                      self.smooth_mode))
-            self.threshold = self._threshold(hyper_table(self.prior, self.pi))
+        estimate, table = (pair_prior, pair_table) if pair else (prior_from_votes, hyper_table)
+        self.prior = self._adjust_prior(estimate(votes, self.T, self.smooth, self.smooth_mode))
+        self.threshold = self._adjust_threshold(table(self.prior, self.pi))
         return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:

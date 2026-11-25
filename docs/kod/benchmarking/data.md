@@ -1,0 +1,41 @@
+---
+tags: [moduł, benchmarking, dane]
+źródło: src/benchmarking/data.py
+aliases: [data.py]
+---
+
+# data — `src/benchmarking/data.py`
+
+Zbiory danych i trening lasu do benchmarku. `DATA_DIR` = `<repo>/data`, `TASKS` =
+`("classification", "regression")`.
+
+## find_datasets
+```python
+def find_datasets(paths: Iterable[str]) -> list[Path]
+```
+Każda ścieżka jest względna do `data/`:
+- folder → wszystkie `*.parquet` w nim (posortowane),
+- plik → ten plik,
+- nie istnieje → `FileNotFoundError`.
+
+## load_dataset
+```python
+def load_dataset(path, drop_columns=()) -> (X, y)
+```
+1. `pd.read_parquet`.
+2. Cechy = wszystkie kolumny poza `target` i `drop_columns` (brak kolumny z
+   `drop_columns` nie jest błędem — np. `year`, `CO` w `gas_turbine`).
+3. Kolumny nieliczbowe → kody kategorii (`astype("category").cat.codes`).
+4. `X` jako `float`, `y = df["target"]`.
+
+Format plików: [[generate_datasets]], [[data_download_real]].
+
+## train_forest
+```python
+def train_forest(X_train, y_train, n_trees, max_depth=None, seed=None, task="classification") -> Forest
+```
+1. Sprawdza `task`.
+2. `RandomForestClassifier` albo `RandomForestRegressor` z `n_estimators=n_trees`,
+   `max_depth`, `random_state=seed`, `n_jobs=-1` (trening równoległy).
+3. Po treningu `set_params(n_jobs=None)` — **predykcja w jednym wątku**, żeby porównanie
+   czasu `rf_sklearn` z metodami odpytującymi drzewa po kolei było uczciwe.

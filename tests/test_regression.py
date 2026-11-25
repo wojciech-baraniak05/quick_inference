@@ -1,5 +1,6 @@
 """Metody regresyjne (src/methods/regression.py, own.py): warunek stopu = wzory (2), (6),
-(10)-(11) dokumentu na wyjściach drzew, konwencje progów, t_min, delta, wariancje out-of-bag."""
+(10)-(11) dokumentu na wyjściach drzew, konwencje progów, t_min, delta, wariancje out-of-bag,
+kalibracja poziomu pi_adj i a priori z empirycznego Bayesa."""
 import numpy as np
 import pytest
 from conftest import T, check_batch_equals_online
@@ -8,8 +9,11 @@ from sklearn.ensemble import RandomForestRegressor
 
 from methods import GleeRegression, IBRegression, OwnRegression
 from methods.base import fast_reg_trees
-from methods.oob import oob_variances
-from methods.regression import student_multiplier, sum_sq_threshold
+from methods.oob import oob_outputs, oob_variance_stats, oob_variances
+from methods.calibration import (CALIB_MIN_OOB, calib_paths, oob_paths, path_stats, scale_grid,
+                                 stop_error_rate, worst_case_on_paths)
+from methods.own_regression import fit_variance_prior
+from methods.regression import student_multiplier, sum_sq_threshold, worst_case_level
 
 
 def direct_stop(outputs: np.ndarray, c, delta: float, nu0: float = 0.0,
@@ -51,6 +55,7 @@ def test_sum_sq_threshold_conventions():
     lambda: GleeRegression(pi=0.9, delta_std=0.1, t_min=3),
     lambda: GleeRegression(pi=0.9, delta_std=0.1, t_min=3, fpc=False),   # c[T] > 0
     lambda: OwnRegression(pi=0.9, delta_std=0.1, nu0=5),
+    lambda: OwnRegression(pi=0.9, delta_std=0.1),                       # nu0 = "auto"
 ])
 def test_stop_rule_equals_formula(regression, make):
     m = make().fit(regression.rf, regression.X_train, regression.y_train)
@@ -71,18 +76,21 @@ def test_identical_trees_do_not_stop_before_t_min(regression):
                                                                      regression.y_train)
     rf.estimators_ = [rf.estimators_[0]] * 20       # 20 identycznych drzew: S_t = 0
     X = regression.X_test[:40]
-    for m, t_min in ((IBRegression(delta=0.1, t_min=5), 5),
-                     (GleeRegression(pi=0.99, delta=0.1), 15)):
+    for m, t_min in ((IBRegression(delta=0.1, t_min=5, calibrate="normal"), 5),
+                     (GleeRegression(pi=0.99, delta=0.1, calibrate="normal"), 15)):
         y, n = m.fit(rf).predict_batch(X)
         assert (n == t_min).all(), m.name
         np.testing.assert_allclose(y, rf.predict(X))
 
 
 def test_delta_std_is_converted_in_fit(regression):
-    m = IBRegression(delta_std=0.2).fit(regression.rf, y_train=regression.y_train)
+    m = IBRegression(delta_std=0.2, calibrate="normal").fit(regression.rf,
+                                                           y_train=regression.y_train)
     assert m.delta == pytest.approx(0.2 * np.std(regression.y_train))
     with pytest.raises(ValueError, match="zero standard deviation"):
-        IBRegression(delta_std=0.2).fit(regression.rf, y_train=np.ones(10))
+        IBRegression(delta_std=0.2, calibrate="normal").fit(regression.rf, y_train=np.ones(10))
+    with pytest.raises(ValueError, match="training data"):     # kalibracja "oob" bez X_train
+        IBRegression(delta_std=0.2).fit(regression.rf, y_train=regression.y_train)
 
 
 def test_oob_variances_equal_direct(regression):
@@ -94,3 +102,147 @@ def test_oob_variances_equal_direct(regression):
                 if oob[:, i].sum() >= 2]
     np.testing.assert_allclose(oob_variances(rf, regression.X_train), expected,
                                rtol=1e-9, atol=1e-9)
+    _, dof = oob_variance_stats(rf, regression.X_train)
+    np.testing.assert_array_equal(dof, [k - 1 for k in oob.sum(axis=0) if k >= 2])
+    # oob_outputs: wyjścia drzew, które nie widziały próbki, reszta NaN
+    out = oob_outputs(rf, regression.X_train)
+    np.testing.assert_array_equal(np.isnan(out), ~oob.T)
+    np.testing.assert_allclose(out[oob.T], outs.T[oob.T], rtol=1e-6)
+
+
+def test_path_stats_equal_direct():
+    Z = np.random.default_rng(3).normal(size=(5, 9))
+    S, D = path_stats(Z)
+    for t in range(1, 10):
+        y = Z[:, :t]
+        np.testing.assert_allclose(S[:, t - 1], ((y - y.mean(1, keepdims=True)) ** 2).sum(1),
+                                   rtol=1e-5, atol=1e-5)
+        np.testing.assert_allclose(D[:, t - 1], np.abs(y.mean(1) - Z.mean(1)), rtol=1e-5,
+                                   atol=1e-6)
+
+
+def test_oob_paths():
+    """Ścieżki tylko z próbek z >= CALIB_MIN_OOB wyjściami; po standaryzacji wariancja 1."""
+    rng = np.random.default_rng(0)
+    out = np.full((4, T), np.nan, dtype=np.float32)
+    out[0, :40] = rng.exponential(5.0, 40)          # skośne wyjścia w jednostkach celu
+    out[1, :30] = rng.normal(100.0, 2.0, 30)
+    out[2, :CALIB_MIN_OOB - 1] = 1.0                # za mało drzew out-of-bag
+    out[3, :] = 7.0                                 # stałe wyjścia: pomijane po standaryzacji
+    S, D = oob_paths(out, T, standardize=True)
+    assert S.shape == D.shape == (len(S), T) and (D[:, -1] == 0).all()
+    assert np.median(S[:, -1] / (T - 1)) == pytest.approx(1.0, abs=0.15)
+    S_raw, _ = oob_paths(out, T, standardize=False)
+    assert S_raw[:, -1].max() > 10 * T              # jednostki celu: wariancja rzędu 25
+    with pytest.raises(ValueError, match="out-of-bag"):
+        oob_paths(out[2:], T, standardize=True)
+
+
+def test_scale_grid_covers_observed_delta_over_sigma():
+    rng = np.random.default_rng(0)
+    sd = np.exp(rng.uniform(np.log(0.5), np.log(4.0), 2000))     # delta / sigma w [0.25, 2]
+    out = (rng.normal(size=(2000, T)) * sd[:, None]).astype(np.float32)
+    out[:, ::3] = np.nan                            # część drzew widziała próbkę
+    grid = scale_grid(out, delta=1.0)
+    assert np.all(np.diff(grid) > 0)
+    assert 0.2 < grid[0] < 0.3 and 1.7 < grid[-1] < 2.4
+    assert len(grid) > 5                            # punkty CALIB_GRID w środku zakresu
+
+
+def test_fit_variance_prior_recovers_parameters():
+    """s_i^2 = sigma_i^2 * chi2_k / k, sigma_i^2 = nu0 * s0^2 / chi2_nu0."""
+    rng = np.random.default_rng(0)
+    nu0, s02, n = 8.0, 2.0, 20000
+    k = rng.integers(20, 200, n).astype(float)
+    sigma2 = nu0 * s02 / rng.chisquare(nu0, n)
+    s2 = sigma2 * rng.chisquare(k) / k
+    nu0_hat, s02_hat = fit_variance_prior(s2, k)
+    assert nu0_hat == pytest.approx(nu0, rel=0.1)
+    assert s02_hat == pytest.approx(s02, rel=0.05)
+    # (prawie) równe wariancje: nu0 rośnie do górnej granicy, s0^2 = wspólna wariancja
+    nu0_eq, s02_eq = fit_variance_prior(3.0 * rng.chisquare(k) / k, k)
+    assert nu0_eq > 200 and s02_eq == pytest.approx(3.0, rel=0.02)
+
+
+def test_stop_error_rate_equals_direct():
+    """stop_error_rate (przedziały delta) = pętla: pierwszy t z R <= delta, błąd |D_t| > delta."""
+    rng = np.random.default_rng(1)
+    R = rng.exponential(size=(300, 12)).astype(np.float32)
+    R[:, :2] = np.inf                               # przed t_min nie wolno przerwać
+    D = rng.exponential(0.5, size=(300, 12)).astype(np.float32)
+    D[:, -1] = 0
+    deltas = [0.05, 0.3, 0.7, 1.5]
+    for delta, rate in zip(deltas, stop_error_rate(R, D, deltas)):
+        stop = R <= delta
+        stop[:, -1] = True
+        k = stop.argmax(axis=1)
+        assert rate == pytest.approx(np.mean(D[np.arange(len(D)), k] > delta))
+
+
+def test_worst_case_level_meets_pi_at_stopping_time():
+    """Bez kalibracji błąd w chwili stopu przekracza 1 - pi; z pi_adj nie (na innych ścieżkach)."""
+    pi, t_min = 0.95, 2
+    p = worst_case_level("student", T, pi, t_min)
+    assert pi < p < 1
+    S, D = calib_paths(T, seed=7)
+    t = np.arange(1, T + 1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s = np.where(t > 1, np.sqrt(S / (t - 1)), np.inf)
+    grid = np.geomspace(1e-2, 10, 40)
+
+    def worst(level):
+        c = student_multiplier(T, level, t_min)[1:]
+        with np.errstate(invalid="ignore"):
+            R = np.where(np.isfinite(c), c * s, np.inf).astype(np.float32)
+        return stop_error_rate(R, D, grid).max()
+
+    assert worst(pi) > 1 - pi
+    assert worst(p) <= (1 - pi) + 0.01              # błąd Monte Carlo
+
+
+def test_worst_case_on_paths_equals_cached_level():
+    p = worst_case_on_paths(0.9, lambda q: student_multiplier(T, q, 2), *calib_paths(T))
+    assert p == worst_case_level("student", T, 0.9, 2)
+
+
+def test_calibrate_modes(regression):
+    def fit(**kw):
+        return IBRegression(pi=0.9, delta_std=0.1, **kw).fit(
+            regression.rf, regression.X_train, regression.y_train)
+    oob, normal, off = fit(), fit(calibrate="normal"), fit(calibrate=False)
+    assert fit(calibrate=True).name == oob.name and fit(calibrate="none").name == off.name
+    assert off.name == oob.name + "_nocal" and normal.name == oob.name + "_ncal"
+    assert off.pi_adj == 0.9 and normal.pi_adj > 0.9 and oob.pi_adj > 0.9
+    assert normal.pi_adj == worst_case_level("student", T, 0.9, 2)
+    assert (normal.multiplier[2:-1] > off.multiplier[2:-1]).all()  # szerszy przedział
+    assert normal.predict_batch(regression.X_test)[1].mean() >= \
+        off.predict_batch(regression.X_test)[1].mean()
+    with pytest.raises(ValueError, match="calibrate"):
+        IBRegression(delta_std=0.1, calibrate="val")
+
+
+def test_own_regression_nu0_zero_is_ib(regression):
+    own = OwnRegression(pi=0.9, delta_std=0.1, nu0=0).fit(regression.rf, regression.X_train,
+                                                            regression.y_train)
+    ib = IBRegression(pi=0.9, delta_std=0.1).fit(regression.rf, regression.X_train,
+                                                 regression.y_train)
+    assert own.pi_adj == ib.pi_adj
+    np.testing.assert_array_equal(own.threshold_S, ib.threshold_S)
+
+
+@pytest.mark.parametrize("calibrate", ["oob", "normal"])
+def test_own_regression_calibration(regression, calibrate):
+    m = OwnRegression(pi=0.9, delta_std=0.1, nu0=5, calibrate=calibrate).fit(
+        regression.rf, regression.X_train, regression.y_train)
+    assert 0.9 <= m.pi_adj <= 1
+    check_batch_equals_online(m, regression.X_test)
+
+
+def test_own_regression_empirical_bayes(regression):
+    m = OwnRegression(pi=0.9, delta_std=0.1)
+    assert m.name.startswith("OWNREG_nuEB_") and m.t_min == 2
+    m.fit(regression.rf, regression.X_train, regression.y_train)
+    assert (m.nu0, m.sigma0_2) == fit_variance_prior(m.variances, m.dof)
+    assert 0 < m.nu0 and m.sigma0_2 > 0
+    with pytest.raises(ValueError, match="nu0"):
+        OwnRegression(delta_std=0.1, nu0="eb")

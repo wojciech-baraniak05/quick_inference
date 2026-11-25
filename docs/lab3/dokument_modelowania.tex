@@ -101,56 +101,53 @@
 \section*{Abstrakt}
 \addcontentsline{toc}{section}{Abstrakt}
 
-Las losowy złożony z setek drzew przy klasycznej predykcji odpytuje każde drzewo, choć
-dla większości próbek wynik głosowania jest przesądzony już po kilkudziesięciu głosach.
-Projekt bada metody \emph{wczesnego zakończenia inferencji} (ang.\ \emph{early stopping},
-\emph{dynamic pruning}), które przerywają głosowanie, gdy wynik pełnego zespołu jest
-wystarczająco pewny, i mierzy, ile pracy i czasu pozwalają zaoszczędzić oraz ile kosztuje
-to w jakości i zgodności z pełnym lasem.
+Niniejszy dokument opisuje stan implementacji projektu, którego celem jest porównanie
+metod wczesnego zakończenia inferencji w modelach zespołowych, po trzecim etapie prac.
+Zaimplementowano cztery metody z literatury (IB pruning, HYPER, GLEE i metodę
+marginesową), metodę własną w wariantach dla klasyfikacji i regresji, regresyjne warianty
+IB pruning i GLEE oraz rozszerzenie warunków zatrzymania na klasyfikację wieloklasową.
+Badanie jest sterowane jednym plikiem konfiguracyjnym: benchmark uczy las losowy na
+każdym zbiorze danych, kalibruje na nim wszystkie metody, mierzy ich predykcje dla całego
+zbioru testowego i dla pojedynczych próbek, a surowe wyniki zapisuje do pliku Parquet.
+Metryki i testy statystyczne liczy osobny moduł analizy, który jest w trakcie realizacji.
 
-Niniejszy dokument opisuje stan implementacji po trzecim etapie projektu. Zaimplementowano
-cztery metody z literatury (statystyczny \emph{instance-based pruning}, HYPER, GLEE z
-systemu COMET oraz metodę opartą na marginesie lasu), metodę własną (HYPER z a priori
-mieszanym z rozkładem jednostajnym, opcjonalnie z regułą GLEE), warianty regresyjne
-oraz regułę wieloklasową ,,lider kontra druga klasa''. Całość badania jest sterowana jednym
-plikiem konfiguracyjnym w formacie TOML: skrypt benchmarku uczy lasy na wygenerowanych
-wcześniej zbiorach, kalibruje metody, mierzy predykcje w scenariuszach \emph{batch}
-i \emph{online} i zapisuje surowe wyniki do pliku Parquet, z którego osobny moduł
-analityczny liczy metryki i testy statystyczne.
-Dokument przedstawia architekturę kodu, przepływ danych i plików, format konfiguracji,
-procedury uruchomieniowe, parametry przykładowego pełnego badania (21 zbiorów
-syntetycznych, 10 powtórzeń, 15 metod), listę prac, które pozostały do wykonania, oraz
-budowę modelu: ustawienia lasu losowego i sposób głosowania drzew.
+Dokument przedstawia strukturę kodu, przepływ danych, procedury automatyzacji,
+środowisko testowe (benchmark oraz zestaw testów automatycznych), przykładowe badanie na
+21 zbiorach syntetycznych oraz listę prac, które pozostały do wykonania. Opisuje też
+budowę modelu: ustawienia lasu losowego, przyjęte arbitralnie, ponieważ przedmiotem
+badania są metody wczesnego zatrzymania, a nie sam model, oraz różnicę między głosowaniem
+miękkim stosowanym w scikit-learn a głosowaniem twardym, dla którego zdefiniowano badane
+metody.
 
-% =====================================================================================
-\section*{Historia zmian}
-\addcontentsline{toc}{section}{Historia zmian}
+\newpage
 
-\begin{table}[H]
-\centering
-\small
-\begin{tabularx}{\textwidth}{@{}llp{3.6cm}X@{}}
-\toprule
-\textbf{Wersja} & \textbf{Data} & \textbf{Autorzy} & \textbf{Opis zmian} \\
-\midrule
-1.0 & 18.11.2026 & W.~Baraniak, M.~Winkler &
-Pierwsza wersja dokumentu: odniesienia do etapów 1 i 2, opis implementacji modułów,
-diagramy przepływu danych, format konfiguracji, procedury uruchomieniowe, parametry
-przykładowego badania, lista prac do wykonania, budowa modeli (parametry lasu,
-soft voting a hard voting). \\
-\bottomrule
-\end{tabularx}
-\end{table}
+% % =====================================================================================
+% \section*{Historia zmian}
+% \addcontentsline{toc}{section}{Historia zmian}
+
+% \begin{table}[H]
+% \centering
+% \small
+% \begin{tabularx}{\textwidth}{@{}llp{3.6cm}X@{}}
+% \toprule
+% \textbf{Wersja} & \textbf{Data} & \textbf{Autorzy} & \textbf{Opis zmian} \\
+% \midrule
+% 1.0 & 18.11.2026 & W.~Baraniak, M.~Winkler &
+% Pierwsza wersja dokumentu: odniesienia do etapów 1 i 2, opis implementacji modułów,
+% diagramy przepływu danych, format konfiguracji, procedury uruchomieniowe, parametry
+% przykładowego badania, lista prac do wykonania, budowa modeli (parametry lasu,
+% soft voting a hard voting). \\
+% \bottomrule
+% \end{tabularx}
+% \end{table}
 
 % =====================================================================================
 \section{Odniesienia do dokumentów z etapów 1 i 2}
 
 \subsection{Dokument wymagań (etap 1)}
 
-Dokument wymagań określił cel projektu: porównanie metod wczesnego zakończenia
-inferencji w zespołach drzew decyzyjnych pod względem kosztu predykcji (liczba
-odpytanych drzew, czas) oraz jakości i zgodności z predykcją pełnego zespołu.
-Tabela~\ref{tab:wymagania} zestawia główne wymagania z ich realizacją w kodzie.
+Cel projektu i wymagania określono w etapie 1. Tabela~\ref{tab:wymagania} zestawia
+główne wymagania z ich realizacją w kodzie.
 
 \begin{table}[H]
 \centering
@@ -161,32 +158,32 @@ Tabela~\ref{tab:wymagania} zestawia główne wymagania z ich realizacją w kodzi
 \toprule
 \textbf{Wymaganie} & \textbf{Realizacja} & \textbf{Stan} \\
 \midrule
-Implementacja metod wczesnego stopu z literatury &
+Implementacja metod wczesnego zatrzymania z literatury &
 IB pruning, HYPER, GLEE, MARGIN w pakiecie \code{src/methods/} &
 zrealizowane \\
 Metody odniesienia &
-\code{rf\_sklearn} (\code{rf.predict}, soft voting) i \code{full\_voting} (hard voting
-wszystkich drzew); w regresji \code{full\_averaging} &
+\code{rf\_sklearn} i \code{full\_voting}; w regresji \code{full\_averaging}
+(tabela~\ref{tab:metody}) &
 zrealizowane \\
 Zbiory syntetyczne o kontrolowanych własnościach &
 10 binarnych, 11 wieloklasowych, 8 regresyjnych (\code{generate\_datasets.py}) &
 zrealizowane \\
 Zbiory rzeczywiste &
 SUSY, Statlog Shuttle, Gas Turbine pobierane z UCI (\code{data\_download\_real.py});
-wstępna eksploracja w notatnikach \code{src/analysis/analysis\_*\_real.ipynb} &
+eksplorację przeprowadzono w etapie 2 &
 pobrane, nie zbadane w benchmarku \\
 Dwa scenariusze użycia &
 \emph{batch} (cały zbiór testowy naraz) i \emph{online} (próbki pojedynczo) &
 zrealizowane \\
 Miary jakości, kosztu i zgodności &
-accuracy, precision/recall/F1, MCC, \code{agree\_full}, \code{agree\_rf}, liczba drzew na
-próbkę, czas, przyspieszenie (\code{src/analysis}, \code{analysis/binary.py}) &
-zrealizowane \\
+moduł analizy wyników (\code{compute\_metrics}, \code{analysis/binary.py}) &
+w trakcie realizacji \\
 Powtarzalność eksperymentów &
 wszystkie losowości sterowane ziarnami z konfiguracji; wyniki z metadanymi przebiegu &
 zrealizowane \\
 Testy statystyczne porównań &
-test dwumianowy, McNemar, TOST, Friedman + Nemenyi, Wilcoxon (\code{analysis/binary.py}) &
+test dwumianowy, test McNemara, TOST, test Friedmana z testem post-hoc Nemenyiego, test
+Wilcoxona (\code{analysis/binary.py}) &
 tylko klasyfikacja binarna \\
 \bottomrule
 \end{tabularx}
@@ -194,47 +191,33 @@ tylko klasyfikacja binarna \\
 
 \subsection{Analiza problemu i projekt rozwiązania (etap 2)}
 
-Dokument projektu z etapu 2 zaproponował, poza czterema metodami z literatury,
-rozszerzenia, które zostały zaimplementowane w tym etapie:
-
-\begin{itemize}[nosep]
-  \item \textbf{metoda własna} (\code{own}): HYPER z a priori
-        $\lambda P_{\mathrm{OOB}} + (1-\lambda) P_{\mathrm{jedn}}$, opcjonalnie połączona
-        z regułą GLEE (stop, gdy pozwala którakolwiek reguła);
-  \item \textbf{warianty regresyjne} IB pruning i GLEE (\code{ib\_reg}, \code{glee\_reg})
-        oraz regresyjna metoda własna z a priori wariancji wyjść drzew (\code{own\_reg});
-        reguły stopu sprawdzono z bezpośrednią ewaluacją wzorów (2), (6) i (10)--(11)
-        dokumentu projektu;
-  \item \textbf{reguła pary} dla wielu klas (\code{multiclass = "pair"}): porównanie
-        lidera z drugą klasą na tablicach binarnych;
-  \item \textbf{kolejność drzew}: stała, jedna losowa permutacja lasu
-        (\code{shuffled}) oraz osobna permutacja dla każdej próbki (\code{random});
-  \item \textbf{kalibracja na zbiorze walidacyjnym} (\code{calib = "val"}) zamiast na
-        głosach out-of-bag dla HYPER, metody własnej i MARGIN.
-\end{itemize}
-
-Elementy projektu, które nie zostały jeszcze zrealizowane, zebrano w
-podrozdziale~\ref{sec:todo}.
+Dokument projektu z etapu 2 opisał teorię wszystkich badanych metod; niniejszy dokument jej
+nie powtarza. Poza czterema metodami z literatury zaimplementowano zaproponowane tam
+rozszerzenia: metodę własną, warianty regresyjne IB pruning, GLEE i metody własnej,
+warunek zatrzymania dla wielu klas porównujący klasę prowadzącą z drugą w kolejności,
+różne kolejności odpytywania drzew (stała, jedna losowa permutacja lasu albo osobna
+permutacja dla każdej próbki) oraz kalibrację na zbiorze walidacyjnym zamiast na głosach
+out-of-bag. Elementy, które nie zostały jeszcze zrealizowane, zebrano
+w podrozdziale~\ref{sec:todo}.
 
 % =====================================================================================
 \section{Implementacja modułów}
 
 \subsection{Działający kod}
+\label{sec:kod}
 
 \paragraph{Technologia.}
-Kod jest napisany w Pythonie ($\ge 3.12$) na bibliotekach \code{numpy}, \code{scipy},
-\code{pandas}, \code{pyarrow} i \code{scikit-learn}; analiza używa dodatkowo
-\code{matplotlib} i \code{seaborn}. Las losowy to \code{RandomForestClassifier} lub
-\code{RandomForestRegressor} ze scikit-learn. Wersje pakietów są przypięte w
-\code{requirements.txt} i \code{requirements-dev.txt} (m.in.\ scikit-learn 1.9.1,
-numpy 2.5.4, pandas 3.0.6). Funkcje i klasy mają adnotacje typów,
-a repozytorium zawiera zestaw testów \code{pytest} (81 przypadków, wszystkie przechodzą).
+Zgodnie z założeniami z etapów 1 i 2 kod jest napisany w Pythonie ($\ge 3.12$), a wersje
+pakietów są przypięte w \code{requirements.txt} i \code{requirements-dev.txt}. Kod korzysta
+z \code{numpy}, \code{scipy}, \code{pandas}, \code{pyarrow} i \code{scikit-learn}, a analiza
+dodatkowo z \code{matplotlib} i \code{seaborn}. Funkcje i klasy mają adnotacje typów.
 
 \paragraph{Struktura repozytorium.}
 Rysunek~\ref{fig:struktura} pokazuje strukturę katalogu \code{src}. Kod dzieli się na
-cztery warstwy (konfiguracja, metody, benchmark, analiza), które komunikują się wyłącznie
-przez jasno określone obiekty: konfigurację czyta tylko skrypt \code{testing.py} (pakiety
-\code{methods} i \code{benchmarking} jej nie znają), a benchmark nie liczy żadnych metryk.
+cztery warstwy: konfigurację, metody, benchmark i analizę. Warstwy są od siebie oddzielone:
+plik konfiguracyjny czyta wyłącznie skrypt \code{testing.py}, a pakiety \code{methods}
+i \code{benchmarking} od konfiguracji nie zależą. Strukturę całego repozytorium pokazuje
+rysunek~\ref{fig:projekt} w załączniku.
 
 \begin{figure}[H]
 \centering
@@ -248,8 +231,9 @@ przez jasno określone obiekty: konfigurację czyta tylko skrypt \code{testing.p
   \node at (0.6,-1.8) {methods/};        \node[opis] at (4,-1.8) {metody inferencji};
   \node at (0.6,-2.4) {benchmarking/};   \node[opis] at (4,-2.4) {trening lasu, pomiar, zapis wyników};
   \node at (0.6,-3.0) {data\_generate/}; \node[opis] at (4,-3.0) {generowanie i pobieranie zbiorów};
-  \draw[galaz] (0.25,-0.25) -- (0.25,-3.0);
-  \foreach \y in {-0.6,-1.2,-1.8,-2.4,-3.0} \draw[galaz] (0.25,\y) -- (0.6,\y);
+  \node at (0.6,-3.6) {analysis/};       \node[opis] at (4,-3.6) {metryki i podsumowanie wyników};
+  \draw[galaz] (0.25,-0.25) -- (0.25,-3.6);
+  \foreach \y in {-0.6,-1.2,-1.8,-2.4,-3.0,-3.6} \draw[galaz] (0.25,\y) -- (0.6,\y);
 \end{tikzpicture}
 \caption{Struktura katalogu \code{src}.}
 \label{fig:struktura}
@@ -291,15 +275,16 @@ pokazuje rysunek~\ref{fig:benchmark}.
 \paragraph{Zbiory danych.}
 Wszystkie zbiory zapisywane są w jednolitym formacie Parquet: kolumny cech
 \code{f0}, \code{f1}, \dots, kolumna celu \code{target} oraz ewentualne kolumny
-dodatkowe, które nie są cechami (w \code{gas\_turbine}: \code{year} i drugi cel
-\code{CO}, pomijane dzięki \code{benchmark.drop\_columns}).
+dodatkowe, które nie są cechami (w zbiorze Gas Turbine rok pomiaru i druga zmienna
+docelowa CO). Kolumny te pomija się, wskazując je w konfiguracji.
 
 \paragraph{Przebieg benchmarku.}
-Skrypt \code{src/testing.py} realizuje pętlę po zbiorach danych i ziarnach (rysunek~\ref{fig:benchmark}).
-Dla każdej pary (zbiór, ziarno) dzieli dane, uczy jeden las, wspólny dla wszystkich
-metod, tworzy \emph{nowe} instancje metod i kalibruje je na tym lesie, mierzy predykcje
-w wybranych scenariuszach i od razu dopisuje wyniki do pliku. Zbiór testowy jest wspólny
-dla wszystkich metod, więc porównania są parami (ang.\ \emph{paired}).
+Skrypt \code{src/testing.py} wykonuje pętlę po zbiorach danych i ziarnach
+(rysunek~\ref{fig:benchmark}). Dla każdego zbioru i każdego ziarna dzieli dane, uczy jeden
+las wspólny dla wszystkich metod, tworzy nowe instancje metod i kalibruje je na tym lesie,
+a następnie mierzy predykcje w wybranych scenariuszach i od razu zapisuje wyniki do pliku.
+Wszystkie metody są oceniane na tym samym zbiorze testowym, dzięki czemu można je
+porównywać parami.
 
 \begin{figure}[H]
 \centering
@@ -309,7 +294,7 @@ dla wszystkich metod, więc porównania są parami (ang.\ \emph{paired}).
   \node[krok, below=of bm] (fd) {\code{find\_datasets(DATASETS)}\\ \tiny folder $\to$ wszystkie pliki *.parquet};
   \node[krok, below=11mm of fd] (ld) {\code{load\_dataset(path, DROP\_COLUMNS)} $\to X, y$};
   \node[krok, below=11mm of ld] (sp) {\code{train\_test\_split}: test (\code{test\_size})\\ \tiny opcjonalnie drugi podział: walidacja (\code{val\_size})};
-  \node[krok, below=of sp] (tf) {\code{train\_forest}\\ \tiny $n$\_trees, max\_depth (z nadpisaniami per zbiór), ziarno};
+  \node[krok, below=of sp] (tf) {\code{train\_forest}\\ \tiny $n$\_trees, max\_depth (z nadpisaniami dla zbiorów), ziarno};
   \node[krok, below=of tf] (kal) {\code{ForestMethods.add\_method(m)}\\ $\to$ \code{m.fit(rf, X\_train, y\_train, X\_val, y\_val)}};
   \node[krok, below=of kal] (run) {\code{Benchmark.run(MODES)}\\ \tiny batch: cały \code{X\_test}; online: pierwsze \code{n\_online} próbek;\\ czas = mediana z \code{n\_repeats}};
   \node[krok, below=of run] (rel) {\code{release()} -- zwolnienie lasu i danych};
@@ -351,22 +336,24 @@ korzystają metody przy kalibracji (\code{fit}) i pomiarze.}
 \label{fig:benchmark}
 \end{figure}
 
-Zbiór walidacyjny jest odkładany z danych uczących \emph{przed} treningiem lasu, więc
-las go nie widzi; \code{val\_size} jest udziałem w \emph{całym} zbiorze, dlatego przy
-\code{test\_size = 0.3} i \code{val\_size = 0.1} las uczy się na 60\% danych.
+Zbiór walidacyjny jest wydzielany z danych uczących przed treningiem, więc las nie
+korzysta z niego podczas uczenia. Jego rozmiar podaje się jako ułamek całego zbioru:
+przy 30\% danych na zbiór testowy i 10\% na walidacyjny las uczy się na pozostałych 60\%.
 
 \paragraph{Metody inferencji.}
-Wszystkie metody implementują wspólny kontrakt \code{InferenceMethod}:
-\code{fit(rf, X\_train, y\_train, X\_val, y\_val)}, \code{predict\_batch(X)} oraz
-\code{predict\_one(x)}; obie metody predykcji zwracają parę (predykcje, liczba
-odpytanych drzew na próbkę). Klasy pośrednie zawierają wspólne pętle głosowania
-(\code{FixedVoting}, \code{SequentialPruning}, a w regresji \code{SequentialRegression}),
-więc nowa metoda podaje jedynie regułę stopu albo wybór drzew (rysunek~\ref{fig:klasy}).
-Drzewa są ewaluowane przez lekką klasę \code{FastTree} (zejście po drzewie i odczyt klasy
-liścia bez walidacji wejścia scikit-learn; w regresji \code{FastRegTree}), co dla
-pojedynczej próbki skraca wywołanie drzewa z ok.\ 68\,$\mu$s do kilku mikrosekund; dzięki
-temu pomiar czasu mierzy metody, a nie narzut biblioteki. Metoda odniesienia
-\code{rf\_sklearn} celowo używa oryginalnego \code{rf.predict}.
+Wszystkie metody implementują wspólny interfejs \code{InferenceMethod} z trzema
+funkcjami: \code{fit} (kalibracja na wytrenowanym lesie), \code{predict\_batch} (predykcja
+dla całego zbioru) oraz \code{predict\_one} (predykcja dla pojedynczej próbki). Obie
+funkcje predykcji zwracają predykcje oraz liczbę drzew odpytanych dla każdej próbki.
+Wspólne pętle głosowania znajdują się w klasach pośrednich (\code{FixedVoting},
+\code{SequentialPruning}, a w regresji \code{SequentialRegression}), dzięki czemu nowa
+metoda musi zdefiniować jedynie warunek zatrzymania albo sposób wyboru drzew
+(rysunek~\ref{fig:klasy}). Do ewaluacji drzew służy uproszczona klasa \code{FastTree}
+(w regresji \code{FastRegTree}), która przechodzi po drzewie i odczytuje wartość liścia
+z pominięciem walidacji danych wejściowych wykonywanej przez scikit-learn. Skraca to
+ewaluację jednego drzewa dla pojedynczej próbki z ok.\ 68\,$\mu$s do kilku mikrosekund,
+dzięki czemu pomiar czasu odzwierciedla koszt metod, a nie narzut biblioteki. Metoda
+odniesienia \code{rf\_sklearn} celowo korzysta z oryginalnej funkcji \code{rf.predict}.
 
 \begin{figure}[H]
 \centering
@@ -406,8 +393,8 @@ temu pomiar czasu mierzy metody, a nie narzut biblioteki. Metoda odniesienia
 \end{tikzpicture}
 \caption{Hierarchia klas metod (\code{src/methods/}). Kursywą oznaczono klasy abstrakcyjne:
 \code{FixedVoting} -- stała lista drzew dla każdej próbki, \code{SequentialPruning}
-i \code{SequentialRegression} -- głosowanie sekwencyjne z regułą stopu. Linia przerywana:
-\code{Own} łączy a priori HYPER z jednostajnym a priori IB pruning (waga $\lambda$).}
+i \code{SequentialRegression} -- głosowanie sekwencyjne z warunkiem zatrzymania. Linia przerywana:
+\code{Own} korzysta także z jednostajnego a priori IB pruning.}
 \label{fig:klasy}
 \end{figure}
 
@@ -418,164 +405,131 @@ i \code{SequentialRegression} -- głosowanie sekwencyjne z regułą stopu. Linia
 \label{tab:metody}
 \begin{tabularx}{\textwidth}{@{}>{\ttfamily}lX>{\raggedright\arraybackslash}p{4.3cm}@{}}
 \toprule
-\normalfont\textbf{Typ} & \textbf{Reguła} & \textbf{Kalibracja w \code{fit}} \\
+\normalfont\textbf{Metoda} & \textbf{Zasada działania} & \textbf{Kalibracja} \\
 \midrule
 rf\_sklearn & \code{rf.predict} ze scikit-learn (soft voting) & brak \\
-full\_voting & hard voting wszystkich $T$ drzew (odniesienie dla \code{agree\_full}) & brak \\
-ib\_pruning & stop, gdy $P(\text{lider wygra po } T \text{ głosach}) \ge \pi$ przy a priori jednostajnym (model urny) & tablica progów z pliku \code{.npz} \\
-hyper & jak IB, a priori rozkładu głosów szacowane z danych & głosy OOB lub walidacyjne \\
-glee & dolna granica przedziału ufności udziału lidera $> 0{,}5$ (poprawka na populację skończoną) & tablica z $T$ i $\pi$ \\
-margin & pierwsze $N^* = \lceil T(\mu + k\sigma)\rceil$ drzew rankingu MeanD-M & margines na danych OOB lub walidacyjnych \\
-own & HYPER z a priori $\lambda P_{\mathrm{OOB}} + (1-\lambda)P_{\mathrm{jedn}}$, opcjonalnie lub GLEE & głosy OOB lub walidacyjne \\
+full\_voting & głosowanie większościowe wszystkich $T$ drzew (hard voting) & brak \\
+ib\_pruning & zatrzymanie, gdy prawdopodobieństwo wygranej klasy prowadzącej w pełnym zespole wynosi co najmniej $\pi$ (jednostajny rozkład a priori) & tablica progów z pliku \code{.npz}, liczona przed treningiem \\
+hyper & jak IB pruning, z rozkładem a priori szacowanym z danych & głosy OOB lub walidacyjne \\
+glee & zatrzymanie, gdy dolna granica przedziału ufności udziału klasy prowadzącej przekracza 0,5 (z poprawką na skończoną populację) & tablica liczona z $T$ i $\pi$ \\
+margin & stała liczba pierwszych drzew rankingu MeanD-M, wyznaczona z marginesu & margines na danych OOB lub walidacyjnych \\
+own & HYPER z rozkładem a priori mieszanym z jednostajnym (waga $\lambda$), opcjonalnie z warunkiem GLEE & głosy OOB lub walidacyjne \\
 \midrule
-full\_averaging & średnia wszystkich drzew (regresja) & brak \\
-ib\_reg & przedział $t$-Studenta dla średniej pełnego lasu w $\pm\delta$ & tylko $T$, $\pi$, $\delta$ \\
-glee\_reg & przedział normalny z poprawką na populację skończoną & tylko $T$, $\pi$, $\delta$ \\
-own\_reg & jak \code{ib\_reg}, z a priori wariancji wyjść drzew ($\nu_0$ pseudoobserwacji) & predykcje OOB \\
+full\_averaging & średnia wszystkich drzew & brak \\
+ib\_reg & zatrzymanie, gdy przedział ufności $t$-Studenta dla średniej pełnego lasu mieści się w $\pm\delta$ & brak (tylko $T$, $\pi$ i $\delta$) \\
+glee\_reg & jak \code{ib\_reg}, z przedziałem normalnym i poprawką na skończoną populację & brak (tylko $T$, $\pi$ i $\delta$) \\
+own\_reg & jak \code{ib\_reg}, z rozkładem a priori wariancji wyjść drzew o sile $\nu_0$ & predykcje OOB \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \paragraph{Format pliku wyników.}
-Benchmark nie liczy metryk: zapisuje do jednego pliku Parquet jeden wiersz na
-przebieg $\times$ scenariusz $\times$ metodę, z ustawieniami przebiegu, czasem predykcji
-i surowymi tablicami (\code{y\_true}, \code{y\_pred}, \code{n\_used}). Metryki liczy
-później moduł \code{src/analysis}, dlatego poprawka lub nowa metryka obejmuje także
-wcześniej policzone przebiegi.
+Benchmark nie liczy metryk. Do jednego pliku Parquet zapisuje jeden wiersz dla każdej
+kombinacji przebiegu, scenariusza i metody, zawierający ustawienia przebiegu, czas
+predykcji oraz surowe wyniki: prawdziwe etykiety, predykcje i liczbę odpytanych drzew dla
+każdej próbki. Metryki liczy później osobny moduł analizy, dzięki czemu poprawioną lub
+nową metrykę można policzyć także dla wcześniejszych przebiegów bez ich powtarzania.
 
 \paragraph{Analiza wyników.}
-Druga, niezależna od benchmarku część potoku to moduł \code{src/analysis}:
-\code{compute\_metrics} zamienia surowe tablice na metryki: accuracy, makro
-precision/recall/F1, zgodność z \code{rf\_sklearn} i \code{full\_voting}
-(\code{agree\_rf}, \code{agree\_full}), czas na próbkę, przyspieszenie oraz liczbę
-odpytanych drzew (\code{trees\_mean}, \code{trees\_median}, \code{trees\_max},
-\code{trees\_frac}); w regresji MAE, RMSE, $R^2$ oraz średnią i maksymalną różnicę od
-pełnego lasu. Skrypt \code{analysis/binary.py} dokłada miary dla klasy mniejszościowej,
-MCC, zrównoważoną dokładność, zgodność w podziale na klasy, koszt na klasie rzadkiej
-i częstej oraz testy statystyczne.
+Analiza wyników jest niezależna od benchmarku i na razie istnieje w wersji wstępnej.
+Funkcja \code{compute\_metrics} liczy z surowych wyników accuracy, makro-uśrednione
+precision, recall i F1, zgodność z predykcją \code{rf\_sklearn} i \code{full\_voting},
+czas na próbkę, przyspieszenie oraz statystyki liczby odpytanych drzew (średnią, medianę,
+maksimum i udział w całym lesie), a w regresji MAE, RMSE, $R^2$ oraz średnią i maksymalną
+różnicę względem pełnego lasu. Skrypt \code{analysis/binary.py} dodaje dla klasyfikacji
+binarnej miary dla klasy mniejszościowej, MCC, zrównoważoną dokładność, zgodność
+w podziale na klasy, koszt dla klasy rzadkiej i częstej oraz testy statystyczne.
 
 \paragraph{Plik konfiguracyjny i parametry metod.}
-Badanie jest w całości opisane plikiem TOML (domyślnie \code{config.toml} w katalogu głównym,
-inny plik można podać jako argument skryptu). Sekcja \code{[benchmark]} wybiera zadanie
-i zbiory, podział danych (\code{seeds}, \code{test\_size}, \code{val\_size}) oraz
-scenariusze pomiaru (\code{modes}, \code{n\_online}, \code{n\_repeats}); sekcja
-\code{[forest]} podaje parametry lasu z możliwością nadpisania dla wybranych zbiorów
-(\code{[forest.per\_dataset.<zbiór>]}); każdy blok \code{[[methods]]} opisuje jedną badaną
-metodę.
-
-Parametry metod podaje się w blokach \code{[[methods]]}; w nawiasach podano wartości
-domyślne. Wszystkie metody z wczesnym stopem poza MARGIN przyjmują kolejność drzew
-\code{order} (\code{fixed}, \code{shuffled} albo \code{random}) i ziarno permutacji
-\code{seed}, a metody odniesienia \code{full\_voting} i \code{full\_averaging} nie mają
-parametrów. Podstawowym parametrem metod probabilistycznych jest poziom ufności $\pi$
-(\code{pi}, 0,99): IB pruning wybiera na jego podstawie plik tablicy progów
-\code{T\{T\}\_L\{l\}\_pi\{100$\pi$\}.npz}, a GLEE przyjmuje poziom istotności
-$\alpha = 1 - \pi$. Parametr \code{multiclass} (\code{full} dla 2--3 klas albo \code{pair}
-dla dowolnej liczby klas) określa, czy reguła stopu działa na pełnym rozkładzie głosów,
-czy tylko na parze lider -- druga klasa. HYPER szacuje a priori rozkładu głosów z
-\code{n\_prior} (20\,000) próbek, wygładza je oknem \code{smooth} (5) w trybie
-\code{smooth\_mode} (\code{mean} albo \code{mass}) i kalibruje się na głosach out-of-bag
-albo na zbiorze walidacyjnym (\code{calib}: \code{oob} albo \code{val}). GLEE nie
-zatrzymuje głosowania przed zebraniem \code{min\_votes} głosów (15, 30 lub 45 zależnie od
-$\alpha$), stosuje poprawkę na populację skończoną (\code{fpc}) i przedział jednostronny
-(\code{one\_sided}), a kolejność drzew domyślnie losuje osobno dla każdej próbki
-(\code{order = "random"}, \code{seed = 0}). MARGIN dla każdej próbki odpytuje tę samą
-liczbę pierwszych drzew rankingu (\code{ranking}: \code{mean\_d\_m}, \code{accuracy} albo
-\code{none}):
-\[
-  N^* = \bigl\lceil T\,(\mu + k\sigma) \bigr\rceil ,
-\]
-gdzie $\mu$ i $\sigma$ to średnia i odchylenie standardowe marginesu poprawnie
-sklasyfikowanych próbek kalibracyjnych (\code{n\_calib}, 20\,000), a $k$ (\code{k}, 0)
-przesuwa liczbę drzew. Metoda własna przyjmuje parametry HYPER, a jej a priori jest
-mieszaniną
-\[
-  P = \lambda\, P_{\mathrm{OOB}} + (1 - \lambda)\, P_{\mathrm{jedn}} ,
-\]
-gdzie $\lambda$ (\code{lam}, 0,5) równe 1 daje HYPER, a równe 0 IB pruning; przy
-\code{glee = true} głosowanie kończy się, gdy pozwala reguła HYPER lub GLEE
-(\code{pi\_glee}, domyślnie równe \code{pi}, oraz \code{min\_votes} jak w GLEE).
-
-W regresji \code{ib\_reg} kończy głosowanie, gdy przedział ufności na poziomie $\pi$ dla
-średniej pełnego lasu mieści się w $\pm\delta$. Tolerancję podaje się wprost (\code{delta})
-albo względnie (\code{delta\_std}):
-\[
-  \delta = \mathtt{delta\_std} \cdot \sigma_{y_{\mathrm{train}}} ,
-\]
-a \code{t\_min} (2) to minimalna liczba drzew przed stopem. \code{glee\_reg} ma te same
-parametry, \code{t\_min} równe 15, 30 lub 45 i poprawkę \code{fpc}. \code{own\_reg}
-dodaje a priori wariancji wyjść drzew o sile $\nu_0$ pseudoobserwacji (\code{nu0}, 5;
-$\nu_0 = 0$ daje \code{ib\_reg}), szacowane z \code{n\_prior} (20\,000) predykcji
-out-of-bag, i dopuszcza stop już po pierwszym drzewie (\code{t\_min = 1}).
+Badanie opisuje plik konfiguracyjny w formacie TOML. Sekcja \code{[benchmark]} określa
+zadanie, zbiory danych, sposób podziału danych i scenariusze pomiaru, sekcja
+\code{[forest]} parametry lasu (z możliwością nadpisania ich dla wybranych zbiorów),
+a każdy blok \code{[[methods]]} opisuje jedną metodę wraz z jej parametrami. Metody
+wczesnego zatrzymania przyjmują kolejność odpytywania drzew i poziom ufności $\pi$
+(domyślnie 0,99), a w klasyfikacji wieloklasowej można ograniczyć warunek zatrzymania do
+porównania klasy prowadzącej z drugą w kolejności. HYPER, MARGIN i metodę własną można
+kalibrować na głosach out-of-bag albo na zbiorze walidacyjnym. MARGIN przyjmuje
+dodatkowo współczynnik $k$, a metoda własna wagę $\lambda$ (domyślnie 0,5) oraz opcję
+łączenia z warunkiem GLEE. Metody regresyjne przyjmują tolerancję $\delta$, podawaną
+wprost albo jako wielokrotność odchylenia standardowego zmiennej celu w zbiorze uczącym;
+regresyjny wariant metody własnej ma ponadto parametr siły rozkładu a priori $\nu_0$
+(domyślnie 5).
 
 \paragraph{Uruchamianie kodu.}
-Środowisko przygotowuje jedno polecenie \code{setup\_windows.bat} uruchomione z katalogu
-głównego. Skrypt sprawdza, czy dostępny jest Python $\ge 3.12$, tworzy środowisko
-\code{.venv} (lub używa istniejącego) i instaluje w nim przypięte pakiety z
-\code{requirements-dev.txt}. Następnie generuje zbiory syntetyczne do
-\code{data/generated/} i pobiera zbiory rzeczywiste z UCI do \code{data/real\_data/};
-pobieranie jest pomijane, gdy pliki już istnieją, chyba że podano flagę
-\code{--force-download}. W innych systemach te same kroki wykonuje się ręcznie
-(\code{python -m venv}, \code{pip install} i oba skrypty z \code{src/data\_generate/}).
-Badanie uruchamia skrypt \code{src/testing.py} z plikiem konfiguracyjnym jako argumentem,
-metryki i podsumowanie liczy \code{analysis.summary}, a analizę porównawczą
-\code{analysis/binary.py}. Nowe tablice progów IB pruning (dla innych $T$, $l$, $\pi$)
-tworzy funkcja \code{methods.generate\_table}.
+Pełna instrukcja znajduje się w pliku \code{README.md} w katalogu głównym repozytorium.
+Obecnie skrypt \code{setup\_windows.bat} tworzy środowisko wirtualne z przypiętymi
+wersjami pakietów, generuje zbiory syntetyczne i pobiera zbiory rzeczywiste. Badanie
+uruchamia się skryptem \code{src/testing.py}, podając plik konfiguracyjny jako argument,
+a metryki i testy statystyczne liczy skrypt \code{analysis/binary.py}:
+\begin{konsola}
+setup_windows.bat
+cd src
+python testing.py ../configs/classification_all.toml
+\end{konsola}
 
 \paragraph{Przykładowe badanie: pełny przebieg klasyfikacji.}
-Jako przykładowe badanie wykonano pełny przebieg klasyfikacji opisany plikiem
-\code{configs/classification\_all.toml} (tabela~\ref{tab:badanie}); przebieg
-uzupełniający (\code{configs/classification\_quick.toml}, 3 zbiory, ziarna 1--5) dodał
-metodę \code{GLEE\_pi98\_rand}.
-
-\begin{table}[H]
-\centering
-\footnotesize
-\caption{Parametry przykładowego badania (\code{configs/classification\_all.toml}).}
-\label{tab:badanie}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}X@{}}
-\toprule
-\textbf{Parametr} & \textbf{Wartość} \\
-\midrule
-Zadanie & klasyfikacja (\code{RandomForestClassifier}) \\
-Zbiory & 21 syntetycznych: 10 binarnych i 11 wieloklasowych (3--20 klas); zbiory testowe od 300 do 150\,000 próbek \\
-Las & $T = 501$ drzew, \code{max\_depth = 5}; dla \code{binary\_multi\_features} i \code{multi\_multi\_features} bez limitu głębokości \\
-Podział danych & 60\% trening, 10\% walidacja (\code{val\_size = 0.1}), 30\% test \\
-Powtórzenia & 10 ziaren (1--10): podział danych i las zależą od ziarna; razem 210 przebiegów \\
-Scenariusze & \emph{batch} (cały zbiór testowy) i \emph{online} (pierwsze 500 próbek pojedynczo) \\
-Pomiar czasu & mediana z 4 powtórzeń, jeden wątek \\
-Odniesienia & \code{rf\_sklearn} (soft voting) i \code{full\_voting} (hard voting) \\
-Poziom ufności & $\pi = 0{,}98$ dla wszystkich metod probabilistycznych; MARGIN z $k = 0$ \\
-\bottomrule
-\end{tabularx}
-\end{table}
+Jako przykładowe badanie wykonano pełny przebieg klasyfikacji zdefiniowany w pliku
+\code{configs/classification\_all.toml}, a w przebiegu uzupełniającym (plik
+\code{configs/classification\_quick.toml}, 3 zbiory, ziarna od 1 do 5) dodano wariant GLEE
+z losową kolejnością drzew. Badanie objęło 21 zbiorów syntetycznych (10 binarnych
+i 11 wieloklasowych) i 10 ziaren, czyli 210 przebiegów w obu scenariuszach. Dane
+podzielono na część uczącą (60\%), walidacyjną (10\%) i testową (30\%). Wszystkie metody
+probabilistyczne miały poziom ufności $\pi = 0{,}98$, metoda własna wagę $\lambda = 0{,}5$,
+a MARGIN współczynnik $k = 0$; wartości te przyjęto arbitralnie, bez strojenia. Wyniki tego
+przebiegu są częściowo nieaktualne (podrozdział~\ref{sec:todo}).
 
 \subsection{Procedury automatyzacji}
 
 \begin{itemize}[leftmargin=*]
-  \item \textbf{Badanie sterowane konfiguracją.} Zmiana zbiorów, parametrów lasu, metod,
-        ich wariantów i scenariuszy nie wymaga zmian w kodzie. Rejestr
-        \code{METHOD\_TYPES} zamienia każdy blok \code{[[methods]]} na wywołanie
-        konstruktora i waliduje parametry (oraz unikalność nazw metod) przed rozpoczęciem
-        obliczeń, więc błąd w konfiguracji ujawnia się od razu, a nie po godzinach obliczeń.
-  \item \textbf{Automatyczny dobór zasobów metod.} IB pruning wybiera plik tablicy progów
-        pasujący do $T$ i $l$ danego lasu; metody, które nie pasują do lasu (np.\ wariant
-        \code{full} przy 4+ klasach, \code{calib="val"} bez zbioru walidacyjnego), są
-        pomijane z jednorazowym komunikatem, a reszta badania trwa dalej.
-  \item \textbf{Zapis przyrostowy i odporność na przerwanie.} Każdy przebieg (zbiór,
-        ziarno) jest dopisywany do pliku wyników od razu po zakończeniu, przez plik
-        tymczasowy i atomową podmianę. Przerwany benchmark zachowuje policzone przebiegi,
-        a nieudany zapis (np.\ plik otwarty w innym programie) nie przerywa obliczeń --
-        przebieg jest zapisywany przy następnej próbie.
-        Wiersz z tymi samymi ustawieniami, scenariuszem i metodą zastępuje zapisany, a
-        przebiegi z innymi ustawieniami dopisują się obok -- jeden plik może więc
-        gromadzić kolejne eksperymenty (np.\ różne \code{max\_depth}).
-  \item \textbf{Testy automatyczne.} \code{python -m pytest} uruchamia 81 testów:
-        poprawność reguł stopu (porównanie z bezpośrednią ewaluacją wzorów), zgodność
-        trybów batch i online, przypadki skrajne (np.\ $\lambda = 0$ i $\lambda = 1$ w
-        metodzie własnej), wczytywanie konfiguracji, rejestr metod, zapis i odczyt pliku
-        wyników oraz metryki.
+  \item \textbf{Badanie sterowane konfiguracją.} Zmiana zbiorów, parametrów lasu, metod
+        i scenariuszy nie wymaga modyfikacji kodu. Przed rozpoczęciem obliczeń rejestr
+        metod tworzy obiekt dla każdego bloku \code{[[methods]]} i sprawdza poprawność
+        parametrów oraz unikalność nazw, dzięki czemu błąd w konfiguracji wychodzi na jaw
+        od razu, a nie po wielu godzinach obliczeń.
+  \item \textbf{Automatyczny dobór zasobów metod.} IB pruning sam wybiera plik tablicy
+        progów odpowiadający liczbie drzew i klas danego lasu. Metody, których nie da się
+        zastosować w danym przebiegu (np.\ pełny wariant wieloklasowy przy co najmniej
+        czterech klasach albo kalibracja na zbiorze walidacyjnym, gdy go nie wydzielono),
+        są pomijane z jednorazowym komunikatem, a pozostała część badania jest
+        kontynuowana.
+  \item \textbf{Zapis przyrostowy i odporność na przerwanie.} Wyniki każdego przebiegu są
+        zapisywane do pliku zaraz po jego zakończeniu, więc przerwanie benchmarku nie
+        powoduje utraty policzonych przebiegów. Nieudany zapis, np.\ gdy plik jest otwarty
+        w innym programie, nie przerywa obliczeń, a zaległe wyniki zostają zapisane przy
+        kolejnej próbie. Wiersz o tych samych ustawieniach, scenariuszu i metodzie
+        zastępuje poprzedni, a wyniki z innymi ustawieniami są dopisywane, dzięki czemu
+        jeden plik może gromadzić kolejne eksperymenty, np.\ dla różnych głębokości drzew.
 \end{itemize}
+
+\subsection{Środowisko testowe}
+
+Środowisko testowe składa się z dwóch części: benchmarku, który mierzy działanie metod na
+rzeczywistych lasach i zbiorach danych, oraz zestawu testów automatycznych, które
+sprawdzają poprawność kodu.
+
+\paragraph{Benchmark jako środowisko pomiarowe.} Przebieg benchmarku opisano
+w podrozdziale~\ref{sec:kod} (rysunek~\ref{fig:benchmark}). Na potrzeby pomiaru czasu
+wnioskowanie wszystkich metod, łącznie z \code{rf.predict}, odbywa się na jednym rdzeniu.
+Wszystkie losowe elementy (podział danych, trening lasu, permutacje drzew) zależą od ziaren
+z konfiguracji, więc każdy przebieg można odtworzyć.
+
+\paragraph{Testy automatyczne.} Polecenie \code{python -m pytest} uruchamia 81 przypadków
+testowych zapisanych w trzech plikach w katalogu \code{tests/}:
+\begin{itemize}[nosep]
+  \item \code{test\_methods.py} -- metody klasyfikacyjne: warunek zatrzymania każdej
+        metody jest porównywany z niezależnie obliczoną wartością referencyjną (rozkład
+        beta-dwumianowy w IB pruning, pełne przeszukanie w HYPER i MARGIN, wzór GLEE);
+        sprawdzana jest też zgodność trybów batch i online, zgodność \code{FastTree}
+        z drzewami scikit-learn oraz przypadki skrajne metody własnej ($\lambda = 1$ daje
+        HYPER, a $\lambda = 0$ IB pruning);
+  \item \code{test\_regression.py} -- metody regresyjne i ich warunki zatrzymania;
+  \item \code{test\_pipeline.py} -- wczytywanie konfiguracji, rejestr metod, benchmark,
+        zapis i odczyt pliku wyników oraz metryki.
+\end{itemize}
+Testy korzystają z małych lasów ($T = 51$) uczonych na danych z \code{make\_classification}
+i \code{make\_regression}, dzięki czemu cały zestaw wykonuje się w kilkanaście sekund.
+Etykiety klas celowo nie są kolejnymi liczbami od $0$ do $l-1$, co pozwala wykryć
+pomylenie indeksu klasy z jej etykietą.
 
 \subsection{Co jeszcze nie zostało wykonane}
 \label{sec:todo}
@@ -585,42 +539,31 @@ Poziom ufności & $\pi = 0{,}98$ dla wszystkich metod probabilistycznych; MARGIN
 \footnotesize
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.6cm}X@{}}
 \toprule
-\textbf{Zadanie} & \textbf{Stan i uwagi} \\
+\textbf{Zadanie} & \textbf{Opis} \\
 \midrule
-\multicolumn{2}{@{}l}{\textit{Eksperymenty}} \\
-Ponowny pełny przebieg klasyfikacji &
-wyniki sprzed 16.11.2026 są nieaktualne dla HYPER, OWN, GLEE i MARGIN (poprawki zgodności
-z artykułami źródłowymi); aktualny jest tylko przebieg uzupełniający (3 zbiory, ziarna
-1--5). Pełny przebieg trzeba powtórzyć, najlepiej do nowego pliku \\
-Przebieg regresji &
-metody i 8 zbiorów są gotowe, bloki są w \code{config.toml}; brak pliku wyników \\
-Zbiory rzeczywiste &
-SUSY, Shuttle i Gas Turbine są pobrane, ale nie były badane w benchmarku (SUSY: 5 mln
-wierszy, wymaga oszacowania czasu na jednym ziarnie) \\
-Dodatkowe zbiory &
-surowe pliki MetroPT, WISDM i czujników gazu (\code{data/real\_data/extra\_time\_data})
-nie są jeszcze przekształcone do formatu projektu \\
-Wpływ parametrów &
-badania dla różnych $\pi$ (wymaga nowych tablic IB), różnych $T$ i \code{max\_depth}
-oraz różnych $k$ w MARGIN i $\lambda$ w metodzie własnej \\
-\midrule
-\multicolumn{2}{@{}l}{\textit{Analiza}} \\
-Analiza wieloklasowa i regresyjna &
-\code{analysis/} zawiera dotąd tylko skrypt dla klasyfikacji binarnej \\
-Pełna analiza binarna &
-\code{analysis/binary.py} był uruchamiany tylko na wycinku wyników sprzed poprawek
-(ziarna 1--3); po ponownym przebiegu trzeba go uruchomić na pełnym pliku \\
-\midrule
-\multicolumn{2}{@{}l}{\textit{Elementy dokumentu projektu (etap 2)}} \\
-Kalibracja do wspólnego poziomu niezgodności &
-dobór $\pi$ / $k$ tak, by metody miały ten sam odsetek niezgodności na zbiorze
-walidacyjnym -- nie zaimplementowano \\
-Strojenie $\nu_0$ w \code{own\_reg} i $k$ w MARGIN &
-obecnie wartości stałe z konfiguracji \\
-Szybki ewaluator drzew (Numba) &
-nie zaimplementowano; obecnie \code{FastTree} na \code{tree\_.apply} \\
-Inne zespoły niż las losowy &
-bagging, IVoting -- poza obecnym zakresem kodu \\
+Przeprowadzenie wszystkich eksperymentów od nowa, na większej liczbie konfiguracji &
+Dotychczasowe wyniki klasyfikacji powstały przed poprawkami metod HYPER, GLEE, MARGIN
+i metody własnej (16.11.2026), a przebiegu regresji nie wykonano. Wszystkie eksperymenty
+trzeba więc przeprowadzić ponownie i rozszerzyć o kolejne konfiguracje: różne poziomy
+ufności $\pi$, liczby drzew, głębokości drzew oraz wartości $k$ w MARGIN, $\lambda$
+w metodzie własnej i $\nu_0$ w jej wariancie regresyjnym. \\
+\addlinespace
+Znalezienie większej liczby zbiorów rzeczywistych &
+Obecnie dostępne są trzy zbiory rzeczywiste (SUSY, Statlog Shuttle i Gas Turbine),
+które nie były jeszcze badane w benchmarku. Do porównania potrzebne są kolejne zbiory;
+kandydatami są pobrane już dane MetroPT, WISDM i czujników gazu, które trzeba
+przekształcić do formatu projektu. \\
+\addlinespace
+Analiza wyników z surowych plików Parquet &
+Moduł analizy istnieje na razie tylko jako zalążek: skrypt dla klasyfikacji binarnej,
+uruchomiony na wycinku wyników sprzed poprawek. Trzeba zbudować pełną analizę, która na
+podstawie surowych wyników zapisanych w plikach Parquet policzy metryki, testy
+statystyczne i tabele zbiorcze dla wszystkich typów zadań. \\
+\addlinespace
+Inne modele zespołowe niż las losowy &
+Kod obsługuje obecnie tylko las losowy. Metody należy sprawdzić także na innych
+zespołach, np.\ baggingu drzew decyzyjnych, lasach uczonych algorytmem IVoting oraz
+baggingu innych modeli bazowych. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -631,38 +574,114 @@ bagging, IVoting -- poza obecnym zakresem kodu \\
 
 
 Uczonym modelem jest las losowy ze scikit-learn (\code{RandomForestClassifier},
-w regresji \code{RandomForestRegressor}). Dla każdego zbioru i ziarna powstaje jeden las,
-wspólny dla wszystkich badanych metod, więc różnice między metodami wynikają wyłącznie
-ze sposobu głosowania drzew.
+w regresji \code{RandomForestRegressor}). Dla każdego zbioru danych i każdego ziarna
+powstaje jeden las, z którego korzystają wszystkie badane metody.
+
+Projekt nie dotyczy budowy jak najlepszego modelu dla danego zbioru, lecz porównania
+metod wczesnego zatrzymania inferencji, które działają na już wytrenowanym zespole.
+Z tego powodu wszystkie parametry lasu przyjęto arbitralnie, bez strojenia pod kątem
+jakości predykcji; istotne jest jedynie to, że wszystkie metody korzystają z tego samego
+lasu. Poniżej podano, czym kierowano się przy wyborze najważniejszych parametrów.
 
 \begin{itemize}[leftmargin=*]
-  \item \textbf{Liczba drzew: $T = 501$} (\code{[forest] n\_trees}). Las tej wielkości
-        uczy się i ewaluuje w rozsądnym czasie, a jednocześnie jest na tyle duży, że
-        wczesny stop daje mierzalne oszczędności, a wyniki metod są porównywalne między sobą.
-  \item \textbf{Głębokość drzew: \code{max\_depth = 5}} (\code{[forest] max\_depth}).
-        Wyjątkiem są zbiory z wieloma cechami informatywnymi (\code{binary\_multi\_features},
-        \code{multi\_multi\_features}: 100 cech, z czego 50 informatywnych), dla których
-        \code{max\_depth} ma wartość domyślną scikit-learn, czyli brak limitu głębokości
-        (\code{max\_depth = "none"} w \code{[forest.per\_dataset.<zbiór>]}). Przy
-        głębokości 5 drzewa są na tych zbiorach zbyt słabe i las traci dokładność.
+  \item \textbf{Liczba drzew: $T = 501$.} Zespół tej wielkości jest na tyle duży, że
+        wczesne zatrzymanie daje mierzalne oszczędności, a jednocześnie na tyle mały, że
+        tablice progów dają się obliczyć w rozsądnym czasie (dla IB pruning wcześniej,
+        przed treningiem lasu, dla pozostałych metod podczas kalibracji). Nieparzysta
+        liczba drzew wyklucza remisy w klasyfikacji binarnej.
+  \item \textbf{Głębokość drzew: 5.} Wyjątkiem są dwa zbiory z dużą liczbą cech
+        informatywnych (\code{binary\_multi\_features} i \code{multi\_multi\_features}:
+        100 cech, z czego 50 informatywnych), na których drzewa o głębokości 5 są zbyt
+        słabe i las wyraźnie traci dokładność. Dla tych zbiorów głębokość nie jest
+        ograniczona, co odpowiada domyślnemu ustawieniu scikit-learn.
 \end{itemize}
 
-Drzewa są zawsze uczone na próbach bootstrapowych (\code{bootstrap=True}); jest to
-warunek kalibracji na głosach out-of-bag. Pozostałe parametry lasu mają wartości
-domyślne scikit-learn.
+Drzewa są zawsze uczone na próbach bootstrapowych (\code{bootstrap=True}), ponieważ bez
+nich nie byłoby głosów out-of-bag potrzebnych do kalibracji. Pozostałe parametry lasu mają
+wartości domyślne scikit-learn: kryterium podziału \code{criterion = "gini"} (w regresji
+\code{"squared\_error"}), liczba cech losowanych w węźle \code{max\_features = "sqrt"}
+(w regresji wszystkie cechy), \code{min\_samples\_split = 2} i \code{min\_samples\_leaf = 1}.
+Ziarno lasu jest równe ziarnu przebiegu. Las jest uczony równolegle na wszystkich rdzeniach
+(\code{n\_jobs = -1}), a przed pomiarem przełączany na jeden wątek.
 
 Las losowy scikit-learn w metodzie \code{predict} stosuje \emph{soft voting}: uśrednia
 prawdopodobieństwa klas zwracane przez drzewa (rozkłady klas w liściach) i wybiera klasę
-o największym średnim prawdopodobieństwie. Badane metody bazują natomiast na
-\emph{twardych} odpowiedziach drzew (\emph{hard voting}): każde drzewo oddaje jeden głos
-na klasę przeważającą w swoim liściu, a wynik zależy od liczby głosów. Tylko przy takim
-głosowaniu można przerwać odpytywanie drzew, gdy przewaga głosów lidera przesądza wynik
+o największym średnim prawdopodobieństwie. Badane metody są natomiast zdefiniowane dla
+twardych głosów (\emph{hard voting}): każde drzewo oddaje jeden głos na klasę przeważającą
+w swoim liściu, a odpytywanie kończy się, gdy przewaga głosów klasy prowadzącej przesądza wynik
 pełnego zespołu.
 
-Dlatego punktem odniesienia dla metod wczesnego stopu jest \code{full\_voting} --
-hard voting wszystkich 501 drzew (miara \code{agree\_full}), a oryginalny \code{rf.predict}
-(\code{rf\_sklearn}) jest dodatkowym odniesieniem, które pokazuje różnicę względem
-domyślnej predykcji scikit-learn (miara \code{agree\_rf}).
+Dlatego głównym punktem odniesienia dla metod wczesnego zatrzymania jest głosowanie
+większościowe wszystkich 501 drzew (\code{full\_voting}, miara \code{agree\_full}).
+Oryginalna predykcja \code{rf.predict} (\code{rf\_sklearn}) jest odniesieniem dodatkowym,
+które pokazuje różnicę względem domyślnego działania scikit-learn (miara \code{agree\_rf}).
+
+\paragraph{Implementacja metody własnej.}
+W wariancie klasyfikacyjnym (\code{own}) rozkład a priori głosów jest mieszaniną rozkładu
+oszacowanego z głosów out-of-bag (lub walidacyjnych) i rozkładu jednostajnego z wagą
+$\lambda$; dla $\lambda = 1$ metoda sprowadza się do HYPER, a dla $\lambda = 0$ do IB
+pruning. Warunek zatrzymania zależy wyłącznie od głosów odpytanych drzew, dlatego podczas
+kalibracji wyznaczana jest tablica najmniejszej liczby głosów klasy prowadzącej, przy której
+można przerwać odpytywanie, dla każdego układu głosów pozostałych klas. W trakcie predykcji
+głosy są jedynie porównywane z tą tablicą. Po włączeniu opcji łączenia z GLEE tablica jest
+minimum z tej tablicy i tablicy GLEE, więc odpytywanie kończy się, gdy pozwala na to
+którykolwiek z warunków. W wariancie regresyjnym (\code{own\_reg}) rozkład a priori
+wariancji wyjść drzew opiera się na medianie tej wariancji na próbkach out-of-bag,
+wyznaczanej podczas kalibracji. Rozkład a priori ma wagę $\nu_0$ dodatkowych obserwacji,
+a dla $\nu_0 = 0$ metoda sprowadza się do \code{ib\_reg}.
+
+% =====================================================================================
+\clearpage
+\section*{Załącznik: struktura projektu}
+\addcontentsline{toc}{section}{Załącznik: struktura projektu}
+
+Rysunek~\ref{fig:projekt} pokazuje strukturę całego repozytorium. Z katalogu \code{data}
+w repozytorium przechowywane są tylko tablice progów; zbiory danych i pliki wyników
+powstają lokalnie, po uruchomieniu skryptu przygotowującego środowisko i benchmarku.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    every node/.style={anchor=west, font=\ttfamily\small, inner sep=2pt},
+    opis/.style={font=\footnotesize\itshape, black!65},
+    galaz/.style={draw=black!50}]
+  \node at (0,0) {\textbf{quick\_inference/}};
+  % poziom 1 i 2
+  \node at (0.6,-0.5)  {analysis/};          \node[opis] at (5.2,-0.5)  {skrypty analizy wyników};
+  \node at (0.6,-1.0)  {configs/};           \node[opis] at (5.2,-1.0)  {konfiguracje badań (pełny i skrócony przebieg klasyfikacji)};
+  \node at (0.6,-1.5)  {data/};              \node[opis] at (5.2,-1.5)  {dane wejściowe i wyniki};
+  \node at (1.2,-2.0)  {generated/};         \node[opis] at (5.2,-2.0)  {zbiory syntetyczne: binarne, wieloklasowe, regresyjne};
+  \node at (1.2,-2.5)  {real\_data/};        \node[opis] at (5.2,-2.5)  {zbiory rzeczywiste z UCI i surowe dane dodatkowe};
+  \node at (1.2,-3.0)  {results/};           \node[opis] at (5.2,-3.0)  {surowe wyniki benchmarku (pliki Parquet)};
+  \node at (1.2,-3.5)  {tablice/};           \node[opis] at (5.2,-3.5)  {tablice progów IB pruning (pliki \code{.npz})};
+  \node at (0.6,-4.0)  {docs/};              \node[opis] at (5.2,-4.0)  {dokumentacja etapów projektu};
+  \node at (0.6,-4.5)  {src/};               \node[opis] at (5.2,-4.5)  {kod źródłowy (rysunek~\ref{fig:struktura})};
+  \node at (1.2,-5.0)  {config.py};          \node[opis] at (5.2,-5.0)  {wczytanie i walidacja konfiguracji};
+  \node at (1.2,-5.5)  {testing.py};         \node[opis] at (5.2,-5.5)  {skrypt benchmarku};
+  \node at (1.2,-6.0)  {analysis/};          \node[opis] at (5.2,-6.0)  {metryki, podsumowanie wyników, notatniki eksploracji danych};
+  \node at (1.2,-6.5)  {benchmarking/};      \node[opis] at (5.2,-6.5)  {trening lasu, pomiar, zapis wyników};
+  \node at (1.2,-7.0)  {data\_generate/};    \node[opis] at (5.2,-7.0)  {generowanie i pobieranie zbiorów};
+  \node at (1.2,-7.5)  {methods/};           \node[opis] at (5.2,-7.5)  {metody inferencji};
+  \node at (0.6,-8.0)  {tests/};             \node[opis] at (5.2,-8.0)  {testy automatyczne (pytest)};
+  \node at (0.6,-8.5)  {config.toml};        \node[opis] at (5.2,-8.5)  {domyślna konfiguracja badania};
+  \node at (0.6,-9.0)  {requirements*.txt};  \node[opis] at (5.2,-9.0)  {przypięte wersje pakietów};
+  \node at (0.6,-9.5)  {pytest.ini};         \node[opis] at (5.2,-9.5)  {ustawienia testów};
+  \node at (0.6,-10.0) {setup\_windows.bat}; \node[opis] at (5.2,-10.0) {przygotowanie środowiska i zbiorów danych};
+  \node at (0.6,-10.5) {*.md};               \node[opis] at (5.2,-10.5) {README, instrukcja użytkowania i opis implementacji};
+  % gałęzie poziomu 1
+  \draw[galaz] (0.25,-0.25) -- (0.25,-10.5);
+  \foreach \y in {-0.5,-1.0,-1.5,-4.0,-4.5,-8.0,-8.5,-9.0,-9.5,-10.0,-10.5}
+    \draw[galaz] (0.25,\y) -- (0.6,\y);
+  % gałęzie katalogu data/
+  \draw[galaz] (0.85,-1.75) -- (0.85,-3.5);
+  \foreach \y in {-2.0,-2.5,-3.0,-3.5} \draw[galaz] (0.85,\y) -- (1.2,\y);
+  % gałęzie katalogu src/
+  \draw[galaz] (0.85,-4.75) -- (0.85,-7.5);
+  \foreach \y in {-5.0,-5.5,-6.0,-6.5,-7.0,-7.5} \draw[galaz] (0.85,\y) -- (1.2,\y);
+\end{tikzpicture}
+\caption{Struktura całego projektu.}
+\label{fig:projekt}
+\end{figure}
 
 
 \end{document}

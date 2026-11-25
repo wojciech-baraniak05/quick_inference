@@ -1,5 +1,5 @@
 """Wszystko wokół metod: config.py, rejestr metod, Benchmark, plik wyników (storage.py,
-suite.py) i metryki (src/analysis)."""
+suite.py), metryki i porównanie przy tej samej zgodności (analysis/)."""
 import importlib
 import sys
 import tomllib
@@ -9,11 +9,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis import compute_metrics, method_metrics
 from benchmarking import Benchmark, BenchmarkSuite, ForestMethods, store_runs
 from benchmarking import suite as suite_module
 from methods import (METHOD_TYPES, FullAveraging, FullVoting, Glee, IBPruning, IBRegression,
-                     SklearnRF, SklearnRFReg, build_method, build_methods)
+                     SklearnRF, SklearnRFReg, build_method, build_methods, methods_for_forest)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
+
+from metrics import compute_metrics, method_metrics  # noqa: E402
+from tradeoff import at_agreement, cost_at, method_family  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -67,6 +71,7 @@ n_trees = 11
 """)
     assert cfg.TASK == "classification"
     assert cfg.VAL_SIZE == 0.0 and cfg.DROP_COLUMNS == [] and cfg.METHODS == []
+    assert cfg.VAL_FOREST == "separate"
     assert cfg.forest_params("other") == {"n_trees": 51, "max_depth": None}  # brak = bez limitu
     assert cfg.forest_params("big") == {"n_trees": 51, "max_depth": 7}
     assert cfg.forest_params("small") == {"n_trees": 11, "max_depth": None}
@@ -98,6 +103,25 @@ def test_build_methods_selects_task_and_rejects_duplicates():
         SklearnRFReg, FullAveraging]
     with pytest.raises(ValueError, match="duplicate method names"):
         build_methods([{"type": "glee", "pi": 0.98}, {"type": "glee", "pi": 0.98}])
+
+
+def test_config_rejects_unknown_val_forest(load_config):
+    with pytest.raises(ValueError, match="val_forest"):
+        load_config('val_forest = "both"\n[forest]\nn_trees = 51\n')   # klucz w [benchmark]
+
+
+def test_methods_for_forest_splits_by_calib_and_keeps_references():
+    """Las na całej części uczącej: metody OOB i bez kalibracji; las bez zbioru walidacyjnego:
+    metody z calib = "val". Odniesienia są przy obu lasach."""
+    specs = [{"type": "full_voting"}, {"type": "ib_pruning", "pi": 0.95},
+             {"type": "hyper", "pi": 0.98}, {"type": "hyper", "pi": 0.98, "calib": "val"},
+             {"type": "margin", "k": 0.0, "calib": "val"}, {"type": "glee", "pi": 0.98}]
+    full = [m.name for m in methods_for_forest(build_methods(specs), "train")]
+    no_val = [m.name for m in methods_for_forest(build_methods(specs), "train_no_val")]
+    assert full == ["rf_sklearn", "full_voting", "IB_pi95", "HYPER_pi98", "GLEE_pi98_rand"]
+    assert no_val == ["rf_sklearn", "full_voting", "HYPER_pi98_val", "MARGIN_k0_val"]
+    with pytest.raises(ValueError, match="forest_data"):
+        methods_for_forest([], "val")
 
 
 @pytest.mark.parametrize("path", [ROOT / "config.toml", *sorted((ROOT / "configs").glob("*.toml"))],
@@ -278,3 +302,33 @@ def test_end_to_end_file_to_metrics(tmp_path, binary, regression):
     assert (ib["trees_frac"] < 1).all() and (ib["agree_full"] > 0.9).all()
     reg = metrics[metrics["task"] == "regression"]
     assert reg["accuracy"].isna().all() and reg["r2"].notna().all()
+
+
+def test_method_family_strips_pi_and_k():
+    assert method_family("IBREG_pi98_ds0.05_rand") == "IBREG_ds0.05_rand"
+    assert method_family("OWN_lam0.5_pi99.5_glee") == "OWN_lam0.5_glee"
+    assert method_family("MARGIN_k-0.5_val") == "MARGIN_val"
+    assert method_family("full_voting") is None
+
+
+def test_cost_at_agreement_uses_frontier():
+    # (0.96, 0.4) jest zdominowany przez (0.97, 0.3): krzywa to 0.95 -> 0.97 -> 0.99
+    agree, cost = [0.95, 0.96, 0.97, 0.99], [0.1, 0.4, 0.3, 0.5]
+    assert cost_at(0.96, agree, cost) == (pytest.approx(0.2), "interp")
+    assert cost_at(0.98, agree, cost) == (pytest.approx(0.4), "interp")
+    assert cost_at(0.90, agree, cost) == (0.1, "<=")
+    value, status = cost_at(0.995, agree, cost)
+    assert np.isnan(value) and status == "unreachable"
+
+
+def test_at_agreement_averages_seeds_per_family():
+    rows = [("d", seed, f"IB_pi{p}", a + 0.01 * seed, f, 1.0)
+            for seed in (0, 1) for p, a, f in ((90, 0.94, 0.1), (99, 0.98, 0.3))]
+    rows += [("d", 0, "full_voting", 1.0, 1.0, 1.0), ("d", 0, "MARGIN_k0", 0.97, 0.5, 2.0)]
+    m = pd.DataFrame(rows, columns=["dataset", "seed", "method", "agree_full", "trees_frac",
+                                    "ms_per_sample"]).assign(mode="batch")
+    t = at_agreement(m, 0.965).set_index("family")
+    assert list(t.index) == ["IB", "MARGIN"]
+    # średnie po seedach: (0.945, 0.1) i (0.985, 0.3) -> połowa drogi
+    assert t.loc["IB", "trees_frac"] == pytest.approx(0.2) and t.loc["IB", "n_points"] == 2
+    assert t.loc["MARGIN", "status"] == "<=" and t.loc["MARGIN", "ms_per_sample"] == 2.0

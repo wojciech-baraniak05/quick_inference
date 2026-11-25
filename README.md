@@ -73,7 +73,7 @@ Then activate the environment:
 2. Install the requirements:
    ```sh
    pip install -r requirements.txt        # benchmark and dataset scripts only
-   pip install -r requirements-dev.txt    # the above, plus notebooks and "# %%" cells
+   pip install -r requirements-dev.txt    # the above, plus "# %%" cells and tests
    ```
 3. Generate and download the datasets:
    ```sh
@@ -94,7 +94,7 @@ from config import SEED, MODES, METHODS
 | Section | Keys |
 |---|---|
 | top level | `seed`: random seed for synthetic dataset generation |
-| `[benchmark]` | `task` (`classification` or `regression`, default `classification`), `datasets` (folders or files under `data/`), `drop_columns` (dataset columns that are not features), `out_file` (results `.parquet` under `data/`), `modes` (`batch`, `online`), `seeds`, `test_size`, `val_size` (share of the whole dataset held out of training for `calib = "val"`, default 0), `n_online`, `n_repeats`, `sklearn_soft_voting` |
+| `[benchmark]` | `task` (`classification` or `regression`, default `classification`), `datasets` (folders or files under `data/`), `drop_columns` (dataset columns that are not features), `out_file` (results `.parquet` under `data/`), `modes` (`batch`, `online`), `seeds`, `test_size`, `val_size` (share of the whole dataset held out of training for `calib = "val"`, default 0), `val_forest` (`separate` or `shared`, see below), `n_online`, `n_repeats`, `sklearn_soft_voting`, `save_proba` (default `true`) |
 | `[forest]` | `n_trees`, `max_depth` (omit or `"none"` for unlimited depth) |
 | `[forest.per_dataset.<name>]` | optional per-dataset override of `n_trees` and/or `max_depth`; `<name>` is the dataset file name without `.parquet`, missing keys fall back to `[forest]` |
 | `[[methods]]` | one block per benchmarked method: `type` (classification: `full_voting`, `ib_pruning`, `hyper`, `glee`, `margin`, `own`; regression: `full_averaging`, `ib_reg`, `glee_reg`, `own_reg`), optional `name` and `enabled`, plus the method's parameters |
@@ -106,6 +106,13 @@ blocks that belong to the other task are skipped, so one file can hold both sets
 `rf.predict`, which averages tree probabilities (soft voting), and the results get the
 `agree_rf` and `speedup_vs_rf` columns.
 With `false`, the benchmark only runs methods that query individual trees (hard voting).
+
+`save_proba = true` (classification) also stores, for the `batch` mode, each method's vote
+distribution over the trees it queried (`y_proba`, `proba_classes`; `rf_sklearn`:
+`rf.predict_proba`). It is used only for probability-based metrics (average precision in
+`analysis/report.py`) and is computed in a separate pass after the timed runs, so `time_s`
+covers hard predictions only. It makes the results file several times larger; set `false`
+to skip it.
 
 An `ib_pruning` method takes `pi`, and its table `T{n_trees}_L{l}_pi{pi*100}.npz` is
 picked to match each forest. You can give a specific file with `table` instead.
@@ -144,8 +151,9 @@ An `own` method takes `pi`, `lam` (prior mixing weight, default 0.5), `glee`
 
 The regression methods `ib_reg`, `glee_reg` and `own_reg` take `pi` and exactly one of
 `delta` (tolerance in target units) and `delta_std` (tolerance in standard deviations of
-`y_train`), plus `t_min`; `glee_reg` also takes `fpc`, and `own_reg` takes `nu0`
-(prior strength, default 5) and `n_prior`.
+`y_train`), plus `t_min`, `calibrate` (`"oob"` by default, `"normal"` or `"none"`) and
+`n_calib`; `glee_reg` also takes `fpc`, and `own_reg` takes `nu0` (prior strength:
+`"auto"` by default, fitted by empirical Bayes, or a number) and `n_prior`.
 
 Every early-stopping method (all except `full_*` and `margin`) takes `order`
 (`fixed`, `shuffled` or `random`) and `seed`.
@@ -159,10 +167,22 @@ which every tree votes on. The method name gets a `_val` suffix (`HYPER_pi98_val
 
 The validation set comes from `benchmark.val_size`, a share of the **whole** dataset taken out
 of the training part before the forest is trained, so the forest never sees it. With
-`test_size = 0.3` and `val_size = 0.1` the forest is trained on 60% of the data; the test set
-is unchanged. The forest is shared, so with `val_size > 0` every method (out-of-bag ones too)
-uses that smaller forest. With `val_size = 0` (the default) methods with `calib = "val"` are
-skipped with a message. `own_reg` always uses out-of-bag data.
+`test_size = 0.3` and `val_size = 0.1` the validation methods' forest is trained on 60% of the
+data; the test set is unchanged.
+
+`benchmark.val_forest` decides which forest the other methods get:
+
+- `"separate"` (default): two forests per seed. Out-of-bag and calibration-free methods get a
+  forest trained on the whole training part (70%, `forest_data = "train"` in the results),
+  `calib = "val"` methods get one trained without the validation set (60%,
+  `forest_data = "train_no_val"`). Both strategies have the same data budget and the same test
+  set, so the cost of holding data out is part of the comparison. `full_voting` and
+  `rf_sklearn` run on both forests, so `agree_full` always refers to the method's own forest.
+  Without any `calib = "val"` method only the first forest is trained.
+- `"shared"`: one forest trained without the validation set for every method, which compares
+  the calibrations alone on the same forest.
+
+With `val_size = 0` (the default) methods with `calib = "val"` are skipped with a message. `own_reg` always uses out-of-bag data.
 
 To add a setting, add the key to `config.toml` and expose it in `src/config.py`.
 
@@ -308,11 +328,22 @@ deviation of the outputs seen so far and `c[t]` is a multiplier computed once in
 | `glee_reg` | normal quantile times the finite population correction over `sqrt(t)` |
 | `own_reg` | as `ib_reg` with `nu0 + t − 1` degrees of freedom, and `s_t` replaced by a spread that blends in a prior variance |
 
-`own_reg` estimates the typical per-sample variance of tree outputs from out-of-bag
-predictions (the median over training samples) and treats it as `nu0` extra observations;
-`nu0 = 0` is `ib_reg`. The reference method is `full_averaging` (the mean of all trees), and
-`agree_full` is the share of samples whose prediction is within the method's `delta` of it.
-`pi` is a model-based level, not a guarantee: check `agree_full` in the results.
+`own_reg` treats a prior variance of tree outputs as `nu0` extra observations. With
+`nu0 = "auto"` (the default) `nu0` and the prior variance are fitted by empirical Bayes
+(as in limma) to the per-sample variances of out-of-bag tree outputs; with a number, the
+prior variance is their median, and `nu0 = 0` is `ib_reg`. The reference method is
+`full_averaging` (the mean of all trees), and `agree_full` is the share of samples whose
+prediction is within the method's `delta` of it.
+
+The rule is checked after every tree, so a sample stops at the first `t` whose spread is
+small by chance, and an interval valid at a fixed `t` errs more often at the stopping time.
+`fit` therefore computes `c[t]` for a level `pi_adj ≥ pi` chosen by simulation so that the
+error at the stopping time is at most `1 − pi`. With `calibrate = "oob"` (the default) the
+simulated tree outputs are resampled from the out-of-bag outputs of training samples, so
+they keep the real skew and heavy tails; `"normal"` simulates normal outputs and needs no
+data, and `"none"` uses `pi` directly. `ib_reg` and `glee_reg` take the worst case over the
+scale of the outputs, `own_reg` the average over training samples. `pi` is still not a
+strict guarantee: check `agree_full` in the results.
 
 **Pairwise multi-class rule (`multiclass = "pair"`).** IB pruning, HYPER and `own` can test
 the stopping condition on the leader and the runner-up only, using binary tables. This
@@ -359,7 +390,7 @@ on datasets with more than 3 classes; the `_pair` variants cover those.
 ```sh
 cd src
 python testing.py ../configs/classification_all.toml
-python -m analysis.summary ../data/results/classification_all.parquet
+python analysis/summary.py data/results/classification_all.parquet
 ```
 
 Results go to one Parquet file, `data/<benchmark.out_file>`, with one row per (run, mode,
@@ -371,15 +402,23 @@ other settings are added next to it. After a run the forest and the data are rel
 (`Benchmark.release()`); only the predictions and timings stay in memory.
 
 The benchmark computes no metrics: `testing.py` only prints progress. Metrics are computed
-from the file by `src/analysis`, so a fixed or new metric covers old runs too. From `src/`:
+from the file by `analysis/`, so a fixed or new metric covers old runs too. From the repository root:
 
 ```sh
-python -m analysis.summary          # means over seeds per dataset and method, agree_full vs pi check
+python analysis/summary.py          # means over seeds per dataset and method, agree_full vs pi check
+python analysis/summary.py data/results/regression.parquet 0.98 0.99   # cost at these agree_full levels
 ```
 
+Methods give different guarantees for the same `pi` (and `k` in `margin` is not tied to
+`pi` at all), so the summary also compares them at equal agreement: each method run with
+several `pi` (or `k`) values gives a cost vs `agree_full` curve, and `analysis/tradeoff.py`
+reads off the share of trees and the time per sample needed to reach the target agreement
+(by default each `pi` in the file).
+
 ```python
-from analysis import compute_metrics
-m = compute_metrics(pd.read_parquet("../data/results/binary.parquet"))   # one row per run, mode, method
+import sys; sys.path.insert(0, "analysis")          # from the repository root
+from metrics import compute_metrics
+m = compute_metrics(pd.read_parquet("data/results/binary.parquet"))   # one row per run, mode, method
 ```
 
 Reported per method: accuracy, macro precision/recall/F1, agreement with sklearn and with
@@ -390,8 +429,8 @@ For regression the quality columns are `mae`, `rmse` and `r2`, the full-forest r
 `full_averaging`, and `mad_*` / `maxdiff_*` give the mean and largest absolute difference
 from the reference.
 
-The comparative analysis lives in `analysis/` at the repository root (separate from
-`src/analysis`), one `# %%`-cell script per task; for now `analysis/binary.py`. It covers
+All analysis of the results lives in `analysis/` at the repository root, one `# %%`-cell
+script per task; for now `analysis/binary.py`. It covers
 quality (accuracy, balanced accuracy, minority-class precision/recall/F1, macro F1, MCC),
 cost (trees per sample, also per class), agreement with `full_voting` (overall, class-balanced,
 on the minority class), speed (median ± std, batch and online) and equivalence tests against
@@ -402,6 +441,27 @@ for the full file. Run it cell by cell in VS Code, or from the repository root:
 
 ```sh
 python analysis/binary.py
+```
+
+`analysis/report.py` produces the comparison required by the requirements document
+(WF-05 to WF-07) for binary, multiclass and regression results at once, and writes the
+summary tables to `data/results/report/` (CSV, Markdown and LaTeX, plus `report.md` with
+everything and critical-difference diagrams):
+
+- quality: accuracy, balanced accuracy, precision, recall, F-score, average precision
+  (binary: minority class, multiclass: macro; AP from the stored vote distributions,
+  `save_proba`, or from hard predictions for older files), regression MSE, MAE, R²;
+- cost and fidelity: median and spread of time, ms per sample (online = single-sample
+  prediction), mean trees, speedup vs the full ensemble and vs `rf.predict`, agreement with
+  the full ensemble (regression: relative error <= `--eps`), NF-03 overhead;
+- tests (`--alpha`): McNemar method vs full ensemble on every classification dataset,
+  Wilcoxon for all method pairs, Friedman + Nemenyi for all methods, separately for
+  classification and regression, on speedup and agreement, Holm for pairwise p-values;
+  with `--target`, thresholds of each method family (several `pi` / `k`) are first
+  calibrated to that agreement on a validation part of the test set (`--val-frac`).
+
+```sh
+python analysis/report.py data/results/classification_all.parquet data/results/regression.parquet --target 0.98
 ```
 
 ### Adding an inference method
@@ -457,14 +517,21 @@ implementacja.md             code-level notes: table conventions, derivations, n
 config.toml                  project settings (datasets, benchmark, forest, methods)
 setup_windows.bat            venv + requirements + datasets
 requirements.txt             runtime packages
-requirements-dev.txt         runtime + notebook tooling
+requirements-dev.txt         runtime + # %% cells, plots, tests
 data/
   generated/                 synthetic datasets (generated, git-ignored)
   real_data/                 UCI datasets (downloaded, git-ignored)
   tablice/                   IB pruning stop tables
   results/                   benchmark output (git-ignored)
-analysis/                    comparative analysis of the results, # %% cells per task
+analysis/                    all analysis of the results (run from the repository root)
+  paths.py                   repository root, puts src/ on sys.path
+  metrics.py                 metrics from the results file (compute_metrics)
+  summary.py                 python analysis/summary.py: tables and the agree_full vs pi check
+  tradeoff.py                cost of each method family at equal agree_full (over several pi / k)
   binary.py                  binary classification: quality, cost, agreement, speed, tests
+  report.py                  requirements report (WF-05..WF-07), summary tables to data/results/report/
+  evaluation.py              metrics per run, regression agreement, threshold calibration
+  stat_tests.py              McNemar, Wilcoxon pairs, Friedman + Nemenyi, Holm
 src/
   config.py                  reads config.toml
   methods/                   inference methods, one module each
@@ -476,9 +543,11 @@ src/
     hyper.py                 HYPER (out-of-bag prior, table computed in fit)
     glee.py                  GLEE (Gaussian confidence interval, from the COMET paper)
     margin.py                margin-based early stopping (tree ranking + N* from the margin)
-    regression.py            regression: rf_sklearn, full_averaging, the shared early-stopping
-                             loop, ib_reg and glee_reg
-    own.py                   own methods: own (classification), own_reg (regression)
+    regression.py            regression: rf_sklearn, full_averaging, multipliers, the shared
+                             early-stopping loop, ib_reg and glee_reg
+    calibration.py           regression: calibration of the level pi_adj (simulated tree paths)
+    own.py                   own method for classification: own
+    own_regression.py        own method for regression: own_reg
     oob.py                   out-of-bag predictions on the training data (used by hyper, margin, own)
     validation.py            the same on a validation set (calib="val" in hyper, margin, own)
     registry.py              builds methods from [[methods]] in config.toml
@@ -490,12 +559,7 @@ src/
     suite.py                 BenchmarkSuite: adds each run to the results file
     data.py                  dataset loading, forest training
   testing.py                 benchmark run driven by config.toml
-  test_dt.ipynb              scratch notebook for forest/tree experiments
   data_generate/
     generate_datasets.py     synthetic dataset generation
     data_download_real.py    real dataset download
-  analysis/                  benchmark results and exploratory notebooks
-    metrics.py               metrics from the results file (compute_metrics)
-    summary.py               python -m analysis.summary: tables and the agree_full vs pi check
-    *.ipynb                  exploratory notebooks (real datasets, generated configurations)
 ```

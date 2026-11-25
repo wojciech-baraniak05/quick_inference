@@ -1,0 +1,58 @@
+---
+tags: [moduł, benchmarking, zapis]
+źródło: src/benchmarking/storage.py
+aliases: [storage.py, plik wyników]
+---
+
+# storage — `src/benchmarking/storage.py`
+
+Format pliku wyników: **wszystkie przebiegi w jednym pliku Parquet** (kompresja `zstd`).
+Wiersz = (przebieg, scenariusz, metoda); tylko dane surowe.
+
+## Kolumny
+
+| Grupa | Kolumny |
+|---|---|
+| `ARRAY_COLS` | `y_true`, `y_pred`, `n_used` — tablice, wartość na próbkę |
+| `PROBA_COLS` | `y_proba`, `proba_classes` — opcjonalne: rozkład głosów (n · l, `float32`, tylko klasyfikacja / `batch` / `save_proba`) i kolejność jego kolumn; tylko do metryk |
+| `ROW_COLS` | `mode`, `method`, `pi`, `delta`, `time_s`, `date` — zmieniają się w obrębie przebiegu |
+| kolumny przebiegu | wszystkie pozostałe: `dataset`, `seed`, `task`, `T`, `l`, `n_trees`, `max_depth`, `val_size`, `forest_data`, … |
+
+`date` należy do `ROW_COLS`, bo metoda może być doliczona w późniejszym uruchomieniu.
+
+## run_columns
+```python
+def run_columns(df) -> list[str]
+```
+Kolumny przebiegu: wszystko spoza `ROW_COLS`, `ARRAY_COLS` i `PROBA_COLS`. Używana przez
+[[metrics#compute_metrics]], [[summary#group_columns]].
+
+## proba_matrix
+```python
+def proba_matrix(row) -> ndarray (n, l) | None
+```
+Rozkład głosów wiersza jako macierz; `None`, gdy go nie ma (regresja, `online`,
+`save_proba = false`, starszy plik). Używana przez [[evaluation]].
+
+## _row_ids
+```python
+def _row_ids(df, cols) -> list[tuple]
+```
+Tożsamość wiersza jako krotka wartości `cols`. `reindex` dodaje brakujące kolumny, a braki
+(`NaN`) zamieniane są na `None` — kolumna, której starsze przebiegi nie miały, liczy się
+jako `None`, a `NaN != NaN` nie psuje porównania.
+
+## store_runs
+```python
+def store_runs(path, frames) -> Path
+```
+Dopisuje przebiegi ([[benchmark#to_frame]]) do pliku:
+1. Wczytuje istniejący plik (jeśli jest).
+2. Dla każdej nowej ramki (po kolei, późniejsza wygrywa): klucz = wszystkie kolumny
+   przebiegu z obu tabel + `mode` + `method`. Stare wiersze o tym samym kluczu są
+   **zastępowane**, pozostałe zostają — także metody, których nowy przebieg nie liczył,
+   i przebiegi z innymi ustawieniami (np. inne `max_depth`).
+3. Brak czegokolwiek do zapisu → `ValueError`.
+4. Zapis do `<plik>.tmp` i atomowa podmiana (`replace`) — przerwany zapis nie psuje pliku.
+
+Wołane przez [[suite#save]].

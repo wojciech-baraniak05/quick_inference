@@ -1,17 +1,24 @@
 """Budowanie metod inferencji z bloków [[methods]] w config.toml."""
-from collections.abc import Iterable, Mapping
-from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any, Literal, get_args
 
 from .base import InferenceMethod, Task
 from .glee import Glee
 from .hyper import Hyper
 from .ib_pruning import IBPruning
 from .margin import MarginEarlyStop
-from .own import Own, OwnRegression
+from .own import Own
+from .own_regression import OwnRegression
 from .regression import FullAveraging, GleeRegression, IBRegression, SklearnRFReg
 from .voting import FullVoting, SklearnRF
 
 MethodSpec = Mapping[str, Any]      # np. {"type": "ib_pruning", "pi": 0.98, "enabled": True}
+# na jakich danych uczono las: "train" - cała część ucząca (metody out-of-bag i bez kalibracji),
+# "train_no_val" - część ucząca bez zbioru walidacyjnego (metody z calib = "val")
+ForestData = Literal["train", "train_no_val"]
+FOREST_DATA: tuple[ForestData, ...] = get_args(ForestData)
+# metody odniesienia (agree_*, speedup_vs_*): potrzebne przy każdym lesie
+REFERENCE_TYPES = (SklearnRF, SklearnRFReg, FullVoting, FullAveraging)
 
 # rf_sklearn włącza się osobno, przez benchmark.sklearn_soft_voting
 METHOD_TYPES: dict[str, type[InferenceMethod]] = {
@@ -64,3 +71,20 @@ def build_methods(specs: Iterable[MethodSpec], sklearn_soft_voting: bool = True,
     if not methods:
         raise ValueError(f"no methods selected (task: {task})")
     return methods
+
+
+def uses_val(method: InferenceMethod) -> bool:
+    """Czy metoda kalibruje się na zbiorze walidacyjnym (calib = "val")."""
+    return getattr(method, "calib", None) == "val"
+
+
+def methods_for_forest(methods: Sequence[InferenceMethod],
+                       forest_data: ForestData) -> list[InferenceMethod]:
+    """Metody dla lasu uczonego na forest_data: "train" - wszystkie poza calib = "val",
+    "train_no_val" - tylko calib = "val". Metody odniesienia (rf_sklearn, full_voting,
+    full_averaging) idą do obu, żeby agree_full i speedup_vs_full były liczone względem
+    lasu, którego metoda używa; potrzebne są więc osobne instancje dla każdego lasu."""
+    if forest_data not in FOREST_DATA:
+        raise ValueError(f"forest_data must be one of {FOREST_DATA}, got {forest_data!r}")
+    want_val = forest_data == "train_no_val"
+    return [m for m in methods if isinstance(m, REFERENCE_TYPES) or uses_val(m) == want_val]

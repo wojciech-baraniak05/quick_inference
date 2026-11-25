@@ -1,5 +1,5 @@
 """Wspólny interfejs metod inferencji dla lasu losowego (opis: implementacja.md, rozdz. 1-3)."""
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any, Literal, Self, get_args
 from weakref import WeakKeyDictionary
 
@@ -20,16 +20,31 @@ Calib = Literal["oob", "val"]           # dane kalibracji: uczące out-of-bag | 
 Task = Literal["classification", "regression"]
 Forest = RandomForestClassifier | RandomForestRegressor
 
-# przyrostek nazwy metody; nieznaną kolejność odrzuca konstruktor (stąd .get w podklasach)
+# przyrostki domyślnych nazw metod
 ORDER_SUFFIX: dict[Order, str] = {"fixed": "", "shuffled": "_shuf", "random": "_rand"}
 CALIB_SUFFIX: dict[Calib, str] = {"oob": "", "val": "_val"}
+MULTICLASS_SUFFIX: dict[Multiclass, str] = {"full": "", "pair": "_pair"}
+ORDERS: tuple[Order, ...] = get_args(Order)
 MULTICLASS: tuple[Multiclass, ...] = get_args(Multiclass)
 CALIBS: tuple[Calib, ...] = get_args(Calib)
 
 
-def check_calib(cls_name: str, calib: str) -> None:
-    if calib not in CALIBS:
-        raise ValueError(f"{cls_name}: calib must be one of {CALIBS}, got {calib!r}")
+# --- walidacja parametrów konstruktorów; owner to nazwa klasy w komunikacie -----------------
+
+def check_choice(owner: str, param: str, value: object, allowed: tuple[Any, ...]) -> None:
+    if value not in allowed:
+        raise ValueError(f"{owner}: {param} must be one of {allowed}, got {value!r}")
+
+
+def check_pi(owner: str, pi: float, lower: float = 0.0, param: str = "pi") -> None:
+    """Poziom ufności z przedziału (lower, 1]."""
+    if not lower < pi <= 1:
+        raise ValueError(f"{owner}: {param} must be in ({lower:g}, 1], got {pi}")
+
+
+def check_at_least(owner: str, param: str, value: float, minimum: float) -> None:
+    if value < minimum:
+        raise ValueError(f"{owner}: {param} must be >= {minimum}, got {value}")
 
 
 def pi_tag(pi: float) -> str:
@@ -125,8 +140,13 @@ class InferenceMethod:
     n_features: int
 
     def __init__(self, name: str | None = None) -> None:
-        if name is not None:
-            self.name = name
+        """Podklasy ustawiają swoje parametry przed wywołaniem, bo name=None oznacza
+        nazwę z _default_name(), która z nich korzysta."""
+        self.name = name if name is not None else self._default_name()
+
+    def _default_name(self) -> str:
+        """Nazwa metody, gdy konstruktor nie dostał name; podklasa składa ją z parametrów."""
+        return type(self).name
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
@@ -161,6 +181,16 @@ class InferenceMethod:
         """Predykcja jednej próbki o kształcie (1, n_cech): (etykieta, liczba odpytanych drzew)."""
         raise NotImplementedError
 
+    def predict_proba_batch(self, X: ArrayLike) -> FloatArray:
+        """Rozkład głosów drzew odpytanych dla każdej próbki, kształt (n, l), kolumny
+        w kolejności self.classes; argmax wiersza to predykcja predict_batch.
+
+        Tylko do metryk opartych na prawdopodobieństwach (average precision): benchmark
+        woła ją osobno, poza pomiarem czasu, który obejmuje wyłącznie predict_batch /
+        predict_one (twarde predykcje). Metody z losową kolejnością drzew zużywają przy tym
+        generator, więc benchmark odtwarza jego stan z ostatniego pomiaru."""
+        raise NotImplementedError
+
     def __repr__(self) -> str:
         return f"{type(self).__name__}(name={self.name!r})"
 
@@ -177,13 +207,19 @@ class FixedVoting(InferenceMethod):
         self.voters = self.trees
         return self
 
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        X = self._X32(X)
+    def _votes_batch(self, X: Features) -> IntArray:
         votes = np.zeros((len(X), self.l), dtype=int)
         rows = np.arange(len(X))
         for tree in self.voters:
             votes[rows, tree.predict(X)] += 1
-        return self.classes[votes.argmax(axis=1)], np.full(len(X), len(self.voters))
+        return votes
+
+    def predict_batch(self, X: ArrayLike) -> Prediction:
+        votes = self._votes_batch(self._X32(X))
+        return self.classes[votes.argmax(axis=1)], np.full(len(votes), len(self.voters))
+
+    def predict_proba_batch(self, X: ArrayLike) -> FloatArray:
+        return self._votes_batch(self._X32(X)) / len(self.voters)
 
     def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
         x = self._X32(x)
@@ -193,27 +229,66 @@ class FixedVoting(InferenceMethod):
         return self.classes[votes.argmax()], len(self.voters)
 
 
-class SequentialPruning(InferenceMethod):
-    """Wczesny stop: drzewa głosują po kolei, aż reguła stopu podklasy uzna wynik za pewny."""
+class TreeOrder:
+    """Kolejność odpytywania drzew przy wczesnym stopie (klasyfikacja i regresja):
+    "fixed" - kolejność lasu, "shuffled" - jedna losowa permutacja lasu dla wszystkich
+    próbek, ustalana w fit, "random" - osobna losowa kolejność dla każdej próbki.
 
-    ORDERS: tuple[Order, ...] = get_args(Order)
+    Klasa używająca: woła _set_order w __init__ i _init_order w fit, po ustawieniu
+    self.trees i self.T."""
+
+    ORDERS = ORDERS
+    order: Order
+    seed: int | None
     rng: np.random.Generator
+    trees: list[Any]
+    T: int
+
+    def _set_order(self, order: Order, seed: int | None) -> None:
+        check_choice(type(self).__name__, "order", order, self.ORDERS)
+        self.order, self.seed = order, seed
+
+    def _init_order(self) -> None:
+        self.rng = np.random.default_rng(self.seed)
+        if self.order == "shuffled":
+            self.trees = [self.trees[j] for j in self.rng.permutation(self.T)]
+
+    def _trees_for_one(self) -> list[Any]:
+        """Drzewa w kolejności, w jakiej pyta je jedna próbka w predict_one."""
+        if self.order == "random":
+            return [self.trees[j] for j in self.rng.permutation(self.T)]
+        return self.trees
+
+    def _random_orders(self, n: int) -> IntArray:
+        """perm[i, k] = drzewo, które próbka i pyta w kroku k (order="random")."""
+        perm = np.tile(np.arange(self.T, dtype=np.min_scalar_type(self.T)), (n, 1))
+        return self.rng.permuted(perm, axis=1)
+
+    def _ask_trees(self, X: Features, samples: IntArray,
+                   tree_ids: IntArray) -> Iterator[tuple[IntArray, NDArray[Any]]]:
+        """Próbka samples[i] pyta drzewo tree_ids[i]: (grupa próbek, predykcje jej drzewa)
+        dla każdego drzewa z tree_ids. Próbki tego samego drzewa idą do niego jednym
+        wywołaniem predict."""
+        idx = np.argsort(tree_ids, kind="stable")
+        samples, tree_ids = samples[idx], tree_ids[idx]
+        bounds = np.flatnonzero(np.diff(tree_ids)) + 1
+        for group, j in zip(np.split(samples, bounds), tree_ids[np.r_[0, bounds]]):
+            yield group, self.trees[j].predict(X[group])
+
+
+class SequentialPruning(TreeOrder, InferenceMethod):
+    """Wczesny stop: drzewa głosują po kolei, aż reguła stopu podklasy uzna wynik za pewny."""
 
     def __init__(self, name: str | None = None, order: Order = "fixed",
                  seed: int | None = None) -> None:
-        if order not in self.ORDERS:
-            raise ValueError(f"{type(self).__name__}: order must be one of {self.ORDERS}, "
-                             f"got {order!r}")
-        self.order, self.seed = order, seed
+        self._set_order(order, seed)
         super().__init__(name)
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
             y_val: ArrayLike | None = None) -> Self:
         super().fit(rf)
-        self.rng = np.random.default_rng(self.seed)
-        if self.order == "shuffled":                # jedna permutacja lasu dla wszystkich próbek
-            self.trees = [self.trees[j] for j in self.rng.permutation(self.T)]
+        self._init_order()
         return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
@@ -226,9 +301,17 @@ class SequentialPruning(InferenceMethod):
         return bool(self._stop_batch(votes[None, :])[0])
 
     def predict_batch(self, X: ArrayLike) -> Prediction:
-        X = self._X32(X)
+        votes, n_used = self._votes_batch(self._X32(X))
+        return self.classes[votes.argmax(axis=1)], n_used
+
+    def predict_proba_batch(self, X: ArrayLike) -> FloatArray:
+        votes, n_used = self._votes_batch(self._X32(X))
+        return votes / n_used[:, None]
+
+    def _votes_batch(self, X: Features) -> tuple[IntArray, IntArray]:
+        """(głosy (n, l), liczba odpytanych drzew (n,)); suma głosów w wierszu = n_used."""
         if self.order == "random":
-            return self._predict_batch_random(X)
+            return self._votes_batch_random(X)
         votes = np.zeros((len(X), self.l), dtype=int)
         n_used = np.full(len(X), self.T)
         active = np.arange(len(X))                  # próbki jeszcze niezdecydowane
@@ -242,38 +325,28 @@ class SequentialPruning(InferenceMethod):
                 if len(active) == 0:
                     break
                 X_active = X_active[~stop]
-        return self.classes[votes.argmax(axis=1)], n_used
+        return votes, n_used
 
-    def _predict_batch_random(self, X: Features) -> Prediction:
+    def _votes_batch_random(self, X: Features) -> tuple[IntArray, IntArray]:
         n = len(X)
         votes = np.zeros((n, self.l), dtype=int)
         n_used = np.full(n, self.T)
-        # perm[i, k] = drzewo, które próbka i pyta w kroku k
-        perm = np.tile(np.arange(self.T, dtype=np.min_scalar_type(self.T)), (n, 1))
-        perm = self.rng.permuted(perm, axis=1)
+        perm = self._random_orders(n)
         active = np.arange(n)
         for k in range(self.T):
-            # próbki pytające w tym kroku to samo drzewo idą do niego jednym wywołaniem
-            tree_ids = perm[active, k]
-            idx = np.argsort(tree_ids, kind="stable")
-            samples, tree_ids = active[idx], tree_ids[idx]
-            bounds = np.flatnonzero(np.diff(tree_ids)) + 1
-            for group, j in zip(np.split(samples, bounds), tree_ids[np.r_[0, bounds]]):
-                votes[group, self.trees[j].predict(X[group])] += 1
+            for group, pred in self._ask_trees(X, active, perm[active, k]):
+                votes[group, pred] += 1
             stop = self._stop_batch(votes[active])
             n_used[active[stop]] = k + 1
             active = active[~stop]
             if len(active) == 0:
                 break
-        return self.classes[votes.argmax(axis=1)], n_used
+        return votes, n_used
 
     def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
         x = self._X32(x)
         votes = np.zeros(self.l, dtype=int)
-        trees = self.trees
-        if self.order == "random":
-            trees = [self.trees[j] for j in self.rng.permutation(self.T)]
-        for k, tree in enumerate(trees):
+        for k, tree in enumerate(self._trees_for_one()):
             votes[tree.predict(x)[0]] += 1
             if self._stop_one(votes):
                 break

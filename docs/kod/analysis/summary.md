@@ -1,0 +1,67 @@
+---
+tags: [moduł, analysis]
+źródło: analysis/summary.py
+aliases: [summary.py]
+---
+
+# summary — `analysis/summary.py`
+
+Podsumowanie pliku wyników w konsoli: średnie po seedach, kontrola `agree_full >= pi`
+i koszt metod przy tej samej zgodności ([[tradeoff]]).
+
+```powershell
+python analysis/summary.py data/results/binary.parquet 0.98 0.99
+```
+Bez argumentu — `out_file` z [[config]]. Liczby po pliku to zgodności dla
+[[#print_at_agreement]] (domyślnie każde `pi` z pliku).
+
+`SUMMARY_COLS` — metryki pokazywane, jeśli są w wynikach: `accuracy, f1, mae, rmse, r2,
+agree_rf, agree_full, mad_full, ms_per_sample, speedup_vs_rf, speedup_vs_full,
+trees_mean, trees_frac`.
+
+## group_columns
+```python
+def group_columns(raw) -> list[str]
+```
+`["dataset", *varying]`, gdzie `varying` to kolumny przebiegu (poza `dataset`, `seed`),
+które **zmieniają się w obrębie jakiegoś zbioru** (np. dwa `max_depth`, dwa
+`forest_data`). Dzięki temu przebiegi o różnych ustawieniach nie są uśredniane razem;
+uśrednia się tylko po `seed`.
+
+## aggregate
+```python
+def aggregate(m, by=("dataset",), mode="batch", stats=("mean", "std")) -> pd.DataFrame
+```
+Filtruje scenariusz, grupuje po `[*by, "method"]` i liczy statystyki `SUMMARY_COLS`.
+`by=()` → uśrednienie po wszystkim.
+
+## summary
+```python
+def summary(m, by=("dataset",)) -> None
+```
+Dla każdego scenariusza drukuje:
+1. średnie po seedach per `by` (zbiór + różniące się ustawienia),
+2. średnie po wszystkich przebiegach, rozdzielone tylko po ustawieniach (bez `dataset`).
+
+## check_pi
+```python
+def check_pi(m, by=("dataset",)) -> None
+```
+Dla metod z `pi`: liczy przebiegi, w których `agree_full < pi`, i drukuje je
+(`metoda k/n` + szczegóły). Bez `full_voting` / `full_averaging` w wynikach — pomija
+z komunikatem. To szybka kontrola; test statystyczny jest w [[binary]] (9.1).
+
+## print_at_agreement
+```python
+def print_at_agreement(m, targets, by=("dataset",)) -> None
+```
+Dla każdej zgodności z `targets`: tabela [[tradeoff#at_agreement]] (scenariusz `batch`),
+tylko rodziny z co najmniej dwoma punktami krzywej.
+
+## main
+```python
+def main(path, targets=()) -> None
+```
+`read_parquet` → [[metrics#compute_metrics]] → [[#group_columns]] → wydruk liczby
+wierszy i przebiegów → [[#summary]] → [[#check_pi]] → [[#print_at_agreement]]
+(`targets` puste → każde `pi` z pliku).

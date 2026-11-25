@@ -1,7 +1,7 @@
 # %%
 """Benchmark metod inferencji; wszystkie ustawienia są w config.toml albo w pliku podanym
 w argumencie: python testing.py ../configs/classification_all.toml. Zapisuje surowe
-wyniki do pliku .parquet; metryki i podsumowanie: python -m analysis.summary."""
+wyniki do pliku .parquet; metryki i podsumowanie: python analysis/summary.py."""
 import os
 import sys
 import time
@@ -16,7 +16,7 @@ from sklearn.model_selection import train_test_split
 import config as cfg
 from benchmarking import (DATA_DIR, Benchmark, BenchmarkSuite, ForestMethods, check_modes,
                           find_datasets, load_dataset, train_forest)
-from methods import build_methods
+from methods import build_methods, methods_for_forest, uses_val
 
 # %%
 MODES = check_modes(cfg.MODES)
@@ -25,7 +25,21 @@ if not 0 <= cfg.VAL_SIZE < 1 - cfg.TEST_SIZE:
                      f"(test_size = {cfg.TEST_SIZE})")
 OUT_FILE = DATA_DIR / cfg.OUT_FILE
 # walidacja configu; bloki [[methods]] innego zadania niż cfg.TASK są pomijane
-names = [m.name for m in build_methods(cfg.METHODS, cfg.SKLEARN_SOFT_VOTING, cfg.TASK)]
+_methods = build_methods(cfg.METHODS, cfg.SKLEARN_SOFT_VOTING, cfg.TASK)
+names = [m.name for m in _methods]
+# lasy jednego seeda: (dane lasu, czy dzielić metody między lasy). Przy val_size > 0
+# i val_forest = "separate" metody out-of-bag i bez kalibracji dostają las uczony na całej
+# części uczącej, a metody z calib = "val" las uczony na niej bez zbioru walidacyjnego,
+# czyli obie strategie mają ten sam budżet danych i ten sam zbiór testowy. Bez metod
+# z calib = "val" drugi las nie powstaje.
+if cfg.VAL_SIZE == 0:
+    FORESTS, SPLIT_METHODS = ["train"], False
+elif cfg.VAL_FOREST == "shared":
+    FORESTS, SPLIT_METHODS = ["train_no_val"], False
+elif any(uses_val(m) for m in _methods):
+    FORESTS, SPLIT_METHODS = ["train", "train_no_val"], True
+else:
+    FORESTS, SPLIT_METHODS = ["train"], True
 datasets = find_datasets(cfg.DATASETS)
 
 print(f"config: {cfg.CONFIG_PATH}")
@@ -34,6 +48,8 @@ print(f"task={cfg.TASK} | {len(datasets)} datasets | seeds={cfg.SEEDS} | "
 print(f"forest: {cfg.N_TREES} trees, max_depth={cfg.MAX_DEPTH} | "
       f"rf_sklearn={'on' if cfg.SKLEARN_SOFT_VOTING else 'off'} | test_size={cfg.TEST_SIZE}, "
       f"val_size={cfg.VAL_SIZE}, n_online={cfg.N_ONLINE}, n_repeats={cfg.N_REPEATS}")
+print(f"forests per seed: {', '.join(FORESTS)}"
+      + (f" (val_forest={cfg.VAL_FOREST})" if cfg.VAL_SIZE > 0 else ""))
 stems = {p.stem for p in datasets}
 for ds, params in cfg.FOREST_PER_DATASET.items():
     # nadpisanie zbioru spoza tego przebiegu nie jest błędem (config bywa wspólny dla kilku
@@ -54,51 +70,61 @@ for path in datasets:
     forest = cfg.forest_params(path.stem)      # [forest] z nadpisaniami dla tego zbioru
 
     for seed in cfg.SEEDS:
-        start = time.perf_counter()
         X_train, X_test, y_train, y_test = train_test_split(
             X, y, test_size=cfg.TEST_SIZE, random_state=seed)
-        X_val = y_val = None
+        # dane lasu: forest_data -> (X, y, X_val, y_val); X_val tylko dla lasu, który go nie widział
+        data = {"train": (X_train, y_train, None, None)}
         if cfg.VAL_SIZE > 0:
             # zbiór walidacyjny z danych uczących, odłożony przed treningiem lasu: las go nie
             # widzi; val_size to część całego zbioru, więc tu dzielimy przez 1 - test_size
-            X_train, X_val, y_train, y_val = train_test_split(
+            X_fit, X_val, y_fit, y_val = train_test_split(
                 X_train, y_train, test_size=cfg.VAL_SIZE / (1 - cfg.TEST_SIZE),
                 random_state=seed)
-        rf = train_forest(X_train, y_train, forest["n_trees"], forest["max_depth"], seed,
-                          cfg.TASK)
+            data["train_no_val"] = (X_fit, y_fit, X_val, y_val)
 
-        # nowe instancje metod dla każdego lasu (fit dobiera np. tablicę IB do T i l,
-        # a HYPER, MARGIN i metody własne kalibrują się na predykcjach out-of-bag albo,
-        # z calib = "val", na zbiorze walidacyjnym)
-        m = ForestMethods(rf, methods=[], X_train=X_train, y_train=y_train,
-                          X_val=X_val, y_val=y_val)
-        for method in build_methods(cfg.METHODS, cfg.SKLEARN_SOFT_VOTING, cfg.TASK):
-            try:
-                m.add_method(method)
-            except (ValueError, FileNotFoundError) as e:
-                if (method.name, str(e)) not in skipped:
-                    skipped.add((method.name, str(e)))
-                    print(f"  skip {method.name} on {path.stem} (shown once): {e}")
-        if not m.methods:
-            print(f"  skip {path.stem}: no method fits this forest")
-            break
+        for forest_data in FORESTS:
+            start = time.perf_counter()
+            X_f, y_f, X_v, y_v = data[forest_data]
+            rf = train_forest(X_f, y_f, forest["n_trees"], forest["max_depth"], seed, cfg.TASK)
 
-        b = Benchmark(m, X_test, y_test,
-                      metadata={"dataset": path.stem, "seed": seed, "task": cfg.TASK,
-                                "n_trees": forest["n_trees"],
-                                "max_depth": forest["max_depth"],
-                                "val_size": cfg.VAL_SIZE,
-                                "sklearn_soft_voting": cfg.SKLEARN_SOFT_VOTING},
-                      n_online=cfg.N_ONLINE, n_repeats=cfg.N_REPEATS)
-        b.run(modes=MODES)
-        b.release()                 # las i dane nie są już potrzebne
-        suite.add(b)                # od razu w pliku wyników
-        elapsed = time.perf_counter() - start
-        print(f"{path.stem:<24} seed={seed:<2} {elapsed:4.0f}s  {len(m.methods)} methods")
+            # nowe instancje metod dla każdego lasu (fit dobiera np. tablicę IB do T i l,
+            # a HYPER, MARGIN i metody własne kalibrują się na predykcjach out-of-bag albo,
+            # z calib = "val", na zbiorze walidacyjnym)
+            methods = build_methods(cfg.METHODS, cfg.SKLEARN_SOFT_VOTING, cfg.TASK)
+            if SPLIT_METHODS:
+                methods = methods_for_forest(methods, forest_data)
+            m = ForestMethods(rf, methods=[], X_train=X_f, y_train=y_f, X_val=X_v, y_val=y_v)
+            for method in methods:
+                try:
+                    m.add_method(method)
+                except (ValueError, FileNotFoundError) as e:
+                    if (method.name, str(e)) not in skipped:
+                        skipped.add((method.name, str(e)))
+                        print(f"  skip {method.name} on {path.stem} (shown once): {e}")
+            if not m.methods:
+                print(f"  skip {path.stem} ({forest_data}): no method fits this forest")
+                continue
+
+            b = Benchmark(m, X_test, y_test,
+                          metadata={"dataset": path.stem, "seed": seed, "task": cfg.TASK,
+                                    "n_trees": forest["n_trees"],
+                                    "max_depth": forest["max_depth"],
+                                    "val_size": cfg.VAL_SIZE,
+                                    # na czym uczono las i ile miał próbek uczących
+                                    "forest_data": forest_data, "n_train": len(X_f),
+                                    "sklearn_soft_voting": cfg.SKLEARN_SOFT_VOTING},
+                          n_online=cfg.N_ONLINE, n_repeats=cfg.N_REPEATS,
+                          save_proba=cfg.SAVE_PROBA)
+            b.run(modes=MODES)
+            b.release()                 # las i dane nie są już potrzebne
+            suite.add(b)                # od razu w pliku wyników
+            elapsed = time.perf_counter() - start
+            print(f"{path.stem:<24} seed={seed:<2} {forest_data:<12} {elapsed:4.0f}s  "
+                  f"{len(m.methods)} methods")
 
 # %%
 suite.save()                        # przebiegi są już zapisane; to dopisuje ewentualne zaległe
 print(f"saved {len(suite)} runs to {OUT_FILE}")
-print("metrics and summary: python -m analysis.summary")
+print("metrics and summary: python analysis/summary.py")
 
 # %%

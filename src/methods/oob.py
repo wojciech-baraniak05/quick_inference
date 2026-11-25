@@ -52,10 +52,11 @@ def oob_votes(rf: RandomForestClassifier, X_train: ArrayLike, n_prior: int | Non
     return votes
 
 
-def oob_variances(rf: RandomForestRegressor, X_train: ArrayLike, n_max: int | None = None,
-                  seed: int = 0) -> FloatArray:
-    """Dla próbek uczących z co najmniej dwoma drzewami out-of-bag: wariancja (z n - 1
-    w mianowniku) wyjść drzew, które próbki nie widziały przy uczeniu."""
+def oob_variance_stats(rf: RandomForestRegressor, X_train: ArrayLike, n_max: int | None = None,
+                       seed: int = 0) -> tuple[FloatArray, FloatArray]:
+    """(wariancje, stopnie swobody) dla próbek uczących z co najmniej dwoma drzewami
+    out-of-bag: wariancja (z m - 1 w mianowniku) wyjść m drzew, które próbki nie widziały
+    przy uczeniu, i m - 1."""
     rows = sample_rows(rf, X_train, n_max, seed)
     count = np.zeros(len(rows))
     mean = np.zeros(len(rows))
@@ -66,4 +67,22 @@ def oob_variances(rf: RandomForestRegressor, X_train: ArrayLike, n_max: int | No
         mean[oob] += d / count[oob]
         S[oob] += d * (y - mean[oob])
     ok = count >= 2
-    return S[ok] / (count[ok] - 1)
+    return S[ok] / (count[ok] - 1), count[ok] - 1
+
+
+def oob_variances(rf: RandomForestRegressor, X_train: ArrayLike, n_max: int | None = None,
+                  seed: int = 0) -> FloatArray:
+    """Wariancje z oob_variance_stats (bez stopni swobody)."""
+    return oob_variance_stats(rf, X_train, n_max, seed)[0]
+
+
+def oob_outputs(rf: RandomForestRegressor, X_train: ArrayLike, n_max: int | None = None,
+                seed: int = 0) -> FloatArray:
+    """out[n, i] = wyjście drzewa i dla próbki uczącej n, jeśli drzewo jej nie widziało przy
+    uczeniu, inaczej NaN (float32, kształt (n, T)). Dla próbek testowych wszystkie drzewa są
+    "out-of-bag", więc wiersz to próbka z rozkładu wyjść drzew w danym punkcie."""
+    rows = sample_rows(rf, X_train, n_max, seed)
+    out = np.full((len(rows), len(rf.estimators_)), np.nan, dtype=np.float32)
+    for i, (oob, y) in enumerate(oob_predictions(rf, X_train, rows)):
+        out[oob, i] = y
+    return out

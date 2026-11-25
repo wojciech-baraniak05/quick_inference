@@ -171,8 +171,10 @@ ziarnie”). Kalibracja na danych out-of-bag albo walidacyjnych (HYPER, metody w
 zależy od kolejności.
 
 Kolejność wybiera parametr `order` (z opcjonalnym `seed`) w IB, HYPER, GLEE, metodach
-własnych i metodach regresyjnych. Domyślne nazwy dostają przyrostek `_shuf` albo `_rand`
-(`ORDER_SUFFIX`). Domyślnie jest to `fixed` z `seed = None`; wyjątkiem jest klasyfikacyjny
+własnych i metodach regresyjnych. Obsługę kolejności (walidacja, `rng`, permutacja dla
+`shuffled`, grupowanie próbek po drzewie dla `random`) daje mixin `TreeOrder` z `base.py`,
+wspólny dla `SequentialPruning` i `SequentialRegression`. Domyślne nazwy dostają
+przyrostek `_shuf` albo `_rand` (`ORDER_SUFFIX`). Domyślnie jest to `fixed` z `seed = None`; wyjątkiem jest klasyfikacyjny
 GLEE (`random`, `seed = 0`, rozdz. 6.1).
 
 ### 3.6. Reguła dla pary lider – druga klasa
@@ -395,7 +397,7 @@ niższym indeksem klasy, więc przy remisie w pełnym zespole reguła jest ostro
 - `expected_trees(n_sim, seed)`: oczekiwana liczba odpytanych drzew, oszacowana metodą
   Monte Carlo bez danych testowych. Losuje skład urny z `prior`, ustawia głosy w losowej
   kolejności i liczy je do pierwszego stopu. Tylko dla `multiclass = "full"`.
-- `Hyper._prior(prior)` i `Hyper._threshold(threshold)` to miejsca, w których podklasa zmienia
+- `Hyper._adjust_prior(prior)` i `Hyper._adjust_threshold(threshold)` to miejsca, w których podklasa zmienia
   a priori i tablicę (metoda własna, rozdz. 12). W `Hyper` nic nie robią.
 
 ### 5.5. `multiclass = "pair"`: tablice binarne dla każdej klasy prowadzącej
@@ -650,9 +652,18 @@ times[mode]    (n_metod,)            czas predykcji w s (mediana z n_repeats)
   `testing.py` tworzy go przy `benchmark.val_size > 0`: po podziale na część uczącą
   i testową odkłada z części uczącej `val_size` **całego** zbioru (drugi
   `train_test_split` z `test_size = val_size / (1 - test_size)` i tym samym ziarnem),
-  zanim powstanie las. Las jest wspólny, więc przy `val_size > 0` wszystkie metody,
-  także out-of-bag, dostają las uczony na mniejszych danych, a zbiór testowy się nie
-  zmienia.
+  zanim powstanie las. Zbiór testowy się nie zmienia.
+- Przy `val_size > 0` i `benchmark.val_forest = "separate"` (domyślnie) seed ma dwa lasy,
+  każdy z własnym `ForestMethods` i `Benchmark`. Metody out-of-bag i bez kalibracji dostają
+  las uczony na całej części uczącej (`forest_data = "train"`), metody z `calib="val"` las
+  uczony na niej bez zbioru walidacyjnego (`"train_no_val"`); `X_val` dostaje tylko ten
+  drugi. Podział robi `methods_for_forest` (`methods/registry.py`), który odniesienia
+  (`rf_sklearn`, `full_voting`, `full_averaging`) daje obu lasom, więc `agree_full` jest
+  liczone względem lasu metody. Obie strategie mają więc ten sam budżet danych, a koszt
+  odłożenia zbioru walidacyjnego jest częścią porównania. Bez metod z `calib="val"` drugi
+  las nie powstaje. `val_forest = "shared"` daje jeden las `"train_no_val"` dla wszystkich
+  metod (porównanie samych kalibracji). Kolumny przebiegu `forest_data` i `n_train`
+  rozdzielają lasy w pliku wyników i w podsumowaniu.
 - W trybie `online` każda próbka idzie osobnym wywołaniem `predict_one(x[None, :])`,
   a mierzony czas obejmuje całą pętlę.
 
@@ -665,7 +676,7 @@ z metodami, które odpytują drzewa po kolei, jest uczciwe.
 ### 9.3. `Benchmark`: jeden las, jeden zbiór testowy
 
 Benchmark nie liczy metryk: zbiera dane surowe, które idą do pliku wyników (rozdz. 9.5).
-Metryki liczy z pliku `src/analysis` (rozdz. 9.6).
+Metryki liczy z pliku `analysis/` (rozdz. 9.6).
 
 - Tryb `batch` używa całego `X_test`, tryb `online` pierwszych `n_online` próbek.
 - `Benchmark` trzyma własne kopie tego, czego potrzebuje zapis: `names`, `T`, `classes`,
@@ -713,9 +724,10 @@ korzysta z niej też analiza.
 
 Formaty plików wynikowych: [instrukcja.md, rozdz. 6.3](instrukcja.md).
 
-### 9.6. Analiza: metryki z pliku wyników (`src/analysis`)
+### 9.6. Analiza: metryki z pliku wyników (`analysis/`)
 
-Pakiet `analysis` zależy od `benchmarking` (układ pliku) i `methods` (nazwy metod
+Katalog `analysis/` (poza `src/`, moduły importowane płasko: `import metrics`; `paths.py`
+dokłada `src` do `sys.path`) zależy od `benchmarking` (układ pliku) i `methods` (nazwy metod
 odniesienia), a nie odwrotnie: benchmark nie zna metryk.
 
 `metrics.py`:
@@ -736,7 +748,7 @@ odniesienia), a nie odwrotnie: benchmark nie zna metryk.
   (`rf_sklearn`, `full_averaging`) muszą dać ten sam wynik z dokładnością arytmetyki
   (`np.isclose`). `mad_*`, `maxdiff_*`: średnia i największa różnica bezwzględna.
 
-`summary.py` (`python -m analysis.summary [plik]`, domyślnie `out_file` z configu):
+`summary.py` (`python analysis/summary.py [plik]`, domyślnie `out_file` z configu):
 
 - `aggregate(m, by, mode, stats)`: statystyki metryk po seedach, wiersz na
   (`by`..., metoda); `by=()` uśrednia po wszystkim.
@@ -745,6 +757,17 @@ odniesienia), a nie odwrotnie: benchmark nie zna metryk.
   uśredniane razem.
 - `summary(m, by)`: tabele średnich dla każdego scenariusza (to, co wcześniej wypisywał
   `testing.py`); `check_pi(m, by)`: przebiegi z `agree_full < pi`.
+- `print_at_agreement(m, targets, by)`: koszt metod przy tej samej zgodności (niżej);
+  zgodności podaje się po ścieżce pliku, domyślnie każde `pi` z pliku.
+
+`tradeoff.py`: porównanie przy tej samej zgodności. Metody o tym samym `pi` mają różne
+gwarancje (`ib_reg`, `glee_reg`: dla każdej skali wyjść; `own_reg`: średnio; `k` w MARGIN
+nie jest związane z `pi`), więc liczba drzew przy tym samym `pi` nie rozstrzyga, która
+metoda jest tańsza. Rodzina metod (`method_family`: nazwa bez `_pi<poziom>` / `_k<k>`) daje
+dla kilku `pi` / `k` punkty (zgodność, koszt) uśrednione po seedach. `cost_at` odczytuje
+z krzywej niezdominowanej koszt (`trees_frac`, `ms_per_sample`) potrzebny do zadanej
+zgodności: interpolacja, górna granica (`<=`, gdy już najtańszy punkt wystarcza) albo
+`unreachable`. Wymaga w configu kilku bloków tej samej metody z różnym `pi` / `k`.
 
 ---
 
@@ -780,7 +803,7 @@ brak `drop_columns` pustą listę, a brak `val_size` zero (bez zbioru walidacyjn
 
 ---
 
-## 11. Regresja (`src/methods/regression.py`)
+## 11. Regresja (`src/methods/regression.py`, `src/methods/calibration.py`)
 
 Warianty regresyjne z dokumentu projektu (algorytmy 2 i 5). Las to
 `RandomForestRegressor`, predykcją pełnego zespołu jest średnia wyjść drzew `y_T`,
@@ -797,7 +820,8 @@ a predykcja po `t` drzewach `y_t` jest zgodna z pełną, gdy `|y_t - y_T| <= del
 - `SequentialRegression`: wspólne pętle wczesnego stopu. Podklasa podaje tylko tablicę
   mnożników `_multiplier()`.
 - `IBRegression` (`ib_reg`), `GleeRegression` (`glee_reg`) tutaj, `OwnRegression`
-  (`own_reg`) w `own.py` (rozdz. 12.2).
+  (`own_reg`) w `own_regression.py` (rozdz. 12.2). Kalibracja poziomu (rozdz. 11.4)
+  jest w `calibration.py`.
 
 ### 11.2. Warunek stopu jako próg sumy kwadratów
 
@@ -830,7 +854,8 @@ bez pierwiastka i dzielenia. Konwencje tablicy:
 
 Pętle `predict_batch` (kolejność `fixed` i `shuffled`), `_predict_batch_random`
 i `predict_one` mają tę samą budowę co w `SequentialPruning` (rozdz. 3), ze stanem
-`(srednia, S)` zamiast macierzy głosów.
+`(srednia, S)` zamiast macierzy głosów. Kolejność drzew obie klasy biorą ze wspólnego
+mixinu `TreeOrder` (`base.py`).
 
 ### 11.3. Mnożniki
 
@@ -844,8 +869,57 @@ i `predict_one` mają tę samą budowę co w `SequentialPruning` (rozdz. 3), ze 
   co w klasyfikacyjnym GLEE). To wzór (6) dokumentu.
 
 Oba mnożniki zależą tylko od `T`, `pi` i parametrów metody, nie od `delta` ani od danych.
+W `fit()` są liczone dla skalibrowanego poziomu `pi_adj` zamiast `pi` (rozdz. 11.4).
 
-### 11.4. Parametry
+### 11.4. Kalibracja poziomu `pi_adj`
+
+Przedział z poziomem `pi` jest poprawny dla ustalonego `t`. Warunek jest jednak sprawdzany
+po każdym drzewie, a próbka staje przy pierwszym `t`, w którym `s_t` jest przypadkiem małe.
+W chwili stopu rozrzut jest więc niedoszacowany i błąd przekracza `1 - pi`, także wtedy,
+gdy wyjścia drzew są dokładnie normalne. Dla `ib_reg`, `T = 501`, `pi = 0,98`, `t_min = 2`
+symulacja daje 4,1% zamiast 2%. Na zbiorach `generated/regression` zgodność z
+`full_averaging` wynosiła średnio 0,970 (minimum 0,956).
+
+W `fit()` dobierany jest poziom `pi_adj >= pi`, dla którego w symulacji
+`P(|y_stop - y_T| > delta) <= 1 - pi`. Parametr `calibrate` mówi, skąd są ścieżki wyjść
+drzew:
+
+- `"oob"` (domyślnie, `True`): `oob_paths` losuje je z wyjść out-of-bag próbek uczących
+  (`oob_outputs`, `n_calib = 5000` próbek). Dla próbki testowej każde drzewo jest
+  out-of-bag, więc to ten sam rozkład, z prawdziwą skośnością i ogonami. Każda ścieżka to
+  jedna próbka: jej `m` wyjść w losowej kolejności, potem `T - m` ze zwracaniem. Gdyby
+  losować ze zwracaniem od początku, powtórzenie dwóch pierwszych wyjść (ok. 1/185) zeruje
+  rozrzut i zatrzymuje próbkę po dwóch drzewach; przy `pi = 0,995` dawało to
+  `pi_adj = 1`.
+- `"normal"` (przyrostek `_ncal`): ścieżki `N(0, 1)`, bez danych (`calib_paths`).
+- `"none"` (`False`, przyrostek `_nocal`): `pi_adj = pi`.
+
+Wspólne narzędzia: `path_stats(Z)` liczy `S_t` i `D_t = |średnia_t - średnia_T|` dla
+ścieżek; `stop_error_rate(R, D, deltas)` daje odsetek błędnych ścieżek w chwili stopu dla
+wielu `delta` naraz (bieżące minimum `R_t = c[t] * sigma_t` i przedziały `delta`, w których
+ścieżka staje po `t` drzewach i się myli); `calibrated_level(pi, error_at)` to bisekcja
+w skali `log(1 - p)` na `[pi, 1 - 1e-12]`. Ścieżek jest ok. 10 000 (limit `5e6` komórek).
+
+`ib_reg` i `glee_reg` (`_worst_case_pi`): reguła zależy tylko od `delta / sigma`, więc
+ścieżki mają odchylenie 1 (w `"oob"` wyjścia próbki standaryzowane) i bierzemy najgorszy
+błąd po `delta / sigma`: w `"normal"` na siatce `[1e-3, 1e2]` (`worst_case_level`, cache),
+w `"oob"` w zakresie występującym w danych (`scale_grid`, kwantyle 0,5% i 99,5%). To
+gwarancja dla próbki o dowolnej skali wyjść. `own_reg` (`own_level`): średni błąd po
+próbkach przy rzeczywistych `delta`, `nu0`, `sigma0_2`; najgorszy przypadek po `sigma`
+przekreślałby a priori. Przy `nu0 = 0` `own_reg` używa kalibracji `ib_reg`.
+
+Wartości (`T = 501`, `pi = 0,98`, `"normal"`): `ib_reg` `pi_adj ≈ 0,991` (`t_min = 2`),
+`≈ 0,984` (`t_min = 10`); `glee_reg` (`t_min = 15`) `≈ 0,9895`. W `"oob"` zależą od zbioru
+(`ib_reg` ok. 0,99–0,994). Koszt: ok. 2,5 s na `fit` (`"normal"` dla `ib_reg` / `glee_reg`
+raz na zestaw `(T, pi, t_min)`).
+
+Wynik na 8 zbiorach `generated/regression` (seed 1, `pi = 0,98`, zgodność średnio):
+bez kalibracji `ib_reg` 0,970, `glee_reg` 0,975; `"normal"` 0,989 / 0,986; `"oob"` 0,991
+(żaden zbiór poniżej `pi`, 33% drzew wobec 32%) / 0,983. `own_reg` trafia w `pi`
+w oczekiwaniu (`order = "random"`: 0,980), przy `fixed` jeden las waha się o ±1–2 p.p.
+Szczegóły: `docs/kod/methods/regression.md`, „Wynik kalibracji na danych”.
+
+### 11.5. Parametry
 
 - `delta` albo `delta_std` (dokładnie jedno). `delta` to tolerancja w jednostkach zmiennej
   celu, tak jak w dokumencie. `delta_std` podaje ją w odchyleniach standardowych `y_train`
@@ -867,11 +941,11 @@ i normalne. `pi` nie jest gwarancją dla danych, więc `agree_full` trzeba mierz
 
 ---
 
-## 12. Metody własne (`src/methods/own.py`)
+## 12. Metody własne (`src/methods/own.py`, `src/methods/own_regression.py`)
 
 ### 12.1. `Own`: HYPER z a priori zmieszanym z jednostajnym
 
-Klasa dziedziczy po `Hyper` i zmienia dwa miejsca (`_prior`, `_threshold`); model urny,
+Klasa dziedziczy po `Hyper` i zmienia dwa miejsca (`_adjust_prior`, `_adjust_threshold`); model urny,
 rekurencja i odczyt tablicy zostają bez zmian.
 
 **A priori** (wzór (9) dokumentu):
@@ -904,17 +978,25 @@ Domyślne nazwy: `OWN_lam0.5_pi98`, z przyrostkami `_glee`, `_pair`, `_val`, `_s
 Regresyjny IB szacuje rozrzut wyjść tylko z `t` odpytanych drzew. Metoda własna dokłada
 wiedzę z danych uczących (wzory (10)–(11) dokumentu):
 
-- `sigma0_2`: mediana po próbkach uczących wariancji wyjść drzew out-of-bag
-  (`oob_variances`, rozdz. 8), liczona w `fit(rf, X_train)`,
-- `nu0`: siła a priori w pseudoobserwacjach (skalowany odwrotny rozkład chi-kwadrat).
+- `nu0`: siła a priori w pseudoobserwacjach (skalowany odwrotny rozkład chi-kwadrat),
+- `sigma0_2`: skala a priori,
+- `nu0 = "auto"` (domyślnie, nazwa `OWNREG_nuEB_...`): oba z empirycznego Bayesa jak
+  w limma (`fit_variance_prior`). Wariancje wyjść out-of-bag próbek uczących `s_i^2`
+  o `d_i = m_i - 1` stopniach swobody (`oob_variance_stats`) spełniają w tym modelu
+  `s_i^2 / sigma0_2 ~ F(d_i, nu0)`; `(nu0, sigma0_2)` z największej wiarygodności
+  (Nelder-Mead w skali log), `nu0 <= 1000`, zerowe wariancje pominięte. Na zbiorach
+  `generated/regression` wychodzi `nu0` od 2,4 do 34, więc stałe 5 bywało za słabe albo
+  za silne,
+- `nu0` liczbą: `sigma0_2` = mediana wariancji wyjść out-of-bag (`oob_variances`).
 
 Rozrzut w warunku stopu to wariancja ważona z rozdz. 11.2, a mnożnik to kwantyl
 t-Studenta o `nu0 + t - 1` stopniach swobody. Cała metoda to więc `SequentialRegression`
 z ustawionymi `nu0`, `sigma0_2` i `_multiplier()`; pętle są wspólne.
 
-- `nu0 = 0` to dokładnie `IBRegression` (i wtedy `fit` nie potrzebuje `X_train`).
-- `t_min` jest domyślnie 1: przy `nu0 > 0` rozrzut nie spada do zera, więc stop jest
-  możliwy już po pierwszym drzewie, jeśli `c[1] * sigma0 <= delta`.
+- `nu0 = 0` to dokładnie `IBRegression`.
+- `t_min` jest domyślnie 2. Przy `nu0 > 0` stop byłby możliwy już po pierwszym drzewie,
+  ale wtedy `S_1 = 0` i warunek to `c[1] * sigma0 <= delta`: decyzja nie zależy od wyjścia
+  drzewa, więc albo staje każda próbka, albo żadna.
 - `n_prior`: ile losowych próbek uczących użyć do `sigma0_2` (`None` = wszystkie).
 - Tablica mnożników nie zależy od danych; po każdym treningu lasu liczona jest od nowa
   tylko liczba `sigma0_2`.

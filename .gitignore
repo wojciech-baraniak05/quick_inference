@@ -9,3 +9,10 @@ __pycache__/
 
 .venv/
 .pytest_cache/
+.coverage
+htmlcov/
+
+# Obsidian (vault: docs/) - stan okien i pamięć podręczna są lokalne
+docs/.obsidian/workspace*.json
+docs/.obsidian/cache
+docs/.trash/

@@ -8,8 +8,8 @@ from numpy.typing import ArrayLike
 from scipy.special import ndtri
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (ORDER_SUFFIX, BoolArray, IntArray, Order, SequentialPruning, pi_tag,
-                   stop_pair, stop_pair_one)
+from .base import (ORDER_SUFFIX, BoolArray, IntArray, Order, SequentialPruning, check_at_least,
+                   check_pi, pi_tag, stop_pair, stop_pair_one)
 
 
 def alpha_from_pi(pi: float) -> float:
@@ -57,14 +57,15 @@ class Glee(SequentialPruning):
     def __init__(self, pi: float = 0.99, min_votes: int | None = None, fpc: bool = True,
                  one_sided: bool = True, name: str | None = None,
                  order: Order = "random", seed: int | None = 0) -> None:
-        if not 0.5 < pi <= 1:
-            raise ValueError(f"{type(self).__name__}: pi must be in (0.5, 1], got {pi}")
-        if min_votes is not None and min_votes < 1:
-            raise ValueError(f"{type(self).__name__}: min_votes must be >= 1, got {min_votes}")
+        check_pi(type(self).__name__, pi, lower=0.5)
+        if min_votes is not None:
+            check_at_least(type(self).__name__, "min_votes", min_votes, 1)
         self.pi, self.alpha = pi, alpha_from_pi(pi)
         self.min_votes, self.fpc, self.one_sided = min_votes, fpc, one_sided
-        super().__init__(name or f"GLEE_pi{pi_tag(pi)}{ORDER_SUFFIX.get(order, '')}",
-                         order=order, seed=seed)
+        super().__init__(name, order=order, seed=seed)
+
+    def _default_name(self) -> str:
+        return f"GLEE_pi{pi_tag(self.pi)}{ORDER_SUFFIX[self.order]}"
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
