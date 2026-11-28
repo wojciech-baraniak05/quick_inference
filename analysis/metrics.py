@@ -61,13 +61,18 @@ def method_metrics(names: Sequence[str], y_true: Labels, Y: Labels, N: IntArray,
                 "f1": f1_score(y_true, y, average="macro", zero_division=0),
             }
             for k, j in refs.items():
-                row[f"agree_{k}"] = (y == Y[j]).mean()
+                agree = y == Y[j]
+                row[f"agree_{k}"] = agree.mean()
+                # najgorsza klasa przewidziana przez odniesienie (klasa rzadka w HYPER)
+                row[f"agree_{k}_minclass"] = min(agree[Y[j] == c].mean()
+                                                 for c in np.unique(Y[j]))
         row["time_s"] = times[i]
         row["ms_per_sample"] = times[i] / n * 1e3
         for k, j in refs.items():
             row[f"speedup_vs_{k}"] = times[j] / times[i]
         row.update(
             trees_mean=N[i].mean(),
+            trees_min=N[i].min(),
             trees_median=np.median(N[i]),
             trees_max=N[i].max(),
             trees_frac=N[i].mean() / T,

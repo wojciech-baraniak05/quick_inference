@@ -267,6 +267,9 @@ def test_method_metrics_classification():
     assert m.loc["IB", "agree_full"] == 0.75 and m.loc["IB", "agree_rf"] == 0.5
     assert m.loc["IB", "speedup_vs_full"] == 4.0 and m.loc["IB", "speedup_vs_rf"] == 2.0
     assert m.loc["IB", "trees_mean"] == 5.5 and m.loc["IB", "trees_frac"] == 0.55
+    assert m.loc["IB", "trees_min"] == 2
+    # klasa 0 pełnego lasu (próbki 0, 2, 3): zgodność 2/3, klasa 1: 1
+    assert m.loc["IB", "agree_full_minclass"] == pytest.approx(2 / 3)
     assert m.loc["IB", "ms_per_sample"] == pytest.approx(250.0)
     # bez metody odniesienia nie ma kolumn porównania
     alone = method_metrics(["IB"], y_true, Y[2:], N[2:], np.ones(1), 10, "classification")

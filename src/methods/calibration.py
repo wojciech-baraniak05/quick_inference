@@ -14,8 +14,9 @@ from .base import FloatArray
 # t daje więc w chwili stopu błąd większy niż 1 - pi (T = 501, t_min = 2: ok. 4% zamiast 2%).
 # Mnożnik liczony jest dlatego dla poziomu pi_adj >= pi dobranego symulacją tak, żeby
 # P(|y_stop - y_T| > delta) <= 1 - pi. Ścieżki wyjść drzew w symulacji:
-#   "oob"    - losowane ze zwracaniem z wyjść out-of-bag próbek uczących (dla próbki testowej
-#              każde drzewo jest out-of-bag), więc z prawdziwą skośnością i grubymi ogonami,
+#   "oob"    - losowane ze zwracaniem z wyjść out-of-bag jednej próbki uczącej (dla próbki
+#              testowej każde drzewo jest out-of-bag), więc z prawdziwą skośnością, grubymi
+#              ogonami i powtórzeniami wyjść,
 #   "normal" - N(0, 1), bez danych,
 #   "none"   - bez kalibracji: pi_adj = pi.
 CalibMode = Literal["oob", "normal", "none"]
@@ -60,10 +61,13 @@ def oob_paths(outputs: FloatArray, T: int, standardize: bool,
               seed: int = CALIB_SEED) -> tuple[FloatArray, FloatArray]:
     """(S, D) z path_stats dla ścieżek T wyjść losowanych z wyjść out-of-bag (outputs
     z oob_outputs: wiersz na próbkę, NaN dla drzew, które ją widziały). Każda ścieżka to jedna
-    losowa próbka z m >= CALIB_MIN_OOB wyjściami: najpierw jej m wyjść w losowej kolejności,
-    potem T - m losowanych ze zwracaniem. standardize=True: wyjścia
-    próbki sprowadzone do średniej 0 i odchylenia 1 (próbki o stałych wyjściach pominięte),
-    False: w jednostkach celu."""
+    losowa próbka z m >= CALIB_MIN_OOB wyjściami i T wyjść losowanych ze zwracaniem z jej m
+    wyjść (bootstrap). Dzięki temu początek ścieżki i jej reszta są niezależne przy danym
+    rozkładzie empirycznym, tak jak drzewa odpytane i nieodpytane dla próbki testowej.
+    Wcześniejszy wariant (najpierw m wyjść bez powtórzeń, potem T - m ze zwracaniem z tych
+    samych m) ściągał średnią T wyjść do średniej początku ścieżki i zaniżał błąd w chwili
+    stopu 2-3 razy. standardize=True: wyjścia próbki sprowadzone do średniej 0 i odchylenia 1
+    (próbki o stałych wyjściach pominięte), False: w jednostkach celu."""
     vals = np.sort(outputs, axis=1)                 # NaN na końcu wiersza
     count = (~np.isnan(vals)).sum(axis=1)
     keep = count >= CALIB_MIN_OOB
@@ -80,12 +84,9 @@ def oob_paths(outputs: FloatArray, T: int, standardize: bool,
     rng = np.random.default_rng(seed)
     rows = rng.integers(len(vals), size=n_paths(T))
     m = count[rows, None]
-    # pierwsze m pozycji: permutacja wyjść próbki (bez powtórzeń - prawdziwe drzewa prawie
-    # nigdy nie dają identycznych wyjść, a powtórzenie zeruje rozrzut i zatrzymuje próbkę),
-    # dalsze pozycje losowane ze zwracaniem
-    pos = np.arange(T)
-    perm = np.argsort(np.where(pos < m, rng.random((len(rows), T)), 2.0), axis=1)
-    idx = np.where(pos < m, perm, (rng.random((len(rows), T)) * m).astype(np.intp))
+    # powtórzenia wyjść zdarzają się też w lesie (głębokie drzewa często kończą w liściu
+    # z tą samą próbką uczącą), a zerowy rozrzut przed t_min nie zatrzymuje próbki
+    idx = (rng.random((len(rows), T)) * m).astype(np.intp)
     return path_stats(vals[rows[:, None], idx])
 
 

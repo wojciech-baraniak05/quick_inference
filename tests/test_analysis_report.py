@@ -179,6 +179,16 @@ def test_run_metrics_classification_columns_and_reference():
     assert np.allclose(x["speedup_vs_full"], 10.0)
     assert np.allclose(x["trees_frac"], 10 / 101)
     assert (x["n"] - x["n_agree"] >= x["b"] + x["c"]).all()
+    assert (x["trees_min"] == 10).all()
+    # najgorsza klasa pełnego lasu nie ma wyższej zgodności niż średnia
+    assert (x["agree_full_minclass"] <= x["agree_full"] + 1e-12).all()
+    assert (full["agree_full_minclass"] == 1).all()
+
+
+def test_minclass_agreement():
+    agree = np.array([True, True, False, True, False])
+    y_ref = np.array([0, 0, 0, 1, 1])
+    assert ev.minclass_agreement(agree, y_ref) == 0.5          # klasa 1: 1 z 2
 
 
 def test_calibrate_picks_cheapest_threshold_reaching_target():

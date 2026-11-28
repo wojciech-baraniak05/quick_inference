@@ -365,8 +365,8 @@ def sample_metrics(raw: pd.DataFrame) -> pd.DataFrame:
                 n_dis=int((~agree).sum()), b=int((ok & ~ref_ok).sum()),
                 c=int((~ok & ref_ok).sum()),
                 dis_min=int((~agree & is_min).sum()),
-                trees_min=used[name][is_min].mean() if is_min.any() else np.nan,
-                trees_maj=used[name][~is_min].mean(),
+                trees_minority=used[name][is_min].mean() if is_min.any() else np.nan,
+                trees_majority=used[name][~is_min].mean(),
             )
             rows.append(row)
     return pd.DataFrame(rows)
@@ -375,7 +375,7 @@ def sample_metrics(raw: pd.DataFrame) -> pd.DataFrame:
 s = sample_metrics(raw)
 # do metryk z próbek dochodzą czas, przyspieszenie i liczby drzew z compute_metrics
 cols = ["time_s", "ms_per_sample", "speedup_vs_full", "speedup_vs_rf", "trees_mean",
-        "trees_median", "trees_max", "trees_frac", "agree_rf", "pi"]
+        "trees_median", "trees_max", "trees_min", "trees_frac", "agree_rf", "pi"]
 cols = [c for c in cols if c in m.columns]
 df = s.merge(m[[*KEY, "mode", "method", *cols]], on=[*KEY, "mode", "method"])
 df["us_per_tree"] = df["time_s"] / (df["trees_mean"] * df["n"]) * 1e6
@@ -436,8 +436,8 @@ show(fig)
 # (narzut metody), koszt osobno dla klasy rzadkiej i częstej.
 
 # %%
-COST = ["trees_mean", "trees_median", "trees_max", "trees_frac", "saved_trees", "trees_min",
-        "trees_maj", "ms_per_sample", "us_per_tree"]
+COST = ["trees_mean", "trees_median", "trees_min", "trees_max", "trees_frac", "saved_trees",
+        "trees_minority", "trees_majority", "ms_per_sample", "us_per_tree"]
 for mode in MODES:
     title(f"cost per method, median ± std over runs ({mode})")
     dm = df[df["mode"] == mode].assign(_="all")
@@ -456,7 +456,7 @@ axes[0].set_title(f"trees_frac (share of {T} trees), median over seeds")
 axes[0].set_xlabel("")
 axes[0].set_ylabel("")
 # koszt na klasie rzadkiej / częstej: > 1 = rzadka klasa potrzebuje więcej drzew
-ratio = (q.assign(r=q["trees_min"] / q["trees_maj"])
+ratio = (q.assign(r=q["trees_minority"] / q["trees_majority"])
          .groupby(["dataset", "method"])["r"].median().unstack().loc[DATASETS, EARLY])
 # kolor w skali log2 (2× więcej i 2× mniej drzew tak samo intensywne), w komórkach iloraz
 lim = max(np.abs(np.log2(ratio.to_numpy())).max(), 0.5)

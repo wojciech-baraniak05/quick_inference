@@ -9,20 +9,9 @@ aliases: [own.py, OWN, metody własne]
 Metoda własna dla klasyfikacji: [[#Own]] — HYPER z a priori zmieszanym z jednostajnym,
 opcjonalnie z regułą GLEE. Metoda własna dla regresji: [[own_regression]].
 
-## merge_glee
-```python
-def merge_glee(threshold, glee_threshold, pair: bool) -> IntArray
-```
-Tablica reguły „HYPER **lub** GLEE”: w każdej komórce mniejszy z dwóch progów głosów
-lidera (stop, gdy którakolwiek reguła pozwala).
-- `pair=True` (format [[hyper#pair_table]]): `t_2` to po prostu indeks kolumny,
-- `full` (format [[hyper#hyper_table]]): `t_2` = największe głosy poza liderem
-  (`np.indices(...).max(axis=0)`).
-- `glee_threshold` ma `T//2 + 1` elementów; dla większych `t_2` próg GLEE = `T + 1`.
-
 ## Own
-Dziedziczy po [[hyper#Hyper]]. Nazwa: `OWN_lam{lam}_pi{pi}` + `_glee` + `_pair` +
-`_mass` + `_val` + przyrostek kolejności.
+Dziedziczy po [[hyper#Hyper]]. Nazwa: `OWN_lam{lam}_pi{pi}` + `_glee` (`_glee_cp` dla
+`interval="exact"`) + `_pair` + `_mass` + `_bal` + `_val` + przyrostek kolejności.
 
 A priori: `lam * P_OOB + (1 - lam) * P_jednostajny`
 - `lam = 1` → zwykły HYPER,
@@ -32,15 +21,21 @@ A priori: `lam * P_OOB + (1 - lam) * P_jednostajny`
 ```python
 Own(pi=0.99, lam=0.5, glee=False, pi_glee=None, min_votes=None, n_prior=20000,
     smooth=5, name=None, order="fixed", seed=None, multiclass="full", calib="oob",
-    smooth_mode="mean")
+    smooth_mode="mean", interval="wald", prior_balance="none")
 ```
 Waliduje `lam ∈ [0, 1]`, `pi_glee ∈ (0.5, 1]` (gdy `glee=True`; domyślnie `pi_glee = pi`),
-`min_votes ≥ 1`. Reszta parametrów jak w `Hyper`.
+`min_votes ≥ 1`, `interval` ([[glee#Interval]]). Reszta parametrów jak w `Hyper`.
 
 ### Own._adjust_prior
 Nadpisuje hak z `Hyper`: miesza a priori z danych z [[hyper#uniform_prior]] (w formacie
 `full` albo `pair`).
 
-### Own._adjust_threshold
-Bez `glee` — tablica bez zmian. Z `glee` — [[glee#glee_table]] dla `pi_glee` i
-[[#merge_glee]].
+### Own.fit
+`Hyper.fit`, a przy `glee=True` dodatkowo `glee_threshold` = [[glee#glee_table]] dla
+`pi_glee` z `min_votes = 1` i `glee_n_min` = `min_votes` albo [[glee#default_min_votes]].
+
+### Own._stop_batch / _stop_one
+Stop, gdy pozwala HYPER ([[hyper#Hyper]]) **albo** reguła GLEE: [[base#stop_pair]] na
+`glee_threshold` i suma głosów `>= glee_n_min` — minimum liczy wszystkie odpytane drzewa,
+jak w [[glee#Glee]]. (Wcześniej `merge_glee` łączył tablice w jedną, co wymagało minimum
+liczonego na `t_1 + t_2`.)

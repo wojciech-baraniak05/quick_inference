@@ -40,9 +40,17 @@ TEST_GROUPS = {"classification": ("binary", "multiclass"), "regression": ("regre
 QUALITY = {"classification": ["accuracy", "balanced_accuracy", "precision", "recall", "f1",
                               "avg_precision"],
            "regression": ["mse", "mae", "r2"]}
-COST = ["time_s", "ms_per_sample", "trees_mean", "trees_frac", "speedup_vs_full",
+COST = ["time_s", "ms_per_sample", "trees_mean", "trees_min", "trees_frac", "speedup_vs_full",
         "speedup_vs_rf"]
-AGREE = ["agree_full", "agree_rf", "agree_delta"]
+# agree_full_minclass: najgorsza klasa przewidziana przez pełny las. Gwarancja pi w HYPER
+# i metodach własnych jest średnią po próbkach, więc klasa rzadka może tracić dużo mimo
+# agree_full bliskiego 1
+AGREE = ["agree_full", "agree_full_minclass", "agree_rf", "agree_delta"]
+
+
+def minclass_agreement(agree: np.ndarray, y_ref: np.ndarray) -> float:
+    """Najmniejsza po klasach zgodność wśród próbek, którym odniesienie przypisuje tę klasę."""
+    return float(min(agree[y_ref == c].mean() for c in np.unique(y_ref)))
 
 
 def full_ref(task: str) -> str:
@@ -261,6 +269,8 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
                     row[f"agree_{key}"] = a.mean()
                     if key == "full":
                         row["n_agree"] = int(a.sum())
+                        if task != "regression":
+                            row["agree_full_minclass"] = minclass_agreement(a, preds[ref])
                     row[f"speedup_vs_{key}"] = times[ref] / times[name]
             delta = r.get("delta")
             if task == "regression" and y_full is not None and pd.notna(delta):
@@ -272,7 +282,8 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
                 row["b"] = int((ok & ~ok_full).sum())
                 row["c"] = int((~ok & ok_full).sum())
             row.update(time_s=times[name], ms_per_sample=times[name] / len(y) * 1e3,
-                       trees_mean=used.mean(), trees_frac=used.mean() / int(r["T"]))
+                       trees_mean=used.mean(), trees_min=int(used.min()),
+                       trees_frac=used.mean() / int(r["T"]))
             for c in CALIB_COLS:
                 if c in r.index:
                     row[c] = r[c]

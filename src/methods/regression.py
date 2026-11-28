@@ -1,6 +1,7 @@
 """Wczesny stop w regresji: metody odniesienia, mnożniki c[t], wspólna pętla oraz regresyjne
 warianty IB pruning i GLEE. Kalibracja poziomu pi_adj: calibration.py.
 Opis: implementacja.md, rozdz. 11."""
+import warnings
 from functools import lru_cache
 from typing import Any, Self
 
@@ -220,6 +221,10 @@ class SequentialRegression(TreeOrder, RegressionMethod):
                                  f"use delta instead of delta_std")
         self._init_order()
         self.pi_adj = self.pi if self.calibrate == "none" else self._calibrated_pi()
+        if self.pi_adj >= 1 > self.pi:
+            warnings.warn(f"{self.name}: calibration gives pi_adj = 1, so the method never "
+                          f"stops before T = {self.T} trees (increase t_min or delta)",
+                          RuntimeWarning, stacklevel=2)
         self.multiplier = self._multiplier(self.pi_adj)
         self.threshold_S = sum_sq_threshold(self.multiplier, self.delta, self.nu0, self.sigma0_2)
         self._threshold_list: list[float] = self.threshold_S.tolist()
@@ -288,9 +293,19 @@ class SequentialRegression(TreeOrder, RegressionMethod):
 
 class IBRegression(SequentialRegression):
     """Regresyjny IB pruning: przedział predykcyjny t-Studenta dla średniej pełnego lasu,
-    c[t] = t_{t-1, (1+pi)/2} * sqrt((T - t) / (T * t))."""
+    c[t] = t_{t-1, (1+pi)/2} * sqrt((T - t) / (T * t)).
+    t_min = 10 domyślnie: przy głębokich drzewach dwa drzewa często dają identyczne wyjście
+    (liść z tą samą próbką uczącą), a S_t = 0 zatrzymuje próbkę po 2 drzewach z dużym
+    błędem. Z t_min = 2 kalibracja nie umie tego naprawić (pi_adj = 1: pełny las)."""
 
     PREFIX = "IBREG"
+
+    def __init__(self, pi: float = 0.99, delta: float | None = None,
+                 delta_std: float | None = None, t_min: int = 10, name: str | None = None,
+                 order: Order = "fixed", seed: int | None = None,
+                 calibrate: CalibMode | bool = "oob", n_calib: int | None = CALIB_ROWS) -> None:
+        super().__init__(pi=pi, delta=delta, delta_std=delta_std, t_min=t_min, name=name,
+                         order=order, seed=seed, calibrate=calibrate, n_calib=n_calib)
 
     def _multiplier(self, p: float) -> FloatArray:
         return student_multiplier(self.T, p, max(self.t_min, 2))

@@ -1,3 +1,42 @@
+# Changes: correctness review (2026-11-28)
+
+A review of the methods against `classification_all.parquet` (21 datasets × 10 seeds) and
+new regression runs (8 datasets × 2 seeds, `max_depth` 5 and none). Defaults of the
+literature methods are unchanged, except where the old behaviour was a bug.
+
+### Fixes
+- **Regression calibration `"oob"` was optimistic** (`calibration.oob_paths`). Path positions
+  after the sample's `m` out-of-bag outputs were drawn from the same `m` outputs, including
+  the ones already at the start of the path, so the mean of `T` outputs was pulled toward
+  the prefix mean. The simulated error at the stopping time was 2–3 times too low (0.8%
+  instead of 2.3% on exactly normal outputs, `pi = 0.98`). Paths are now a plain bootstrap
+  of the sample's outputs. `own_reg` had `pi_adj = pi` on every dataset (2.4% violations on
+  average); it now calibrates (2.0%). Test: `test_oob_paths_do_not_shrink_distance_to_full_mean`.
+- **`ib_reg` default `t_min` 2 → 10.** With deep trees 2–4% of tree pairs give identical
+  outputs, so `S_2 = 0` stops the sample after two trees (75–80% of those wrong). With
+  `t_min = 2` the calibration then gave `pi_adj = 1`, i.e. the full forest, silently.
+  `SequentialRegression.fit` now warns when `pi_adj = 1 > pi`.
+- **GLEE minimum counts all queried trees**, as in the paper ("some minimum number of models
+  have voted"), not only the leader's and runner-up's votes. Same for `own` with
+  `glee = true`: the GLEE rule is now checked next to the HYPER table (`merge_glee` removed).
+  Two classes: identical results.
+
+### New options (own suggestions, not from the papers)
+- `glee`, `own`: `interval = "exact"` (Clopper–Pearson instead of Wald, suffix `_cp`). With
+  unanimous votes the Wald interval has width 0, so GLEE stops exactly at `min_votes = 15`
+  (70–100% of samples on easy binary datasets, disagreement 0.4% at `pi = 0.98`). The exact
+  interval needs no minimum: 6 trees for unanimous votes at `pi = 0.98`.
+- `hyper`, `own`: `prior_balance = "balanced"` (suffix `_bal`) weights each leading class
+  equally in the prior. HYPER's `pi` is an average over samples: on imbalanced data it stops
+  after 1 tree and drops 36–60% of the full forest's minority predictions. `_bal` removes
+  that loss; in HYPER it raises overall disagreement (to 2.6% on `hard_nonlinear`), in `own`
+  it does not.
+
+### Analysis
+- `agree_full_minclass` (worst class of the full forest) and `trees_min` in
+  `analysis/metrics.py` and `analysis/evaluation.py`. In `analysis/binary.py` the per-class
+  tree counts are renamed `trees_minority` / `trees_majority`.
+
 # Changes: own methods, regression variants, pairwise multi-class rule
 
 Adds what the project's design document ("Projekt zespołowy: laboratorium 2") describes

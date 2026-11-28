@@ -159,6 +159,14 @@ autorów (`"mean"`, domyślne) zaniża przy brzegu udział próbek, na które la
 jednomyślnie, a wariant `"mass"` rozdziela masę każdego składu tylko między składy możliwe
 i zachowuje ją w całości (nazwa `HYPER_pi98_mass`; szczegóły: implementacja.md, rozdz. 5.2).
 
+**Klasa rzadka.** `pi` w HYPER to zgodność średnia po próbkach, a nie w każdej klasie. Na
+danych niezbalansowanych HYPER staje po 1 drzewie i gubi 36–60% predykcji klasy rzadkiej
+pełnego lasu, choć `agree_full` jest bliskie 1. Pokazuje to kolumna `agree_full_minclass`.
+`prior_balance = "balanced"` (**sugestia własna**, nazwa `HYPER_pi98_bal`) waży próbki
+w a priori tak, żeby każda klasa prowadząca miała tę samą masę: strata klasy rzadkiej
+znika, ale w HYPER rośnie ogólna niezgodność (w próbnym przebiegu do 2,6% przy `pi = 0.98`).
+W `own` (`lam = 0.5`) ta sama opcja nie ma tego kosztu (implementacja.md, rozdz. 5.2).
+
 ---
 
 ## 2b. GLEE: gaussowski przedział ufności
@@ -182,10 +190,13 @@ p̂ − ρ·δ > 0,5
 - `ρ` to **poprawka na populację skończoną**: drzewa losujemy bez zwracania, więc niepewność
   maleje, gdy zostaje ich mało (przy `n = m` przedział ma szerokość 0),
 - przybliżenie normalne jest słabe dla małych `n`, więc stop jest dozwolony dopiero po
-  `min_votes` głosach; artykuł podaje 15, 30 i 45 dla `α` = 10⁻², 10⁻³ i 10⁻⁴ i takie są
-  wartości domyślne (dla `pi = 0.98` jest to 15),
+  `min_votes` odpytanych drzewach; artykuł (rozdz. II-C) podaje 15, 30 i 45 dla `α` = 10⁻²,
+  10⁻³ i 10⁻⁴, dobrane symulacją, i takie są wartości domyślne (dla `pi = 0.98` jest to 15).
+  To jedyne źródło „minimum 15”: IB nie ma narzuconego minimum (wynika z modelu, przy
+  `pi = 0.98` 5 drzew), HYPER potrafi przerwać po 1 drzewie,
 - dla wielu klas klasa prowadząca jest traktowana jak klasa 1, a druga w kolejności jak
-  klasa 0: `p̂ = t_1 / (t_1 + t_2)`, `n = t_1 + t_2`,
+  klasa 0: `p̂ = t_1 / (t_1 + t_2)`, `n = t_1 + t_2` w przedziale; minimum liczy wszystkie
+  odpytane drzewa, jak w artykule,
 - przedział opisuje **losową próbę** drzew, więc każda próbka odpytuje drzewa w kolejności
   losowej bez zwracania (algorytm 2 artykułu). Dlatego `glee` ma domyślnie `order = "random"`
   i `seed = 0`, a domyślna nazwa to `GLEE_pi98_rand`; `order = "fixed"` daje `GLEE_pi98`
@@ -204,14 +215,20 @@ Różnice względem IB i HYPER w praktyce:
   na zbiorach, na których IB i HYPER są pomijane,
 - przez `min_votes` nigdy nie przerywa przed 15. drzewem, więc na łatwych zbiorach odpytuje
   więcej drzew niż IB (które potrafi przerwać po 5 jednogłośnych głosach), a `agree_full`
-  wypada wyraźnie powyżej `pi`,
+  wypada wyraźnie powyżej `pi`. Przy jednomyślnych głosach przedział Walda ma szerokość 0,
+  więc takie próbki stają dokładnie na 15. drzewie (na łatwych zbiorach 70–100% próbek),
+- `interval = "exact"` (**sugestia własna**, nazwa `GLEE_pi98_cp_rand`): przedział dokładny
+  Cloppera-Pearsona zamiast Walda. Sam nie pozwala przerwać za wcześnie, więc nie potrzebuje
+  `min_votes` (domyślnie 1); jednomyślne głosy kończą się po 6 drzewach przy `pi = 0.98`.
+  Na łatwych zbiorach ok. 2 razy mniej drzew niż GLEE, na trudnych więcej (przedział jest
+  szerszy i bez FPC),
 - `fpc = false` i `one_sided = false` dają warianty G1, G2 i G2-FPC z rys. 1 artykułu;
   domyślne ustawienia to G1-FPC, czyli reguła, którą artykuł nazywa GLEE.
 
 Z COMET wzięta jest tylko ta reguła. Część o uczeniu (MapReduce, lasy IVoting) dotyczy budowy
 zespołu, a projekt bada inferencję na gotowym lesie ze scikit-learn.
 
-Parametry w configu: `pi`, `min_votes`, `fpc`, `one_sided`, `order`, `seed`.
+Parametry w configu: `pi`, `min_votes`, `fpc`, `one_sided`, `interval`, `order`, `seed`.
 
 ---
 
@@ -322,12 +339,13 @@ P(T) = lam · P_OOB(T) + (1 − lam) · P_jednostajny(T)
   więc metoda ma te same wymagania: `X_train` i las z `bootstrap=True`.
 
 **Wariant rozszerzony** (`glee = true`): głosowanie kończy się, gdy pozwala na to reguła
-HYPER **albo** reguła GLEE. Tablice są łączone w `fit`, więc predykcja nie jest droższa.
+HYPER **albo** reguła GLEE (z tym samym minimum i `interval` co `glee`).
 Dwie reguły naraz to więcej okazji do błędu, więc porównuj warianty przy tym samym
 `agree_full`, a nie przy tym samym `pi`; `pi_glee` ustawia osobny poziom reguły GLEE.
 
 Parametry w configu: `pi`, `lam` (domyślnie 0.5), `glee`, `pi_glee`, `min_votes`,
-`n_prior`, `smooth`, `multiclass`, `order`, `seed`.
+`interval`, `n_prior`, `smooth`, `smooth_mode`, `prior_balance`, `multiclass`, `order`,
+`seed`.
 
 W próbnym przebiegu (5000 próbek, 2 klasy, 501 drzew, `pi = 0.98`, 2 seedy) HYPER
 odpytywał średnio 14,5 drzewa przy `agree_full` 0,981 (jeden przebieg poniżej `pi`),
@@ -385,10 +403,14 @@ przebiegach (2 zbiory syntetyczne po 4000 próbek, 501 drzew, `pi = 0.98`,
 i 0,980 dla `own_reg` przy ok. 160 drzewach z 501, a pojedyncze przebiegi były poniżej
 `pi`.
 
-**`t_min`.** `ib_reg`: domyślnie 2. `glee_reg`: domyślnie jak `min_votes` w GLEE (15, 30
+**`t_min`.** `ib_reg`: domyślnie 10. Przy głębokich drzewach (`max_depth = "none"`) dwa
+drzewa dość często dają dokładnie to samo wyjście, rozrzut wynosi wtedy 0 i z `t_min = 2`
+próbka staje po dwóch drzewach z dużym błędem; kalibracja daje wtedy `pi_adj = 1`, czyli
+pełny las, i `fit` wypisuje ostrzeżenie. `glee_reg`: domyślnie jak `min_votes` w GLEE (15, 30
 albo 45). Z `t_min = 2` reguła normalna staje już po 2–3 drzewach, gdy ich wyjścia są
 przypadkiem bliskie, i `agree_full` spada wyraźnie poniżej `pi` (0,80–0,94 w tych samych
-przebiegach). `own_reg`: domyślnie 1.
+przebiegach). `own_reg`: domyślnie 2 (a priori wariancji nie pozwala, żeby zerowy rozrzut
+zatrzymał próbkę).
 
 Żeby uruchomić regresję, ustaw w `[benchmark]`: `task = "regression"`, `datasets` na
 zbiory regresyjne i inny `out_file` (rozdz. 5).
@@ -690,10 +712,11 @@ w różnych uruchomieniach (różne `date`) porównuj ostrożnie.
 | `accuracy`, `precision`, `recall`, `f1` | jakość względem prawdziwych etykiet (precision/recall/F1 makro-uśrednione) |
 | `agree_rf` | odsetek próbek z tą samą predykcją co `rf_sklearn` (tylko gdy `sklearn_soft_voting = true`) |
 | `agree_full` | to samo względem `full_voting` (tylko gdy `full_voting` jest w `[[methods]]`) |
+| `agree_full_minclass` | najmniejsza po klasach zgodność z `full_voting` wśród próbek, którym pełny las daje tę klasę (strata klasy rzadkiej) |
 | `time_s` | łączny czas predykcji całego zbioru (mediana z `n_repeats`) |
 | `ms_per_sample` | `time_s / liczba próbek · 1000` |
 | `speedup_vs_rf`, `speedup_vs_full` | ile razy szybciej niż metoda odniesienia (>1 = szybciej) |
-| `trees_mean`, `trees_median`, `trees_max` | liczba odpytanych drzew na próbkę |
+| `trees_mean`, `trees_median`, `trees_min`, `trees_max` | liczba odpytanych drzew na próbkę |
 | `trees_frac` | `trees_mean / T`, czyli jaka część lasu była potrzebna |
 
 W regresji (`task = "regression"`) kolumny jakości i zgodności są inne:

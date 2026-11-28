@@ -326,6 +326,23 @@ od brzegu oba warianty dają to samo. Domyślne nazwy dostają przyrostek `_mass
 (`HYPER_pi98_mass`, `HYPER_pi98_pair_mass_val`); parametr mają `Hyper` i `Own`, działa też
 z `multiclass = "pair"`.
 
+**`prior_balance = "balanced"`: sugestia własna, nie ma jej w artykule.** Gwarancja `pi`
+z tablicy progów jest średnią po rozkładzie a priori, czyli po próbkach, a nie osobno dla
+każdej klasy. Na danych niezbalansowanych a priori to prawie same jednomyślne składy klasy
+częstej: po jednym głosie na nią `P*(t, T) >= pi`, więc metoda staje po 1 drzewie i gubi
+predykcje klasy rzadkiej pełnego lasu. W `classification_all.parquet` (`pi = 0,98`)
+`HYPER_pi98` odrzucał 36% (`imbalanced`), 40% (`multi_rare_class`) i 60% (`rare_event`)
+takich predykcji (recall 0,087 → 0,055, 0,176 → 0,107, 0,017 → 0,006), a średnia
+zgodność wynosiła i tak ok. 0,999. W wariancie `"balanced"` próbka wchodzi do histogramu
+z wagą `1 / (liczba próbek o tej samej klasie prowadzącej)` (`leader_weights`), więc każda
+klasa prowadząca ma tę samą masę i gwarancja jest średnią po klasach. Próbny przebieg (seed 1):
+`dis_minor` HYPER 0,25 / 1,0 / 0,235 → 0 / 0 / 0,002, ale ogólna niezgodność rośnie
+(`imbalanced` 0,13% → 1,0%, `hard_nonlinear` 1,9% → 2,6%, czyli ponad `1 - pi`). W `Own`
+(`lam = 0,5`) ta sama zmiana usuwa straty klasy rzadkiej (0,062 / 0,053 → 0 / 0,002)
+bez wzrostu ogólnej niezgodności. Przyrostek `_bal`; parametr mają `Hyper` i `Own`, działa
+też z `multiclass = "pair"`. Stratę klasy rzadkiej pokazuje metryka `agree_full_minclass`
+(najmniejsza po klasach pełnego lasu zgodność, `analysis/metrics.py`, `evaluation.py`).
+
 ### 5.3. `hyper_table(prior, pi)`: tablica progów
 
 ```
@@ -461,7 +478,11 @@ miejsc, żeby błąd arytmetyki zmiennoprzecinkowej (`1 - 0.99 = 0.0100000000000
 wpływał na wybór `default_min_votes` ani na kwantyl.
 
 Dla wielu klas (przypis 1 w artykule) klasa prowadząca jest traktowana jak klasa 1,
-a druga w kolejności jak klasa 0: `p^ = t_1 / (t_1 + t_2)`, `n = t_1 + t_2`.
+a druga w kolejności jak klasa 0: `p^ = t_1 / (t_1 + t_2)`, `n = t_1 + t_2` w przedziale
+i w FPC. Minimalna liczba głosów liczy natomiast **wszystkie** odpytane drzewa, tak jak
+w artykule („some minimum number of models have voted”), także głosy klas spoza pary.
+FPC na `t_1 + t_2` zamiast na wszystkich drzewach daje przy wielu klasach słabszą poprawkę,
+czyli ostrożniejszą regułę.
 
 Kolejność drzew. Przedział ufności opisuje losową próbę z zespołu, a algorytm 2 artykułu
 losuje kolejne drzewo bez zwracania dla każdej próbki. Dlatego `Glee` ma domyślnie
@@ -470,7 +491,7 @@ losuje kolejne drzewo bez zwracania dla każdej próbki. Dlatego `Glee` ma domy�
 implementacji permutują zespół raz i zaczynają każdą próbkę od losowego indeksu; tego
 wariantu kod nie ma.
 
-### 6.2. `glee_table(T, alpha, min_votes, fpc, one_sided)`
+### 6.2. `glee_table(T, alpha, min_votes, fpc, one_sided, interval)`
 
 ```
 threshold[t_2] = najmniejsze t_1, przy którym p^ - rho * delta > 0.5
@@ -483,9 +504,24 @@ mieć więcej niż połowę głosów) i jest liczona w `fit()` w czasie `O(T^2)`
 liczby klas ani od danych.
 
 - `min_votes`: przybliżenie normalne jest słabe dla małych `n`, więc stop jest dozwolony
-  dopiero po tylu głosach (lidera i drugiej klasy łącznie). `None` oznacza wartość
-  z artykułu (`default_min_votes`): 15, 30 i 45 dla `alpha` = 1e-2, 1e-3 i 1e-4; dla pośrednich
-  `alpha` brana jest wartość ostrzejsza.
+  dopiero po tylu odpytanych drzewach. `None` oznacza wartość z artykułu
+  (`default_min_votes`, rozdz. II-C, dobrana tam symulacją): 15, 30 i 45 dla `alpha` = 1e-2,
+  1e-3 i 1e-4; dla pośrednich `alpha` brana jest wartość ostrzejsza (`pi = 0,98` daje 15).
+  `Glee` liczy tablicę z `min_votes = 1` i sprawdza minimum osobno na sumie głosów
+  (`n_min`); w samej `glee_table` parametr dotyczy `t_1 + t_2`.
+- Dlaczego minimum tak często decyduje: przy jednomyślnych głosach (`p^ = 1`) przedział
+  Walda ma szerokość 0, więc każda jednomyślna próbka staje dokładnie na `min_votes`.
+  W `classification_all.parquet` (`pi = 0,98`) na łatwych zbiorach binarnych 70–100% próbek
+  kończyło na 15. drzewie, a niezgodność z pełnym głosowaniem wynosiła ok. 0,4% przy
+  dopuszczalnych 2%.
+- `interval = "exact"` (**sugestia własna**, nie z artykułu; przyrostek `_cp`, np.
+  `GLEE_pi98_cp_rand`): zamiast przedziału Walda jednostronny przedział Cloppera-Pearsona,
+  czyli stop, gdy `P(Bin(t_1 + t_2, 1/2) >= t_1) < alpha`, bez FPC. Przedział dokładny sam
+  nie pozwala przerwać przy małej liczbie głosów (jednomyślnie: od `n > log(alpha) / log(1/2)`,
+  6 drzew dla `alpha = 0,02`), więc domyślne `min_votes` to 1. Przy `pi = 0,98` na
+  `imbalanced` / `rare_event` średnio 8,5 / 6,1 drzewa zamiast 16,3 / 15,0 przy tej samej
+  zgodności; na zbiorach trudnych przedział jest szerszy od Walda z FPC (np. `hard_nonlinear`
+  52 drzewa zamiast 42, niezgodność 0,55% zamiast 0,78%).
 - `fpc=False`: bez poprawki na populację skończoną (warianty G1, G2 z artykułu).
 - `one_sided=False`: przedział dwustronny, `z_{alpha/2}` (warianty G2, G2-FPC).
 - Ustawienia domyślne to G1-FPC, czyli reguła, którą artykuł nazywa GLEE.
@@ -893,10 +929,20 @@ drzew:
 - `"oob"` (domyślnie, `True`): `oob_paths` losuje je z wyjść out-of-bag próbek uczących
   (`oob_outputs`, `n_calib = 5000` próbek). Dla próbki testowej każde drzewo jest
   out-of-bag, więc to ten sam rozkład, z prawdziwą skośnością i ogonami. Każda ścieżka to
-  jedna próbka: jej `m` wyjść w losowej kolejności, potem `T - m` ze zwracaniem. Gdyby
-  losować ze zwracaniem od początku, powtórzenie dwóch pierwszych wyjść (ok. 1/185) zeruje
-  rozrzut i zatrzymuje próbkę po dwóch drzewach; przy `pi = 0,995` dawało to
-  `pi_adj = 1`.
+  jedna próbka i `T` wyjść losowanych ze zwracaniem z jej `m` wyjść (bootstrap): początek
+  ścieżki i jej reszta są niezależne przy danym rozkładzie empirycznym, tak jak drzewa
+  odpytane i nieodpytane dla próbki testowej.
+
+  Poprzednia wersja brała najpierw `m` wyjść próbki bez powtórzeń, a resztę ścieżki losowała
+  ze zwracaniem z tych samych `m`. Średnia `T` wyjść była przez to ściągana do średniej
+  początku ścieżki: przy `t = 120`, `m ≈ 184` odchylenie `D_t` było o ok. 20% za małe, a błąd
+  w chwili stopu 2–3 razy za mały (na wyjściach dokładnie normalnych 0,8% zamiast 2,3% przy
+  `pi = 0,98`). Skutek: `own_reg` miał `pi_adj = pi` na każdym zbiorze i średnio 2,4%
+  naruszeń, `glee_reg` do 4,3% w pojedynczych przebiegach. Test:
+  `test_oob_paths_do_not_shrink_distance_to_full_mean`.
+
+  Powtórzenia wyjść (ok. `1/m` na parę w bootstrapie) zerują rozrzut, ale nie zatrzymują
+  próbki przed `t_min`, a w głębokich drzewach są też w prawdziwych wyjściach (rozdz. 11.5).
 - `"normal"` (przyrostek `_ncal`): ścieżki `N(0, 1)`, bez danych (`calib_paths`).
 - `"none"` (`False`, przyrostek `_nocal`): `pi_adj = pi`.
 
@@ -919,11 +965,8 @@ Wartości (`T = 501`, `pi = 0,98`, `"normal"`): `ib_reg` `pi_adj ≈ 0,991` (`t_
 (`ib_reg` ok. 0,99–0,994). Koszt: ok. 2,5 s na `fit` (`"normal"` dla `ib_reg` / `glee_reg`
 raz na zestaw `(T, pi, t_min)`).
 
-Wynik na 8 zbiorach `generated/regression` (seed 1, `pi = 0,98`, zgodność średnio):
-bez kalibracji `ib_reg` 0,970, `glee_reg` 0,975; `"normal"` 0,989 / 0,986; `"oob"` 0,991
-(żaden zbiór poniżej `pi`, 33% drzew wobec 32%) / 0,983. `own_reg` trafia w `pi`
-w oczekiwaniu (`order = "random"`: 0,980), przy `fixed` jeden las waha się o ±1–2 p.p.
-Szczegóły: `docs/kod/methods/regression.md`, „Wynik kalibracji na danych”.
+Wynik na zbiorach `generated/regression` przed i po poprawce `oob_paths`:
+`docs/kod/methods/regression.md`, „Wynik kalibracji na danych”.
 
 ### 11.5. Parametry
 
@@ -931,8 +974,14 @@ Szczegóły: `docs/kod/methods/regression.md`, „Wynik kalibracji na danych”.
   celu, tak jak w dokumencie. `delta_std` podaje ją w odchyleniach standardowych `y_train`
   i jest przeliczane na `delta` w `fit()`; istnieje po to, żeby jeden blok configu miał
   sens na zbiorach o różnej skali celu. Po `fit` zawsze obowiązuje `self.delta`.
-- `t_min`: najmniejsza liczba drzew przed stopem. `IBRegression`: domyślnie 2 (minimum
-  potrzebne do `s_t`). `GleeRegression`: domyślnie `None`, czyli wartość z klasyfikacyjnego
+- `t_min`: najmniejsza liczba drzew przed stopem. `IBRegression`: domyślnie 10. Przy
+  głębokich drzewach (`max_depth = None`) 2–4% par drzew daje identyczne wyjście (liść z tą
+  samą próbką uczącą), więc przy `t_min = 2` część próbek ma `S_2 = 0` i staje po dwóch
+  drzewach: bez kalibracji ok. 4% próbek, z czego 75–80% z błędem większym niż `delta`.
+  Kalibracja tego nie naprawi (żaden mnożnik nie odrzuca `S_t = 0`), więc dawała
+  `pi_adj = 1`, czyli pełny las. `fit` ostrzega teraz (`RuntimeWarning`), gdy
+  `pi_adj = 1 > pi`. `t_min = 10` (najmniej, co wymaga `s_t`: 2) to wartość z kodu, nie
+  z dokumentu. `GleeRegression`: domyślnie `None`, czyli wartość z klasyfikacyjnego
   GLEE (`default_min_votes`: 15, 30 albo 45). Powód: kwantyl normalny nie rośnie przy małym `t`
   tak jak kwantyl t-Studenta, więc z `t_min = 2` metoda staje po 2–3 drzewach, gdy ich
   wyjścia są przypadkiem bliskie (w próbnym przebiegu `agree_full` 0,80–0,94 przy
@@ -968,16 +1017,21 @@ zostawia z wartością 0, IB z `T + 1`; żadnej nie da się odczytać). Remis w 
 obie metody liczą jako przegraną (rozdz. 5.3), więc dotyczy to każdej liczby klas i każdego `T`.
 
 **Wariant rozszerzony** (`glee=True`): stop, gdy pozwala reguła HYPER **lub** GLEE.
-`merge_glee(threshold, glee_threshold, pair)` łączy tablice w `fit()`: obie mówią „stop, gdy głosy
-lidera >= próg”, więc alternatywa to mniejszy z dwóch progów w każdej komórce. Tablica
-GLEE jest indeksowana głosami drugiej klasy (`t_2`), czyli największą liczbą głosów poza
-liderem; w formacie `hyper_table` jest to maksimum indeksów komórki. Predykcja nie
-zmienia się i nie ma dodatkowego kosztu. `pi_glee` (domyślnie `pi`) to poziom ufności
-reguły GLEE, `min_votes` jak w `Glee`.
+`fit()` liczy obok tablicy HYPER-a tablicę `glee_table` (`glee_threshold`) i minimum
+`glee_n_min`; `_stop_batch` to `stop_hyper(...) | (stop_pair(votes, glee_threshold) &
+(suma głosów >= glee_n_min))`. Minimum liczy więc wszystkie odpytane drzewa, jak w `Glee`.
+Wcześniej obie tablice były łączone w jedną (`merge_glee`, mniejszy próg w każdej komórce),
+co działało tylko z minimum liczonym na `t_1 + t_2`. `pi_glee` (domyślnie `pi`) to poziom
+ufności reguły GLEE, `min_votes` i `interval` jak w `Glee` (`interval = "exact"`: przyrostek
+`_glee_cp`).
 
 `calib="val"` działa jak w `Hyper`: `P_OOB` zastępuje a priori z głosów walidacyjnych.
 
-Domyślne nazwy: `OWN_lam0.5_pi98`, z przyrostkami `_glee`, `_pair`, `_val`, `_shuf`/`_rand`.
+`prior_balance` działa jak w `Hyper` (rozdz. 5, przyrostek `_bal`); mieszanie z rozkładem
+jednostajnym dotyczy a priori już zważonego.
+
+Domyślne nazwy: `OWN_lam0.5_pi98`, z przyrostkami `_glee`, `_pair`, `_bal`, `_val`,
+`_shuf`/`_rand`.
 
 ### 12.2. `OwnRegression`: IB z a priori wariancji wyjść
 

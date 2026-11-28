@@ -23,6 +23,12 @@ SmoothMode = Literal["mean", "mass"]
 SMOOTH_MODES: tuple[SmoothMode, ...] = get_args(SmoothMode)
 SMOOTH_SUFFIX: dict[SmoothMode, str] = {"mean": "", "mass": "_mass"}
 
+# waga próbek w a priori: "none" - każda próbka tyle samo (artykuł) | "balanced" - SUGESTIA
+# WŁASNA: każda klasa prowadząca tyle samo (opis: leader_weights)
+PriorBalance = Literal["none", "balanced"]
+PRIOR_BALANCES: tuple[PriorBalance, ...] = get_args(PriorBalance)
+BALANCE_SUFFIX: dict[PriorBalance, str] = {"none": "", "balanced": "_bal"}
+
 
 def _nonempty_votes(votes: ArrayLike) -> IntArray:
     votes = np.asarray(votes)
@@ -30,6 +36,19 @@ def _nonempty_votes(votes: ArrayLike) -> IntArray:
     if len(votes) == 0:
         raise ValueError("no votes to estimate the prior (no out-of-bag or validation samples)")
     return votes
+
+
+def leader_weights(votes: IntArray, balance: PriorBalance = "none") -> FloatArray:
+    """Waga każdej próbki w histogramie a priori. "balanced": 1 / liczba próbek o tej samej
+    klasie prowadzącej (argmax głosów), więc każda klasa prowadząca ma tę samą masę.
+    Gwarancja pi z tablicy progów jest średnią po a priori; przy wadze "none" na danych
+    niezbalansowanych a priori to prawie same jednomyślne składy klasy częstej, metoda staje
+    po 1 drzewie i gubi dużą część predykcji klasy rzadkiej, choć średnia zgodność jest
+    bliska 1. "balanced" daje średnią po klasach prowadzących."""
+    if balance == "none":
+        return np.ones(len(votes))
+    leader = votes.argmax(axis=1)
+    return 1.0 / np.bincount(leader)[leader]
 
 
 def urn_composition(votes: IntArray, T: int) -> IntArray:
@@ -73,14 +92,15 @@ def smooth_valid(hist: FloatArray, valid: BoolArray, size: int | tuple[int, ...]
 
 
 def prior_from_votes(votes: ArrayLike, T: int, smooth: int = 5,
-                     smooth_mode: SmoothMode = "mean") -> FloatArray:
+                     smooth_mode: SmoothMode = "mean",
+                     balance: PriorBalance = "none") -> FloatArray:
     """A priori składu urny z głosów (n, l): tablica (T+1,)^(l-1) indeksowana T_1..T_{l-1}."""
     votes = _nonempty_votes(votes)
     l = votes.shape[1]
     comp = urn_composition(votes, T)
 
     prior = np.zeros((T + 1,) * (l - 1))
-    np.add.at(prior, tuple(comp[:, :-1].T), 1)
+    np.add.at(prior, tuple(comp[:, :-1].T), leader_weights(votes, balance))
     valid = np.indices(prior.shape).sum(axis=0) <= T            # składy możliwe: suma <= T
     if smooth and smooth > 1:
         prior = smooth_valid(prior, valid, smooth, smooth_mode)
@@ -89,7 +109,8 @@ def prior_from_votes(votes: ArrayLike, T: int, smooth: int = 5,
 
 
 def pair_prior(votes: ArrayLike, T: int, smooth: int = 5,
-               smooth_mode: SmoothMode = "mean") -> FloatArray:
+               smooth_mode: SmoothMode = "mean",
+               balance: PriorBalance = "none") -> FloatArray:
     """A priori dla pary lider - druga klasa: prior[c, T_c] to rozkład liczby głosów klasy c
     w pojedynku z jej rywalem (T_c + T_rywala = T), z próbek, w których c jest jedną z dwóch
     klas o największej liczbie głosów. Klasa bez takich próbek ma rozkład jednostajny."""
@@ -104,7 +125,8 @@ def pair_prior(votes: ArrayLike, T: int, smooth: int = 5,
     counted = (pair_votes > 0) | (l == 2)
 
     prior = np.zeros((l, T + 1))
-    np.add.at(prior, (pair[counted], comp[counted]), 1)
+    weight = np.broadcast_to(leader_weights(votes, balance)[:, None], pair.shape)
+    np.add.at(prior, (pair[counted], comp[counted]), weight[counted])
     if smooth and smooth > 1:                       # każdy wiersz osobno, wszystkie T_c możliwe
         prior = smooth_valid(prior, np.ones(prior.shape, dtype=bool), (1, smooth), smooth_mode)
     total = prior.sum(axis=1, keepdims=True)
@@ -209,7 +231,9 @@ class Hyper(SequentialPruning):
     (calib="val": z głosów na zbiorze walidacyjnym).
     multiclass="pair": tablice binarne dla lidera i drugiej klasy, bez limitu liczby klas.
     smooth_mode="mass": wygładzanie a priori zachowujące masę (sugestia własna, nie z artykułu;
-    opis: smooth_valid); domyślne "mean" to wygładzanie z kodu autorów."""
+    opis: smooth_valid); domyślne "mean" to wygładzanie z kodu autorów.
+    prior_balance="balanced": każda klasa prowadząca waży w a priori tyle samo (sugestia
+    własna; opis: leader_weights)."""
 
     pi: float
     prior: FloatArray
@@ -218,22 +242,25 @@ class Hyper(SequentialPruning):
     def __init__(self, pi: float = 0.99, n_prior: int | None = 20000, smooth: int = 5,
                  name: str | None = None, order: Order = "fixed", seed: int | None = None,
                  multiclass: Multiclass = "full", calib: Calib = "oob",
-                 smooth_mode: SmoothMode = "mean") -> None:
+                 smooth_mode: SmoothMode = "mean", prior_balance: PriorBalance = "none") -> None:
         owner = type(self).__name__
         check_pi(owner, pi)
+        check_choice(owner, "prior_balance", prior_balance, PRIOR_BALANCES)
         check_choice(owner, "multiclass", multiclass, MULTICLASS)
         check_choice(owner, "calib", calib, CALIBS)
         check_choice(owner, "smooth_mode", smooth_mode, SMOOTH_MODES)
         self.pi, self.n_prior, self.smooth, self.multiclass = pi, n_prior, smooth, multiclass
-        self.calib, self.smooth_mode = calib, smooth_mode
+        self.calib, self.smooth_mode, self.prior_balance = calib, smooth_mode, prior_balance
         super().__init__(name, order=order, seed=seed)
 
     def _default_name(self) -> str:
         return f"HYPER_pi{pi_tag(self.pi)}{self._variant_suffix()}"
 
     def _variant_suffix(self) -> str:
-        """Przyrostki nazwy dla multiclass, smooth_mode, calib i order (wspólne z Own)."""
+        """Przyrostki nazwy dla multiclass, smooth_mode, prior_balance, calib i order
+        (wspólne z Own)."""
         return (MULTICLASS_SUFFIX[self.multiclass] + SMOOTH_SUFFIX[self.smooth_mode]
+                + BALANCE_SUFFIX[self.prior_balance]
                 + CALIB_SUFFIX[self.calib] + ORDER_SUFFIX[self.order])
 
     def _adjust_prior(self, prior: FloatArray) -> FloatArray:
@@ -264,7 +291,8 @@ class Hyper(SequentialPruning):
         else:
             votes = oob_votes(rf, X_train, self.n_prior)
         estimate, table = (pair_prior, pair_table) if pair else (prior_from_votes, hyper_table)
-        self.prior = self._adjust_prior(estimate(votes, self.T, self.smooth, self.smooth_mode))
+        self.prior = self._adjust_prior(estimate(votes, self.T, self.smooth, self.smooth_mode,
+                                                 self.prior_balance))
         self.threshold = self._adjust_threshold(table(self.prior, self.pi))
         return self
 

@@ -122,7 +122,9 @@ def _worst_case_pi(self, kind, fpc=True) -> float
 2. `delta` wprost albo `delta_std * std(y_train)` (brak `y_train` albo zerowe odchylenie →
    `ValueError`).
 3. [[base#_init_order]] (`rng`, permutacja drzew dla `shuffled`).
-4. `pi_adj = _calibrated_pi()` (albo `pi`), `multiplier = _multiplier(pi_adj)`,
+4. `pi_adj = _calibrated_pi()` (albo `pi`); `RuntimeWarning`, gdy `pi_adj = 1 > pi`
+   (metoda nie przerwie przed `T`: zwiększ `t_min` albo `delta`),
+   `multiplier = _multiplier(pi_adj)`,
    `threshold_S = sum_sq_threshold(...)`, kopia jako lista dla szybkiej wersji skalarnej.
 
 ### SequentialRegression.predict_batch
@@ -140,7 +142,9 @@ liczby).
 
 ## IBRegression
 `PREFIX = "IBREG"`. Mnożnik: [[#student_multiplier]] z `t_min ≥ 2` — przedział
-predykcyjny t-Studenta. Kalibracja: [[#_worst_case_pi]]`("student")` (tryb `"normal"`,
+predykcyjny t-Studenta. Domyślne `t_min = 10` (konstruktor jak w `SequentialRegression`):
+przy głębokich drzewach 2–4% par drzew daje identyczne wyjście, `S_2 = 0` zatrzymuje próbkę
+po 2 drzewach, a kalibracja przy `t_min = 2` daje `pi_adj = 1` (pełny las). Kalibracja: [[#_worst_case_pi]]`("student")` (tryb `"normal"`,
 `T = 501`, `pi = 0.98`: `pi_adj ≈ 0.991` dla `t_min = 2`, `≈ 0.984` dla `t_min = 10`).
 
 ## GleeRegression
@@ -150,9 +154,35 @@ Kalibracja: [[#_worst_case_pi]]`("normal")` (tryb `"normal"`, `T = 501`, `pi = 0
 `t_min = 15`: `pi_adj ≈ 0.9895`).
 
 ## Wynik kalibracji na danych
+
+### Po poprawce `oob_paths` (bootstrap) i `t_min = 10` w `ib_reg` (2026-11-28)
+8 zbiorów `generated/regression` (≤ 30 tys. wierszy), seedy 1–2, `T = 501`, `pi = 0,98`,
+`delta_std = 0,05`, kalibracja `"oob"`, kolejność `fixed`; odsetek próbek z
+`|y - y_full| > delta` (średnio / maks.), przebiegi z naruszeniem > 2% (z 16), średnia
+liczba drzew:
+
+| Metoda | przed | po |
+|---|---|---|
+| `ib_reg` | 1,54% / 4,1%, 6 z 16, 153 (`t_min = 2`) | 1,25% / 3,7%, 1 z 16, 143 |
+| `ib_reg`, `random` | 1,42% / 2,8%, 2 z 16, 153 | 1,36% / 1,9%, 0 z 16, 143 |
+| `glee_reg` | 1,65% / 4,3%, 4 z 16, 135 | 1,26% / 3,8%, 1 z 16, 144 |
+| `own_reg` `nu0 = "auto"` | 2,36% / 5,0%, 8 z 16, 123 (`pi_adj = pi` wszędzie) | 2,02% / 4,8%, 6 z 16, 126 |
+
+Maksima pochodzą z jednego lasu (`reg_large`, seed 1) przy stałej kolejności: wszystkie
+próbki pytają te same pierwsze drzewa, więc błędy jednego lasu są skorelowane; przy `random`
+ten sam las daje ≤ 1,9%. `own_reg` kalibruje średni błąd po próbkach, więc trafia w `pi`
+średnio, a nie w każdym przebiegu.
+
+Głębokie drzewa (`max_depth = None`; `reg_small`, `reg_hard_nonlinear`, `reg_outliers`,
+seedy 1–2): `ib_reg` z `t_min = 2` miał `pi_adj ≈ 0,9994` (435 drzew z 501, na części zbiorów
+dokładnie 1, czyli pełny las), z `t_min = 10` `pi_adj ≈ 0,984`, 1,98% naruszeń, 197 drzew.
+Przy `pi = 0,995` (depth 5) żadna metoda nie dostaje `pi_adj = 1`.
+
+### Przed poprawką
 8 zbiorów `generated/regression` (≤ 15 tys. wierszy), `T = 501`, `max_depth = 5`,
 `delta_std = 0.05`, seed 1; zgodność z `full_averaging` (średnia / minimum), odsetek
-drzew i liczba zbiorów z zgodnością poniżej `pi`:
+drzew i liczba zbiorów z zgodnością poniżej `pi`. Kalibracja `"oob"` była tu optymistyczna
+(dopełnianie ścieżek wyjściami z jej początku, [[calibration#oob_paths]]):
 
 | Metoda (`pi = 0,98`) | bez kalibracji | `"normal"` | `"oob"` |
 |---|---|---|---|

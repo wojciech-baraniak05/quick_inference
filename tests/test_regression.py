@@ -5,7 +5,9 @@ import numpy as np
 import pytest
 from conftest import T, check_batch_equals_online
 from scipy.stats import t as student
+from sklearn.datasets import make_regression
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import train_test_split
 
 from methods import GleeRegression, IBRegression, OwnRegression
 from methods.base import fast_reg_trees
@@ -138,6 +140,21 @@ def test_oob_paths():
         oob_paths(out[2:], T, standardize=True)
 
 
+def test_oob_paths_do_not_shrink_distance_to_full_mean():
+    """Na wyjściach out-of-bag z N(0, 1) rozrzut D_t = |średnia_t - średnia_T| ścieżek
+    oob_paths ma być taki jak dla ścieżek normalnych. Dopełnianie ścieżki wyjściami, które
+    już są na jej początku, ściągało średnią_T do średniej_t (std D przy t = 0,65 m: ok. 0,8
+    prawdziwego), więc kalibracja "oob" zaniżała błąd w chwili stopu."""
+    T_ = 301
+    rng = np.random.default_rng(0)
+    Z = rng.standard_normal((3000, T_)).astype(np.float32)
+    out = np.where(rng.random(Z.shape) < 0.368, Z, np.nan).astype(np.float32)   # ok. 110 OOB
+    _, D = oob_paths(out, T_, standardize=True)
+    _, D_true = calib_paths(T_)
+    for t in (10, 40, 70, 100):
+        assert D[:, t - 1].std() == pytest.approx(D_true[:, t - 1].std(), rel=0.05), t
+
+
 def test_scale_grid_covers_observed_delta_over_sigma():
     rng = np.random.default_rng(0)
     sd = np.exp(rng.uniform(np.log(0.5), np.log(4.0), 2000))     # delta / sigma w [0.25, 2]
@@ -213,19 +230,34 @@ def test_calibrate_modes(regression):
     assert fit(calibrate=True).name == oob.name and fit(calibrate="none").name == off.name
     assert off.name == oob.name + "_nocal" and normal.name == oob.name + "_ncal"
     assert off.pi_adj == 0.9 and normal.pi_adj > 0.9 and oob.pi_adj > 0.9
-    assert normal.pi_adj == worst_case_level("student", T, 0.9, 2)
-    assert (normal.multiplier[2:-1] > off.multiplier[2:-1]).all()  # szerszy przedział
+    assert normal.pi_adj == worst_case_level("student", T, 0.9, 10)    # domyślne t_min
+    t_min = normal.t_min
+    assert (normal.multiplier[t_min:-1] > off.multiplier[t_min:-1]).all()  # szerszy przedział
     assert normal.predict_batch(regression.X_test)[1].mean() >= \
         off.predict_batch(regression.X_test)[1].mean()
     with pytest.raises(ValueError, match="calibrate"):
         IBRegression(delta_std=0.1, calibrate="val")
 
 
+def test_ib_regression_deep_trees():
+    """Głębokie drzewa często dają identyczne wyjścia (S_2 = 0). Przy t_min = 2 kalibracja daje
+    pi_adj = 1 (pełny las) z ostrzeżeniem; domyślne t_min = 10 zostawia wczesny stop."""
+    X, y = make_regression(n_samples=600, n_features=6, noise=5, random_state=0)
+    X_train, X_test, y_train, _ = train_test_split(X, y, test_size=0.3, random_state=0)
+    rf = RandomForestRegressor(n_estimators=T, random_state=0).fit(X_train, y_train)
+    with pytest.warns(RuntimeWarning, match="pi_adj = 1"):
+        stuck = IBRegression(pi=0.95, delta_std=0.1, t_min=2).fit(rf, X_train, y_train)
+    assert stuck.pi_adj == 1 and (stuck.predict_batch(X_test)[1] == T).all()
+    m = IBRegression(pi=0.95, delta_std=0.1).fit(rf, X_train, y_train)
+    assert m.t_min == 10 and m.pi_adj < 1
+    assert m.predict_batch(X_test)[1].mean() < 0.8 * T
+
+
 def test_own_regression_nu0_zero_is_ib(regression):
     own = OwnRegression(pi=0.9, delta_std=0.1, nu0=0).fit(regression.rf, regression.X_train,
                                                             regression.y_train)
-    ib = IBRegression(pi=0.9, delta_std=0.1).fit(regression.rf, regression.X_train,
-                                                 regression.y_train)
+    ib = IBRegression(pi=0.9, delta_std=0.1, t_min=own.t_min).fit(
+        regression.rf, regression.X_train, regression.y_train)
     assert own.pi_adj == ib.pi_adj
     np.testing.assert_array_equal(own.threshold_S, ib.threshold_S)
 

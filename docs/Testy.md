@@ -55,12 +55,16 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   błąd, `pair` działa; 3 klasy: tablica poprawna i stopuje wcześnie; `pair` = `full`
   dla 2 klas.
 - **[[glee]]**: `alpha_from_pi` i `default_min_votes`; `glee_table` = wzór (`glee_stop`);
-  brak stopu przed `min_votes`; kolejność losowa powtarzalna i zgodna z pełnym lasem.
+  brak stopu przed `min_votes`; minimum liczy wszystkie odpytane drzewa (3 klasy);
+  `interval = "exact"` = test dwumianowy, minimum 6 drzew przy `pi = 0.98`, nazwa `_cp`;
+  kolejność losowa powtarzalna i zgodna z pełnym lasem.
 - **[[margin]]**: `margin_drop` = brute force; `n_trees_from_margin`; etykiety → indeksy
   w kalibracji; predykcja pierwszymi `N*` drzewami rankingu; `N*` monotoniczne w `k`,
   duże `k` = `full_voting`.
 - **[[own]]**: `lam = 1` → HYPER, `lam = 0` → IB pruning; wariant GLEE stopuje przy
   pierwszej z dwóch reguł.
+- **[[hyper]] `prior_balance`**: wagi klas prowadzących równe; na głosach 98/2 jeden głos
+  na klasę częstą już nie wystarcza (próg > 1); nazwa `_bal`, batch = online.
 
 ## test_regression.py — regresja
 - `direct_stop` — reguła stopu liczona wprost ze wzoru.
@@ -72,8 +76,11 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   `worst_case_on_paths` na ścieżkach normalnych = `worst_case_level`; tryby `calibrate`
   (nazwy `""`, `_ncal`, `_nocal`, `True`/`False`, brak `X_train` dla `"oob"`);
   `oob_outputs` i stopnie swobody `oob_variance_stats` = obliczenie wprost; `oob_paths`
-  pomija próbki z za małą liczbą drzew OOB i stałymi wyjściami; `scale_grid` obejmuje
-  zakres `delta / sigma` z danych.
+  pomija próbki z za małą liczbą drzew OOB i stałymi wyjściami; rozrzut `D_t` ścieżek
+  `oob_paths` = ścieżek normalnych (bootstrap, bez ściągania średniej do początku ścieżki);
+  `scale_grid` obejmuje zakres `delta / sigma` z danych.
+- `ib_reg` przy głębokich drzewach: `t_min = 2` → `pi_adj = 1` z ostrzeżeniem, domyślne
+  `t_min = 10` zostawia wczesny stop.
 - `own_reg`: `nu0 = 0` = `ib_reg`; skalibrowany (`oob`, `normal`) i batch = online;
   `fit_variance_prior` odzyskuje `nu0`, `sigma0_2` z symulacji (i rośnie do granicy przy
   równych wariancjach); `nu0 = "auto"` → nazwa `nuEB`, `t_min = 2`.

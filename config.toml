@@ -135,6 +135,8 @@ pi = 0.98                           # tablica liczona w fit() z danych uczących
 # smooth = 5                        # okno wygładzania a priori (0 = bez wygładzania)
 # smooth_mode = "mass"              # wygładzanie zachowujące masę przy brzegu: SUGESTIA WŁASNA, nie z
 #                                   # artykułu (nazwa: HYPER_pi98_mass); domyślnie "mean" = kod autorów
+# prior_balance = "balanced"        # każda klasa prowadząca waży w a priori tyle samo: SUGESTIA WŁASNA
+#                                   # (nazwa: HYPER_pi98_bal); chroni klasę rzadką (agree_full_minclass)
 # multiclass = "pair"               # tablice binarne lider - druga klasa (nazwa: HYPER_pi98_pair)
 # calib = "val"                     # a priori z głosów na zbiorze walidacyjnym (nazwa: HYPER_pi98_val)
 
@@ -149,7 +151,10 @@ type = "glee"                       # gaussowski przedział ufności (GLEE z COM
 pi = 0.98                           # alfa = 1 - pi; tablica liczona w fit(), bez pliku i bez danych
 # order = "random"                  # glee domyślnie losuje kolejność drzew dla każdej próbki, seed = 0
 #                                   # (algorytm 2 artykułu; nazwa: GLEE_pi98_rand); "fixed" = GLEE_pi98
-# min_votes = 15                    # min. liczba głosów przed stopem (domyślnie wg artykułu: 15/30/45)
+# min_votes = 15                    # min. liczba odpytanych drzew przed stopem (domyślnie wg artykułu:
+#                                   # 15/30/45; przy interval = "exact": 1)
+# interval = "exact"               # przedział dokładny Cloppera-Pearsona zamiast Walda: SUGESTIA WŁASNA
+#                                   # (nazwa: GLEE_pi98_cp_rand); jednomyślne głosy kończą się po 6 drzewach
 # fpc = true                        # poprawka na populację skończoną
 # one_sided = true                  # przedział jednostronny (false = dwustronny, ostrożniejszy)
 
@@ -167,7 +172,8 @@ lam = 0.5                           # 1 = HYPER, 0 = IB pruning
 # glee = true                       # wariant rozszerzony: stop, gdy pozwala HYPER lub GLEE (nazwa: ..._glee)
 # pi_glee = 0.99                    # poziom ufności reguły GLEE (domyślnie pi)
 # min_votes = 15                    # jak w glee
-# n_prior, smooth, smooth_mode, multiclass, calib  # jak w hyper
+# interval = "exact"               # jak w glee (nazwa: ..._glee_cp)
+# n_prior, smooth, smooth_mode, prior_balance, multiclass, calib  # jak w hyper
 
 [[methods]]
 type = "own"                        # wariant rozszerzony (nazwa: OWN_lam0.5_pi98_glee)
@@ -198,7 +204,8 @@ type = "full_averaging"             # średnia wszystkich drzew (odniesienie dla
 type = "ib_reg"                     # regresyjny IB pruning: przedział predykcyjny t-Studenta
 pi = 0.98                           # (nazwa: IBREG_pi98_ds0.05)
 delta_std = 0.05
-# t_min = 2                         # minimalna liczba drzew przed stopem (co najmniej 2)
+# t_min = 10                        # minimalna liczba drzew przed stopem (co najmniej 2); z 2 głębokie
+#                                   # drzewa o identycznych wyjściach zatrzymują próbkę po 2 drzewach
 
 [[methods]]
 type = "glee_reg"                   # regresyjny GLEE: przedział normalny z poprawką na populację skończoną

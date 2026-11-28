@@ -129,11 +129,17 @@ samples used for the votes, default 20000), `smooth` (prior smoothing window, de
 `smooth_mode = "mass"` is this project's own suggestion, not part of the paper: the authors'
 smoothing (`"mean"`, the default) loses prior mass near unanimous votes, while `"mass"`
 spreads every composition only over feasible neighbours and keeps all of it (default name
-`HYPER_pi98_mass`).
+`HYPER_pi98_mass`). `prior_balance = "balanced"` (also an own suggestion, name
+`HYPER_pi98_bal`) gives every leading class the same weight in the prior: HYPER's `pi` is an
+average over samples, and on imbalanced data the plain prior lets it stop after one tree and
+drop many of the full forest's minority predictions (see `agree_full_minclass`).
 
 A `glee` method takes `pi` (the paper's `α` is `1 - pi`) and optionally `min_votes`
-(votes required before stopping; default 15, 30 or 45 depending on `α`, as in the paper),
-`fpc` (finite population correction, default `true`) and `one_sided` (default `true`).
+(trees queried before stopping; default 15, 30 or 45 depending on `α`, as in the paper),
+`fpc` (finite population correction, default `true`), `one_sided` (default `true`) and
+`interval` (`"wald"`, the paper's rule, or `"exact"`: a Clopper–Pearson interval, an own
+suggestion named `GLEE_pi98_cp_rand`, which needs no minimum and stops unanimous votes
+after 6 trees at `pi = 0.98`).
 It needs no table file and no training data, and works for any number of classes.
 Unlike the other methods, `glee` defaults to `order = "random"` with `seed = 0`: the paper's
 rule samples trees at random without replacement for every sample, so the default name is
@@ -146,12 +152,13 @@ works for any number of classes. It has no `pi`: its results are named `MARGIN_k
 `MARGIN_k-0.5` etc.
 
 An `own` method takes `pi`, `lam` (prior mixing weight, default 0.5), `glee`
-(default `false`), `pi_glee` and `min_votes` for the GLEE rule, and HYPER's `n_prior`,
-`smooth`, `smooth_mode`, `multiclass` and `calib`.
+(default `false`), `pi_glee`, `min_votes` and `interval` for the GLEE rule, and HYPER's
+`n_prior`, `smooth`, `smooth_mode`, `prior_balance`, `multiclass` and `calib`.
 
 The regression methods `ib_reg`, `glee_reg` and `own_reg` take `pi` and exactly one of
 `delta` (tolerance in target units) and `delta_std` (tolerance in standard deviations of
-`y_train`), plus `t_min`, `calibrate` (`"oob"` by default, `"normal"` or `"none"`) and
+`y_train`), plus `t_min` (`ib_reg`: 10, `glee_reg`: as GLEE's `min_votes`, `own_reg`: 2),
+`calibrate` (`"oob"` by default, `"normal"` or `"none"`) and
 `n_calib`; `glee_reg` also takes `fpc`, and `own_reg` takes `nu0` (prior strength:
 `"auto"` by default, fitted by empirical Bayes, or a number) and `n_prior`.
 
@@ -257,10 +264,10 @@ p̂ - ρ·δ > 0.5      δ = z_α · sqrt(p̂(1 - p̂) / n)
 ρ = sqrt((m - n) / (m - 1))  if n > 0.05·m,  else 1      (finite population correction)
 ```
 
-with `m` the number of trees and `α = 1 - pi`. No stop is allowed before `min_votes` votes,
-because the Gaussian approximation is poor for small `n`. With more than two classes the
-leader is treated as class 1 and the runner-up as class 0 (`p̂ = t₁ / (t₁ + t₂)`,
-`n = t₁ + t₂`), as the paper suggests.
+with `m` the number of trees and `α = 1 - pi`. No stop is allowed before `min_votes` trees
+have voted, because the Gaussian approximation is poor for small `n`. With more than two
+classes the leader is treated as class 1 and the runner-up as class 0 (`p̂ = t₁ / (t₁ + t₂)`,
+`n = t₁ + t₂` in the interval), as the paper suggests; the minimum counts all queried trees.
 
 `Glee.fit` turns the rule into a threshold table `threshold[t₂]` = fewest leader votes that stop
 (a few milliseconds for 501 trees), so prediction is the same loop and lookup as IB pruning.

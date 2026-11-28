@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from conftest import (T, all_vote_states, check_batch_equals_online, full_vote,
                       tree_index_predictions)
-from scipy.stats import betabinom, norm
+from scipy.stats import betabinom, binom, norm
 from sklearn.ensemble import RandomForestClassifier
 
 import data_paths
@@ -16,8 +16,9 @@ from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, Own, g
                      ib_pruning)
 from methods.base import fast_trees
 from methods.glee import alpha_from_pi, default_min_votes, glee_table
-from methods.hyper import (MAX_CELLS, hyper_table, pair_prior, pair_table, smooth_valid,
-                           stop_hyper, stop_hyper_pair, uniform_prior)
+from methods.hyper import (MAX_CELLS, hyper_table, leader_weights, pair_prior, pair_table,
+                           prior_from_votes, smooth_valid, stop_hyper, stop_hyper_pair,
+                           uniform_prior)
 from methods.ib_pruning import load_table, p_same, stop_ib, stop_ib_one
 from methods.margin import (calibration_predictions, margin_drop, n_trees_from_margin,
                             vote_margin, votes_from_predictions)
@@ -252,6 +253,34 @@ def test_hyper_too_many_states_rejected_but_pair_works(five):
     assert n.mean() < T
 
 
+def test_hyper_balanced_prior_protects_rare_class():
+    """98% próbek jednomyślnie dla klasy 0, 2% z przewagą klasy 1: przy zwykłym a priori klasa 0
+    staje po pierwszym głosie, przy prior_balance="balanced" każda klasa prowadząca waży tyle
+    samo i jeden głos już nie wystarcza."""
+    rng = np.random.default_rng(0)
+    k = rng.binomial(T, 0.65, 20)
+    votes = np.vstack([np.column_stack([np.full(980, T), np.zeros(980, int)]),
+                       np.column_stack([T - k, k])])
+    w = leader_weights(votes, "balanced")
+    assert w[:980].sum() == pytest.approx(1) and w[980:].sum() == pytest.approx(1)
+    assert (leader_weights(votes) == 1).all()
+    plain = hyper_table(prior_from_votes(votes, T), 0.98)
+    bal = hyper_table(prior_from_votes(votes, T, balance="balanced"), 0.98)
+    assert plain[0, 0] <= 1 < bal[0, 0]
+    assert (bal[0] >= plain[0]).all()
+    pair_bal = pair_table(pair_prior(votes, T, balance="balanced"), 0.98)
+    assert pair_bal[0, 0] == bal[0, 0]              # dwie klasy: pair = full
+
+
+def test_hyper_balanced_variant(binary):
+    m = Hyper(pi=0.95, prior_balance="balanced")
+    assert m.name == "HYPER_pi95_bal"
+    assert Own(pi=0.95, prior_balance="balanced").name == "OWN_lam0.5_pi95_bal"
+    check_batch_equals_online(m.fit(binary.rf, binary.X_train), binary.X_test)
+    with pytest.raises(ValueError, match="prior_balance"):
+        Hyper(prior_balance="classes")
+
+
 @pytest.mark.parametrize("multiclass, calib", [("full", "oob"), ("pair", "val")])
 def test_hyper_three_classes_table_is_valid_and_stops_early(three, multiclass, calib):
     """Regresja błędu z changes.md: ujemne ~1e-20 po wygładzaniu dawały nan w tablicy
@@ -317,6 +346,39 @@ def test_glee_no_stop_before_min_votes(five):
     _, n = check_batch_equals_online(Glee(pi=0.95, order="fixed").fit(five.rf), five.X_test)
     assert n.min() >= 15
     assert n.mean() < T
+
+
+def test_glee_min_votes_counts_all_trees(three):
+    """Artykuł: minimum dotyczy wszystkich odpytanych drzew, także głosów trzeciej klasy."""
+    m = Glee(pi=0.95, order="fixed").fit(three.rf)
+    assert m.n_min == 15
+    votes = np.array([[12, 1, 2], [12, 1, 0], [14, 0, 0], [15, 0, 0]])
+    assert m._stop_batch(votes).tolist() == [True, False, False, True]
+    assert [m._stop_one(v) for v in votes] == [True, False, False, True]
+
+
+@pytest.mark.parametrize("alpha, one_sided", [(0.02, True), (0.05, False), (0.001, True)])
+def test_glee_exact_interval(alpha, one_sided):
+    """interval="exact": stop, gdy P(Bin(t_1 + t_2, 1/2) >= t_1) < alpha (Clopper-Pearson)."""
+    a = alpha if one_sided else alpha / 2
+    threshold = glee_table(T, alpha, None, one_sided=one_sided, interval="exact")
+    for t2 in range(T // 2 + 1):
+        for t1 in range(t2, T - t2 + 1):
+            expected = t1 > 0 and binom.sf(t1 - 1, t1 + t2, 0.5) < a
+            assert (t1 >= threshold[t2]) == expected, (t1, t2)
+    # głosy jednomyślne: minimum wynika z poziomu ufności, nie z min_votes
+    assert threshold[0] == int(np.floor(np.log(a) / np.log(0.5))) + 1
+
+
+def test_glee_exact_variant(binary):
+    assert Glee(pi=0.98, interval="exact").name == "GLEE_pi98_cp_rand"
+    m = Glee(pi=0.98, interval="exact", order="fixed").fit(binary.rf)
+    _, n = check_batch_equals_online(m, binary.X_test)
+    assert m.n_min == 1 and n.min() == 6            # 0.5^6 < 0.02 <= 0.5^5
+    wald = Glee(pi=0.98, order="fixed").fit(binary.rf).predict_batch(binary.X_test)[1]
+    assert n.mean() < wald.mean()
+    with pytest.raises(ValueError, match="interval"):
+        Glee(interval="wilson")
 
 
 def test_glee_random_order_reproducible_and_agrees_with_full(binary):

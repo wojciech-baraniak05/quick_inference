@@ -15,8 +15,8 @@ tak jak [[binary]] (`src` na początku), więc korzysta z [[metrics]] (`REF_*`),
 |---|---|
 | `QUALITY["classification"]` | `accuracy, balanced_accuracy, precision, recall, f1, avg_precision` |
 | `QUALITY["regression"]` | `mse, mae, r2` |
-| `COST` | `time_s, ms_per_sample, trees_mean, trees_frac, speedup_vs_full, speedup_vs_rf` |
-| `AGREE` | `agree_full, agree_rf, agree_delta` |
+| `COST` | `time_s, ms_per_sample, trees_mean, trees_min, trees_frac, speedup_vs_full, speedup_vs_rf` |
+| `AGREE` | `agree_full, agree_full_minclass, agree_rf, agree_delta` |
 | `GROUPS`, `TEST_GROUPS` | grupy opisowe i grupy testów (`classification` = binary + multiclass) |
 
 ## load_results
@@ -56,9 +56,19 @@ w tolerancji bezwzględnej `delta` metody (to, co gwarantuje jej kryterium zatrz
 def run_metrics(raw, eps=0.01, atol=0.0) -> DataFrame
 ```
 Wiersz na (przebieg, scenariusz, metoda): klucz, jakość, `agree_full` / `agree_rf`,
+`agree_full_minclass` (klasyfikacja: najmniejsza po klasach pełnego lasu zgodność,
+[[#minclass_agreement]]), `trees_min`,
 `n_agree`, `b` / `c` (rację ma tylko metoda / tylko pełny zespół — dane McNemara), koszt,
 przyspieszenia. Przy dwóch lasach (`forest_data`) metody porównuje się z odniesieniem z ich
 lasu, a w tabeli zostaje jeden wiersz odniesienia (las `train`).
+
+## minclass_agreement
+```python
+def minclass_agreement(agree, y_ref) -> float
+```
+Najmniejsza po klasach zgodność wśród próbek, którym odniesienie przypisuje tę klasę.
+Gwarancja `pi` w HYPER i metodach własnych jest średnią po próbkach, więc klasa rzadka
+może tracić dużo przy `agree_full` bliskim 1.
 
 ## calibrate
 ```python

@@ -22,7 +22,7 @@ Tryby (`calibrate`, typ `CalibMode`, przyrostek nazwy `CALIBRATE_SUFFIX`):
 
 | Tryb | Ścieżki wyjść drzew | Przyrostek |
 |---|---|---|
-| `"oob"` (domyślnie, `True`) | losowane ze zwracaniem z wyjść out-of-bag próbek uczących ([[#oob_paths]]) | — |
+| `"oob"` (domyślnie, `True`) | bootstrap z wyjść out-of-bag jednej próbki uczącej na ścieżkę ([[#oob_paths]]) | — |
 | `"normal"` | `N(0, 1)`, bez danych ([[#calib_paths]]) | `_ncal` |
 | `"none"` (`False`) | bez kalibracji, `pi_adj = pi` | `_nocal` |
 
@@ -63,15 +63,22 @@ def oob_paths(outputs, T, standardize, seed=CALIB_SEED) -> (S, D)
 ```
 [[#path_stats]] dla ścieżek `T` wyjść losowanych z wyjść out-of-bag (`outputs`
 z [[oob#oob_outputs]], `NaN` dla drzew, które widziały próbkę). Każda ścieżka to jedna
-losowa próbka ucząca z `m >= CALIB_MIN_OOB` wyjściami (ok. 37% z `T`): najpierw jej `m`
-wyjść w losowej kolejności, potem `T - m` losowanych ze zwracaniem. Średnia `T` wyjść gra
-rolę predykcji pełnego lasu.
+losowa próbka ucząca z `m >= CALIB_MIN_OOB` wyjściami (ok. 37% z `T`) i `T` wyjść
+losowanych **ze zwracaniem** z jej `m` wyjść (bootstrap). Średnia `T` wyjść gra rolę
+predykcji pełnego lasu.
 
-Dlaczego początek bez zwracania: przy losowaniu ze zwracaniem z ok. 185 wyjść dwa pierwsze
-pokrywają się z prawdopodobieństwem ok. 1/185. Rozrzut jest wtedy zerowy i próbka staje po
-dwóch drzewach niezależnie od `p`, co daje stały błąd ok. 0,6%. Przy `pi = 0,995` kalibracja
-dawała przez to `pi_adj = 1` (metoda nie przerywała). Prawdziwe drzewa prawie nigdy nie
-dają identycznych wyjść.
+Dlaczego bootstrap całej ścieżki: początek ścieżki i jej reszta mają być niezależne przy
+danym rozkładzie, tak jak drzewa odpytane i nieodpytane dla próbki testowej. Poprzednia
+wersja brała najpierw `m` wyjść bez powtórzeń, a resztę ze zwracaniem z tych samych `m`,
+więc średnia `T` wyjść była ściągana do średniej początku ścieżki: `D_t` o ok. 20% za
+małe przy `t ≈ 0,65 m`, błąd w chwili stopu 2–3 razy za mały, kalibracja optymistyczna
+(test: `test_oob_paths_do_not_shrink_distance_to_full_mean`).
+
+Powtórzenia: dwa wyjścia pokrywają się z prawdopodobieństwem ok. `1/m`, a w głębokich
+drzewach także naprawdę (liść z tą samą próbką uczącą). Rozrzut jest wtedy zerowy, więc
+przy `t_min = 2` próbka staje po dwóch drzewach niezależnie od `p` i kalibracja daje
+`pi_adj = 1` (pełny las, ostrzeżenie w [[regression#SequentialRegression]]). Dlatego
+[[regression#IBRegression]] ma domyślnie `t_min = 10`.
 - `standardize=True` ([[regression#IBRegression]], [[regression#GleeRegression]]): wyjścia każdej próbki
   sprowadzone do średniej 0 i odchylenia 1, próbki o stałych wyjściach pominięte — zostaje
   sam kształt rozkładu,

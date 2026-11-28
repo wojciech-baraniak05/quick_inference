@@ -30,9 +30,9 @@ Odniesienia (`rf` → `rf_sklearn`, `full` → `full_voting` / `full_averaging`)
 | Kolumny | Klasyfikacja | Regresja |
 |---|---|---|
 | jakość | `accuracy`, `precision`, `recall`, `f1` (macro, `zero_division=0`) | `mae`, `rmse`, `r2` |
-| zgodność | `agree_{ref}` = odsetek tej samej klasy | `agree_{ref}` = `|y - y_ref| <= delta` metody (bez `delta`: `np.isclose`), `mad_{ref}`, `maxdiff_{ref}` |
+| zgodność | `agree_{ref}` = odsetek tej samej klasy; `agree_{ref}_minclass` = najmniejsza po klasach odniesienia | `agree_{ref}` = `|y - y_ref| <= delta` metody (bez `delta`: `np.isclose`), `mad_{ref}`, `maxdiff_{ref}` |
 | czas | `time_s`, `ms_per_sample`, `speedup_vs_{ref} = time_ref / time` | to samo |
-| koszt | `trees_mean`, `trees_median`, `trees_max`, `trees_frac = mean / T` | to samo |
+| koszt | `trees_mean`, `trees_median`, `trees_min`, `trees_max`, `trees_frac = mean / T` | to samo |
 
 ## compute_metrics
 ```python
