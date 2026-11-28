@@ -26,8 +26,8 @@ class Benchmark:
         self.n_test = len(self.X_test)
         self.n_online = min(n_online, self.n_test)
         self.n_repeats = n_repeats
-        # klasyfikacja, batch: rozkład głosów odpytanych drzew w wynikach (tylko do metryk,
-        # liczony poza pomiarem czasu: ForestMethods.run(proba=True))
+        # klasyfikacja: rozkład głosów odpytanych drzew w wynikach (tylko do metryk,
+        # liczony poza pomiarem czasu: ForestMethods.run(proba=True), batch i online)
         self.save_proba = save_proba
         self.T, self.classes = models.T, models.classes
         self.task: Task = models.task
@@ -81,8 +81,8 @@ class Benchmark:
     def to_frame(self) -> pd.DataFrame:
         """Surowe wyniki w układzie pliku wyników (storage.py): wiersz na (scenariusz, metoda),
         kolumny to metadane przebiegu, mode, method, pi, delta, time_s i tablice y_true,
-        y_pred, n_used. Gdy w scenariuszu liczono rozkład głosów (save_proba, klasyfikacja,
-        batch), dochodzą y_proba (spłaszczone (n, l), float32) i proba_classes."""
+        y_pred, n_used. Gdy w scenariuszu liczono rozkład głosów (save_proba,
+        klasyfikacja), dochodzą y_proba (spłaszczone (n, l), float32) i proba_classes."""
         # listy i słowniki metadanych (methods, deltas) są już wierszami i kolumnami pi, delta
         run = {k: v for k, v in self.metadata.items() if not isinstance(v, (list, dict))}
         rows = []

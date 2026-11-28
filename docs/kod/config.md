@@ -64,7 +64,7 @@ Parametry lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`):
 | `VAL_FOREST` | `val_forest` | `"separate"` / `"shared"`, inne → błąd |
 | `N_ONLINE`, `N_REPEATS` | `n_online`, `n_repeats` | |
 | `SKLEARN_SOFT_VOTING` | `sklearn_soft_voting` | włącza `rf_sklearn` |
-| `SAVE_PROBA` | `save_proba` (domyślnie `true`) | zapis rozkładu głosów (`y_proba`) w klasyfikacji, scenariusz `batch`; tylko do metryk, liczony poza pomiarem czasu |
+| `SAVE_PROBA` | `save_proba` (domyślnie `true`) | zapis rozkładu głosów (`y_proba`) w klasyfikacji, scenariusze `batch` i `online`; tylko do metryk, liczony poza pomiarem czasu |
 | `N_TREES`, `MAX_DEPTH` | `[forest]` | przez [[#_n_trees]] i [[#_max_depth]] |
 | `FOREST_PER_DATASET` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS`; nieznany klucz → błąd |
 | `METHODS` | `[[methods]]` | lista słowników przekazywana do [[registry#build_methods]] |

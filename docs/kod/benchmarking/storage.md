@@ -14,7 +14,7 @@ Wiersz = (przebieg, scenariusz, metoda); tylko dane surowe.
 | Grupa | Kolumny |
 |---|---|
 | `ARRAY_COLS` | `y_true`, `y_pred`, `n_used` — tablice, wartość na próbkę |
-| `PROBA_COLS` | `y_proba`, `proba_classes` — opcjonalne: rozkład głosów (n · l, `float32`, tylko klasyfikacja / `batch` / `save_proba`) i kolejność jego kolumn; tylko do metryk |
+| `PROBA_COLS` | `y_proba`, `proba_classes` — opcjonalne: rozkład głosów (n · l, `float32`, tylko klasyfikacja / `save_proba`) i kolejność jego kolumn; tylko do metryk |
 | `ROW_COLS` | `mode`, `method`, `pi`, `delta`, `time_s`, `date` — zmieniają się w obrębie przebiegu |
 | `PROVENANCE_COLS` | `config`, `git_rev` — skąd pochodzi wiersz (plik konfiguracji, [[#code_version]]) |
 | kolumny przebiegu | wszystkie pozostałe: `dataset`, `dataset_path`, `seed`, `task`, `T`, `l`, `n_trees`, `max_depth`, `test_size`, `val_size`, `drop_columns`, `forest_data`, `n_train`, … |
@@ -42,8 +42,8 @@ mają niezacommitowane zmiany; `None` bez gita albo poza repozytorium. Zapisywan
 ```python
 def proba_matrix(row) -> ndarray (n, l) | None
 ```
-Rozkład głosów wiersza jako macierz; `None`, gdy go nie ma (regresja, `online`,
-`save_proba = false`, starszy plik). Używana przez [[evaluation]].
+Rozkład głosów wiersza jako macierz; `None`, gdy go nie ma (regresja,
+`save_proba = false`, starszy plik; w plikach sprzed 2026-11-28 także `online`). Używana przez [[evaluation]].
 
 ## _row_ids
 ```python

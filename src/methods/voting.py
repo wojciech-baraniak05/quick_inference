@@ -24,6 +24,9 @@ class SklearnRF(InferenceMethod):
         rf.predict bierze argmax."""
         return self.rf.predict_proba(X)
 
+    def predict_proba_one(self, x: ArrayLike) -> FloatArray:
+        return self.rf.predict_proba(x)[0]
+
 
 class FullVoting(FixedVoting):
     """Hard voting wszystkich drzew: każde drzewo oddaje jeden głos."""

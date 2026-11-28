@@ -155,6 +155,14 @@ obejmuje wyłącznie twarde predykcje. `FixedVoting`: głosy / `len(voters)`;
 `SequentialPruning`: głosy / `n_used` (wspólna pętla `_votes_batch`, z której korzysta też
 `predict_batch`); [[voting#SklearnRF]]: `rf.predict_proba`. Regresja jej nie ma.
 
+#### predict_proba_one
+`predict_proba_one(x) -> (l,)`: to samo dla jednej próbki, z tą samą pętlą co `predict_one`
+(`_votes_one` w `FixedVoting` i `SequentialPruning`), więc zużywa generator kolejności tak
+samo jak `predict_one`. [[forest_methods#run]] woła ją w drugim, niemierzonym przebiegu
+scenariusza `online`, po odtworzeniu stanu generatora: rozkład dotyczy tych samych drzew
+co zapisane predykcje. (`predict_proba_batch` losuje permutacje inaczej, więc dla
+`online` z losową kolejnością dałby inne drzewa.)
+
 #### `__repr__`
 `NazwaKlasy(name='…')`.
 

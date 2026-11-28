@@ -19,7 +19,7 @@ ROW_COLS = ["mode", "method", "pi", "delta", "time_s", "date"]
 # skąd pochodzi wiersz: plik konfiguracji i wersja kodu (code_version). Nie należą do
 # tożsamości przebiegu: ten sam przebieg z innego configu albo commita zastępuje zapisany
 PROVENANCE_COLS = ["config", "git_rev"]
-# opcjonalne (klasyfikacja, scenariusz batch, save_proba): rozkład głosów odpytanych drzew
+# opcjonalne (klasyfikacja, save_proba): rozkład głosów odpytanych drzew
 # spłaszczony wierszami (n * l wartości float32, reshape(-1, l)) i kolejność jego kolumn
 # (rf.classes_). Tylko do metryk; liczony poza pomiarem czasu. Starsze pliki ich nie mają.
 PROBA_COLS = ["y_proba", "proba_classes"]
@@ -61,7 +61,7 @@ def _warn_new_columns(table: pd.DataFrame, new: pd.DataFrame) -> None:
 
 def proba_matrix(row: Mapping[str, Any]) -> NDArray[np.float32] | None:
     """Rozkład głosów wiersza pliku wyników jako macierz (n, l), albo None, gdy go nie ma
-    (regresja, scenariusz online, save_proba = false, starszy plik)."""
+    (regresja, save_proba = false, starszy plik; przed 2026-11-28 także scenariusz online)."""
     flat = row.get("y_proba")
     if flat is None or (not isinstance(flat, np.ndarray) and pd.isna(flat)):
         return None

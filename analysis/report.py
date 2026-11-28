@@ -406,11 +406,11 @@ def main(paths: Sequence[str | Path], out: Path = DEFAULT_OUT, alpha: float = 0.
                 if target is not None else "none (tests on the methods from the file)"))
     rep.text("\nTime spread: the results file stores the median of n_repeats measurements "
              "per run, so the spread of time (IQR, std) is over runs / seeds.")
-    ap = raw[(raw["mode"] == "batch") & (raw["group"] != "regression")]
+    ap = raw[raw["group"] != "regression"]
     if not ap.empty:
         n_votes = int(ap["y_proba"].notna().sum()) if "y_proba" in ap else 0
         rep.text(f"Average precision: from the vote distribution of the queried trees in "
-                 f"{n_votes} of {len(ap)} batch rows (y_proba, computed outside the timed "
+                 f"{n_votes} of {len(ap)} classification rows (y_proba, computed outside the timed "
                  f"run), from hard predictions in the rest.")
 
     m = ev.run_metrics(raw, eps, atol)

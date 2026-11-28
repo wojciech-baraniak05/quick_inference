@@ -1,5 +1,6 @@
-"""Rozkład głosów odpytanych drzew (predict_proba_batch): zgodność z twardymi predykcjami,
-liczenie poza pomiarem czasu, zapis w pliku wyników i average precision w analizie."""
+"""Rozkład głosów odpytanych drzew (predict_proba_batch, predict_proba_one): zgodność
+z twardymi predykcjami, liczenie poza pomiarem czasu (online: drugi przebieg odtwarzający
+pierwszy), zapis w pliku wyników i average precision w analizie."""
 import sys
 import time
 from pathlib import Path
@@ -11,7 +12,7 @@ from sklearn.metrics import average_precision_score
 
 from benchmarking import Benchmark, ForestMethods, proba_matrix, run_columns, store_runs
 from methods import FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, Own
-from methods.base import FixedVoting
+from methods.base import FixedVoting, TreeOrder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
 
@@ -44,11 +45,37 @@ def test_proba_matches_hard_prediction_and_trees_used(case_name, request):
         np.testing.assert_allclose(votes, np.round(votes), atol=1e-9)
 
 
+@pytest.mark.parametrize("case_name", ["binary", "three"])
+def test_proba_one_replays_predict_one(case_name, request):
+    """Po odtworzeniu stanu generatora predict_proba_one pyta te same drzewa co predict_one
+    (także przy losowej kolejności), a wynik jest taki jak predict_proba_batch dla metod
+    bez losowania."""
+    case = request.getfixturevalue(case_name)
+    X = case.X_test[:40]
+    for method in methods_for(case):
+        method.fit(case.rf, case.X_train, case.y_train)
+        rng = getattr(method, "rng", None)
+        state = None if rng is None else rng.bit_generator.state
+        hard = [method.predict_one(x[None, :]) for x in X]
+        if rng is not None:
+            rng.bit_generator.state = state
+        P = np.stack([method.predict_proba_one(x[None, :]) for x in X])
+        y, n_used = map(np.array, zip(*hard))
+        np.testing.assert_array_equal(case.rf.classes_[P.argmax(axis=1)], y)
+        votes = P * n_used[:, None]
+        np.testing.assert_allclose(votes, np.round(votes), atol=1e-9, err_msg=method.name)
+        if not isinstance(method, TreeOrder) or method.order != "random":
+            np.testing.assert_allclose(P, method.predict_proba_batch(X), err_msg=method.name)
+
+
 def test_sklearn_rf_proba_is_predict_proba(binary):
     m = ForestMethods(binary.rf)
     m.run(binary.X_test, "batch", proba=True)
     np.testing.assert_allclose(m.proba["batch"][m.index("rf_sklearn")],
                                binary.rf.predict_proba(binary.X_test), rtol=1e-6)
+    m.run(binary.X_test[:10], "online", proba=True)
+    np.testing.assert_allclose(m.proba["online"][m.index("rf_sklearn")],
+                               binary.rf.predict_proba(binary.X_test[:10]), rtol=1e-6)
 
 
 class SlowProba(FixedVoting):
@@ -60,29 +87,41 @@ class SlowProba(FixedVoting):
         time.sleep(0.3)
         return super().predict_proba_batch(X)
 
+    def predict_proba_one(self, x):
+        time.sleep(0.03)
+        return super().predict_proba_one(x)
+
 
 def test_proba_is_computed_outside_the_timed_run(binary):
     m = ForestMethods(binary.rf, methods=[FullVoting(), SlowProba()])
     _, _, times = m.run(binary.X_test, "batch", n_repeats=2, proba=True)
     assert times[1] < 0.15
     assert m.proba["batch"].shape == (2, len(binary.X_test), 2)
+    _, _, times = m.run(binary.X_test[:10], "online", n_repeats=2, proba=True)
+    assert times[1] < 0.15                          # 10 x 0.03 s tylko w drugim przebiegu
+    assert m.proba["online"].shape == (2, 10, 2)
 
 
-def test_random_order_proba_uses_the_last_timed_permutations(three):
+@pytest.mark.parametrize("mode", ["batch", "online"])
+def test_random_order_proba_uses_the_last_timed_permutations(three, mode):
     method = Glee(pi=0.9)                       # order="random": nowa permutacja co wywołanie
     m = ForestMethods(three.rf, methods=[FullVoting(), method])
-    Y, N, _ = m.run(three.X_test, "batch", n_repeats=3, proba=True)   # sprawdza też argmax
-    P = m.proba["batch"][1]
+    X = three.X_test if mode == "batch" else three.X_test[:30]
+    Y, N, _ = m.run(X, mode, n_repeats=3, proba=True)   # sprawdza też argmax
+    P = m.proba[mode][1]
     np.testing.assert_allclose(P * N[1][:, None], np.round(P * N[1][:, None]), atol=1e-4)
-    # stan generatora po przebiegu taki jak bez rozkładu głosów (online się nie zmienia)
+    # stan generatora po przebiegu taki jak bez rozkładu głosów (kolejne scenariusze
+    # dostają te same permutacje)
     ref = Glee(pi=0.9)
-    ForestMethods(three.rf, methods=[FullVoting(), ref]).run(three.X_test, "batch", 3)
+    ForestMethods(three.rf, methods=[FullVoting(), ref]).run(X, mode, 3)
     assert method.rng.bit_generator.state == ref.rng.bit_generator.state
 
 
-def test_proba_only_for_classification_batch(binary, regression):
+def test_proba_only_for_classification(binary, regression):
     m = ForestMethods(binary.rf)
     m.run(binary.X_test[:10], "online", proba=True)
+    assert m.proba["online"].shape == (2, 10, 2)
+    m.run(binary.X_test[:10], "online")
     assert "online" not in m.proba
     r = ForestMethods(regression.rf)
     r.run(regression.X_test, "batch", proba=True)
@@ -101,7 +140,11 @@ def test_results_file_roundtrip_with_proba(tmp_path, three):
     assert P.dtype == np.float32 and P.shape == (len(three.X_test), 3)
     np.testing.assert_array_equal(np.asarray(batch["proba_classes"])[P.argmax(axis=1)],
                                   batch["y_pred"])
-    assert proba_matrix(raw[raw["mode"] == "online"].iloc[0]) is None
+    online = raw[raw["mode"] == "online"].iloc[1]
+    P_online = proba_matrix(online)
+    assert P_online.shape == (5, 3)
+    np.testing.assert_array_equal(np.asarray(online["proba_classes"])[P_online.argmax(axis=1)],
+                                  online["y_pred"])
     off = Benchmark(ForestMethods(three.rf), three.X_test, three.y_test, save_proba=False)
     assert "y_proba" not in off.run(["batch"]).to_frame()
 
@@ -126,7 +169,7 @@ def test_run_metrics_uses_votes_for_average_precision(tmp_path, three):
     met = ev.run_metrics(raw)
     batch = met[met["mode"] == "batch"].set_index("method")
     assert (batch["ap_source"] == "votes").all()
-    assert (met.loc[met["mode"] == "online", "ap_source"] == "hard").all()
+    assert (met.loc[met["mode"] == "online", "ap_source"] == "votes").all()
     P = m.proba["batch"][0]
     onehot = (three.y_test[:, None] == three.rf.classes_[None, :])
     assert batch.loc["full_voting", "avg_precision"] == pytest.approx(

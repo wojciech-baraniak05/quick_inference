@@ -14,8 +14,8 @@ się tutaj, wiersz na (przebieg, scenariusz, metoda):
 
 Average precision: z rozkładu głosów odpytanych drzew (kolumna y_proba, zapisywana przez
 benchmark przy save_proba = true; liczona poza pomiarem czasu i używana tylko tutaj, do
-metryk). Gdy pliku jej nie ma (starsze wyniki, scenariusz online), AP liczona jest z twardych
-predykcji (wynik 0/1 dla klasy): AP = R * P + (1 - R) * częstość klasy. Kolumna ap_source
+metryk). Gdy pliku jej nie ma (starsze wyniki; do 2026-11-28 także scenariusz online), AP
+liczona jest z twardych predykcji (wynik 0/1 dla klasy): AP = R * P + (1 - R) * częstość klasy. Kolumna ap_source
 mówi, które źródło użyto; avg_precision_hard jest zawsze."""
 import sys
 import zlib

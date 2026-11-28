@@ -107,11 +107,13 @@ blocks that belong to the other task are skipped, so one file can hold both sets
 `agree_rf` and `speedup_vs_rf` columns.
 With `false`, the benchmark only runs methods that query individual trees (hard voting).
 
-`save_proba = true` (classification) also stores, for the `batch` mode, each method's vote
+`save_proba = true` (classification) also stores, for both modes, each method's vote
 distribution over the trees it queried (`y_proba`, `proba_classes`; `rf_sklearn`:
 `rf.predict_proba`). It is used only for probability-based metrics (average precision in
 `analysis/report.py`) and is computed in a separate pass after the timed runs, so `time_s`
-covers hard predictions only. It makes the results file several times larger; set `false`
+covers hard predictions only. In `online` the second pass replays the first sample by
+sample (`predict_proba_one`, with the random generator restored), so it covers the same
+trees, also for random tree orders. It makes the results file several times larger; set `false`
 to skip it.
 
 An `ib_pruning` method takes `pi`, and its table `T{n_trees}_L{l}_pi{pi*100}.npz` is

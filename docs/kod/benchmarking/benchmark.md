@@ -54,7 +54,7 @@ Wynik w układzie pliku wyników ([[storage]]): wiersz na (scenariusz, metoda).
   pomijane — ta informacja jest już w wierszach i kolumnach `pi`, `delta`).
 - `mode`, `method`, `pi`, `delta`, `time_s`.
 - Tablice: `y_true` (pierwsze `n` etykiet), `y_pred`, `n_used`.
-- Przy `save_proba` (domyślnie `True`), klasyfikacja, `batch`: `y_proba` (rozkład głosów
+- Przy `save_proba` (domyślnie `True`), klasyfikacja, `batch` i `online`: `y_proba` (rozkład głosów
   spłaszczony wierszami, `float32`) i `proba_classes` (`rf.classes_`).
 
 Wołane przez [[suite#add]].

@@ -58,6 +58,11 @@ class ForestMethods:
     def index(self, name: str) -> int:
         return self.names.index(name)
 
+    def _proba_method(self, method: InferenceMethod, X: NDArray[Any], mode: Mode) -> FloatArray:
+        if mode == "batch":
+            return method.predict_proba_batch(X)
+        return np.stack([method.predict_proba_one(x[None, :]) for x in X])
+
     def _run_method(self, method: InferenceMethod, X: NDArray[Any], mode: Mode) -> Prediction:
         if mode == "batch":
             return method.predict_batch(X)
@@ -69,14 +74,15 @@ class ForestMethods:
             proba: bool = False) -> RunResult:
         """Predykcje, liczby drzew i mediana czasu z n_repeats pomiarów każdej metody.
 
-        proba=True (klasyfikacja, scenariusz batch): po pomiarach, poza mierzonym czasem,
-        dla każdej metody liczony jest też rozkład głosów odpytanych drzew
-        (predict_proba_batch, self.proba[mode], kształt (metody, n, l)) - tylko do metryk.
-        Czas obejmuje wyłącznie twarde predykcje. Metody z generatorem (losowa kolejność
-        drzew) dostają przed tym stan generatora sprzed ostatniego pomiaru, więc rozkład
-        dotyczy tych samych drzew co zapisane predykcje (sprawdzane: argmax = y_pred)."""
+        proba=True (klasyfikacja): po pomiarach, poza mierzonym czasem, dla każdej metody
+        liczony jest też rozkład głosów odpytanych drzew (self.proba[mode], kształt
+        (metody, n, l)) - tylko do metryk. Batch: predict_proba_batch; online: drugi
+        przebieg próbka po próbce (predict_proba_one), który odtwarza pierwszy. Czas obejmuje
+        wyłącznie twarde predykcje. Metody z generatorem (losowa kolejność drzew) dostają
+        przed tym stan generatora sprzed ostatniego pomiaru, więc rozkład dotyczy tych samych
+        drzew co zapisane predykcje (sprawdzane: argmax = y_pred)."""
         check_modes([mode])
-        with_proba = proba and mode == "batch" and self.task == "classification"
+        with_proba = proba and self.task == "classification"
         Y = np.empty((len(self.methods), len(X)), dtype=self.classes.dtype)  # regresja: float64
         N = np.empty((len(self.methods), len(X)), dtype=int)
         P = np.empty((len(self.methods), len(X), self.l), dtype=np.float32) if with_proba else None
@@ -95,10 +101,10 @@ class ForestMethods:
             if P is not None:
                 if state is not None:
                     rng.bit_generator.state = state     # type: ignore[union-attr]
-                P[i] = method.predict_proba_batch(X)
+                P[i] = self._proba_method(method, X, mode)
                 if not np.array_equal(self.classes[P[i].argmax(axis=1)], Y[i]):
-                    raise RuntimeError(f"{method.name}: predict_proba_batch does not match "
-                                       f"predict_batch (argmax of the votes != y_pred)")
+                    raise RuntimeError(f"{method.name}: vote distribution does not match the "
+                                       f"{mode} predictions (argmax of the votes != y_pred)")
         self.Y_pred[mode], self.N_used[mode], self.times[mode] = Y, N, times
         if P is not None:
             self.proba[mode] = P

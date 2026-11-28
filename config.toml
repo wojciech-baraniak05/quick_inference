@@ -58,9 +58,11 @@ n_repeats = 4                       # ile razy mierzyć czas każdej metody (med
 sklearn_soft_voting = false
 
 # klasyfikacja: zapis rozkładu głosów drzew odpytanych przez każdą metodę (kolumny y_proba,
-# proba_classes; tylko scenariusz batch). Służy wyłącznie do metryk opartych na
+# proba_classes; batch i online). Służy wyłącznie do metryk opartych na
 # prawdopodobieństwach (average precision w analysis/report.py) i jest liczony osobnym
-# przebiegiem PO pomiarze czasu: time_s obejmuje tylko twarde predykcje. false = mniejszy plik
+# przebiegiem PO pomiarze czasu: time_s obejmuje tylko twarde predykcje. W online drugi
+# przebieg odtwarza pierwszy próbka po próbce (te same drzewa, także przy losowej
+# kolejności). false = mniejszy plik i krótszy przebieg online
 save_proba = true
 
 

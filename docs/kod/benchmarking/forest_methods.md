@@ -54,9 +54,10 @@ def run(X, mode="batch", n_repeats=1, proba=False) -> RunResult
    zapisywana jest **mediana** czasów (odporna na zakłócenia), a predykcje z ostatniego
    powtórzenia.
 4. Wyniki zapisywane też w `self.Y_pred[mode]`, `N_used[mode]`, `times[mode]`.
-5. `proba=True` (klasyfikacja, `batch`): **po** pomiarach, poza mierzonym czasem, każda
-   metoda liczy [[base#predict_proba_batch]] → `self.proba[mode]` (metody × próbki × klasy,
-   `float32`). Metody z generatorem (`order = "random"`) dostają stan generatora sprzed
+5. `proba=True` (klasyfikacja): **po** pomiarach, poza mierzonym czasem, każda metoda
+   liczy rozkład głosów → `self.proba[mode]` (metody × próbki × klasy, `float32`):
+   `batch` — [[base#predict_proba_batch]], `online` — drugi przebieg próbka po próbce
+   ([[base#predict_proba_one]], `_proba_method`), który odtwarza pierwszy. Metody z generatorem (`order = "random"`) dostają stan generatora sprzed
    ostatniego pomiaru (kopiowany przed startem stopera), więc rozkład dotyczy tych samych
    drzew co zapisane predykcje; zgodność argmax z `y_pred` jest sprawdzana
    (`RuntimeError`). Stan generatora po przebiegu jest taki sam jak bez `proba`.

@@ -55,7 +55,7 @@ if VAL_FOREST not in VAL_FORESTS:
 N_ONLINE: int = int(_bench["n_online"])
 N_REPEATS: int = int(_bench["n_repeats"])
 SKLEARN_SOFT_VOTING: bool = bool(_bench["sklearn_soft_voting"])
-# klasyfikacja: rozkład głosów odpytanych drzew w pliku wyników (scenariusz batch), tylko do
+# klasyfikacja: rozkład głosów odpytanych drzew w pliku wyników (batch i online), tylko do
 # metryk opartych na prawdopodobieństwach; liczony poza pomiarem czasu
 SAVE_PROBA: bool = bool(_bench.get("save_proba", True))
 

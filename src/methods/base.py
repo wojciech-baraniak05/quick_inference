@@ -191,6 +191,13 @@ class InferenceMethod:
         generator, więc benchmark odtwarza jego stan z ostatniego pomiaru."""
         raise NotImplementedError
 
+    def predict_proba_one(self, x: ArrayLike) -> FloatArray:
+        """predict_proba_batch dla jednej próbki o kształcie (1, n_cech), kształt (l,):
+        rozkład głosów drzew, które odpytałby predict_one. Metody z losową kolejnością
+        zużywają generator tak samo jak predict_one, więc po odtworzeniu jego stanu drugi
+        przebieg scenariusza online pyta te same drzewa (benchmark, poza pomiarem czasu)."""
+        raise NotImplementedError
+
     def __repr__(self) -> str:
         return f"{type(self).__name__}(name={self.name!r})"
 
@@ -221,12 +228,18 @@ class FixedVoting(InferenceMethod):
     def predict_proba_batch(self, X: ArrayLike) -> FloatArray:
         return self._votes_batch(self._X32(X)) / len(self.voters)
 
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        x = self._X32(x)
+    def _votes_one(self, x: Features) -> IntArray:
         votes = np.zeros(self.l, dtype=int)
         for tree in self.voters:
             votes[tree.predict(x)[0]] += 1
+        return votes
+
+    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
+        votes = self._votes_one(self._X32(x))
         return self.classes[votes.argmax()], len(self.voters)
+
+    def predict_proba_one(self, x: ArrayLike) -> FloatArray:
+        return self._votes_one(self._X32(x)) / len(self.voters)
 
 
 class TreeOrder:
@@ -343,11 +356,19 @@ class SequentialPruning(TreeOrder, InferenceMethod):
                 break
         return votes, n_used
 
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        x = self._X32(x)
+    def _votes_one(self, x: Features) -> tuple[IntArray, int]:
+        """(głosy (l,), liczba odpytanych drzew) dla jednej próbki."""
         votes = np.zeros(self.l, dtype=int)
         for k, tree in enumerate(self._trees_for_one()):
             votes[tree.predict(x)[0]] += 1
             if self._stop_one(votes):
                 break
-        return self.classes[votes.argmax()], k + 1
+        return votes, k + 1
+
+    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
+        votes, n_used = self._votes_one(self._X32(x))
+        return self.classes[votes.argmax()], n_used
+
+    def predict_proba_one(self, x: ArrayLike) -> FloatArray:
+        votes, n_used = self._votes_one(self._X32(x))
+        return votes / n_used
