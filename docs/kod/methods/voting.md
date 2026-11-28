@@ -6,6 +6,8 @@ aliases: [voting.py]
 
 # voting — `src/methods/voting.py`
 
+> Opis: [[Przegląd metod#Metody odniesienia]]
+
 Metody odniesienia dla klasyfikacji: pełny las bez przyspieszania. Ich wyniki są punktem
 odniesienia dla `agree_*` i `speedup_vs_*` w [[metrics]].
 

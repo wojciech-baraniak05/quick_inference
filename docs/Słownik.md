@@ -47,7 +47,7 @@ Zdefiniowane w [[base]].
   - `fixed` — kolejność `rf.estimators_`,
   - `shuffled` — jedna losowa permutacja lasu dla wszystkich próbek (w `fit`),
   - `random` — każda próbka ma własną permutację (przy predykcji).
-  Przyrostki nazw: `""`, `_shuf`, `_rand` (`ORDER_SUFFIX` w [[base]]).
+  Przyrostki nazw: `""`, `_shuf`, `_rand` (`NAME_SUFFIX` w [[base]]).
 - **`multiclass = "pair"`** — zamiast tablicy dla wszystkich `l` klas: tablica binarna
   „lider kontra druga klasa”. Działa przy dowolnej liczbie klas.
 - **Kalibracja (`calib`)** — skąd metoda bierze dane do oszacowań:

@@ -1,6 +1,6 @@
 """Statystyczny instance-based pruning (Hernández-Lobato, Martínez-Muñoz, Suárez,
 IEEE TPAMI 31(2), 2009), razem z generowaniem tablic progów stopu.
-Model i format tablicy: implementacja.md, rozdz. 4."""
+Opis: docs/metody/Metoda IB pruning.md, kod: docs/kod/methods/ib_pruning.md."""
 import sys
 import time
 from collections.abc import Iterable
@@ -15,7 +15,7 @@ from sklearn.ensemble import RandomForestClassifier
 
 from data_paths import ROOT, TABLE_DIR
 
-from .base import (MULTICLASS, MULTICLASS_SUFFIX, ORDER_SUFFIX, BoolArray, IntArray, Multiclass,
+from .base import (MULTICLASS, BoolArray, IntArray, Multiclass,
                    Order, SequentialPruning, check_choice, pi_tag, stop_pair, stop_pair_one)
 
 Votes = tuple[int, ...]         # liczba głosów na każdą klasę
@@ -117,7 +117,7 @@ class IBPruning(SequentialPruning):
 
     def _default_name(self) -> str:
         base = f"IB_pi{pi_tag(self.pi)}" if self.pi is not None else "ib_pruning"
-        return base + MULTICLASS_SUFFIX[self.multiclass] + ORDER_SUFFIX[self.order]
+        return base + self._suffix("multiclass", "order")
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,

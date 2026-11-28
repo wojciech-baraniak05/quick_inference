@@ -55,3 +55,13 @@ def train_forest(X_train, y_train, n_trees, max_depth=None, seed=None, task="cla
    `max_depth`, `random_state=seed`, `n_jobs=-1` (trening równoległy).
 3. Po treningu `set_params(n_jobs=None)` — **predykcja w jednym wątku**, żeby porównanie
    czasu `rf_sklearn` z metodami odpytującymi drzewa po kolei było uczciwe.
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### train_forest
+
+Las jest uczony na wszystkich rdzeniach (`n_jobs=-1`), a potem przestawiany na
+`n_jobs=None`. Dzięki temu `rf.predict` działa w jednym wątku i porównanie czasu
+z metodami, które odpytują drzewa po kolei, jest uczciwe.

@@ -1,10 +1,12 @@
 ---
 tags: [moduł, methods, metoda]
 źródło: src/methods/ib_pruning.py
-aliases: [ib_pruning.py, IB pruning]
+aliases: [ib_pruning.py]
 ---
 
 # ib_pruning — `src/methods/ib_pruning.py`
+
+> Opis metody: [[Metoda IB pruning]]
 
 Statystyczny **instance-based pruning** (Hernández-Lobato, Martínez-Muñoz, Suárez,
 IEEE TPAMI 2009) oraz generowanie tablic progów stopu. Model: głosy drzew jak losowanie
@@ -103,3 +105,74 @@ Trzy źródła tablicy (przynajmniej jedno wymagane):
 ### IBPruning._stop_batch / _stop_one
 `pair` → [[base#stop_pair]] / [[base#stop_pair_one]], inaczej [[#stop_ib]] /
 [[#stop_ib_one]].
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+Model i rekurencja są opisane w [[Metoda IB pruning]]. Tutaj to, co
+dotyczy kodu.
+
+### win_probability(t, T) i p_same(t, T)
+
+`win_probability(t, T)` to prawdopodobieństwo, że klasa na pozycji 0 **ściśle** wygra po `T`
+głosach, jeśli dotychczasowe głosy to `t`. W modelu urny Polyi następny głos trafia do
+klasy `i` z prawdopodobieństwem `(t[i] + 1) / (sum(t) + l)`, więc wynik dla stanu `t`
+składa się z wyników stanów o jeden głos dalej. `lru_cache` sprawia, że każdy stan jest
+liczony raz.
+
+`p_same(t, T)` to wzór (8) z artykułu: prawdopodobieństwo, że klasa prowadząca w `t`
+wygra też pełne głosowanie. Sortuje `t` malejąco, żeby klasa prowadząca była na pozycji
+0. Wynik nie zależy od kolejności klas, a sortowanie zmniejsza liczbę stanów w cache.
+
+Dwie rzeczy techniczne:
+
+- głębokość rekurencji to ok. `T`, dlatego `p_same` podnosi `sys.setrecursionlimit`,
+- cache trzyma wszystkie odwiedzone stany (dla `T = 501`, `l = 3` ok. 21 mln, szacunkowo
+  kilka GB pamięci), dlatego `generate_table` na końcu woła `cache_clear()`.
+
+### Dlaczego tablica ma l - 1 wymiarów
+
+Przy ustalonych głosach pozostałych klas `P(t, T)` rośnie z liczbą głosów klasy
+prowadzącej. Zamiast pełnej tablicy `(T+1)^l` wartości prawda/fałsz wystarczy próg:
+
+```
+threshold[t_2, ..., t_l] = najmniejsze t_1, dla którego P(t, T) >= pi
+                      (T + 1, jeśli przy tych t_2..t_l nie da się przerwać)
+```
+
+gdzie `t_1 >= t_2 >= ... >= t_l` to głosy **posortowane malejąco**. `generate_table`
+wypełnia tylko komórki o indeksach posortowanych malejąco; pozostałe zostają na `T + 1`
+i nigdy nie są czytane. Dlatego przed odczytem głosy trzeba posortować:
+
+- `stop_ib_one(votes, threshold)`: jedna próbka, zwykłe `sorted`,
+- `stop_ib(votes, threshold)`: wiele próbek naraz, `votes` o kształcie `(n, l)`.
+
+Typ tablicy to najmniejszy typ całkowity mieszczący `T + 1` (`np.min_scalar_type`).
+
+### Skąd IBPruning bierze tablicę
+
+```python
+IBPruning(pi=0.98)                    # plik T{T}_L{l}_pi98.npz dobierany w fit() do lasu
+IBPruning(table="T501_L2_pi98.npz")   # konkretny plik (ścieżka względem data/tablice/)
+IBPruning(threshold, pi=0.98)              # gotowa tablica
+```
+
+W pierwszym wariancie `T` i `l` są znane dopiero w `fit()`, więc tam jest szukany plik;
+gdy go nie ma, komunikat błędu podaje gotowe wywołanie `generate_table`. `fit()` zawsze
+sprawdza, że tablica pasuje do lasu (`T` z rozmiaru pierwszego wymiaru, `l` z liczby
+wymiarów).
+
+Pliki są wczytywane raz (`_load_npz` z `lru_cache`), więc kolejne lasy o tym samym
+rozmiarze dzielą tę samą tablicę w pamięci. Nie należy jej modyfikować.
+
+`pi_tag(pi)` zamienia poziom ufności na tekst do nazw plików i metod: `0.98 -> "98"`,
+`0.995 -> "99.5"`. Używają go też HYPER i GLEE do domyślnych nazw.
+
+### multiclass = "pair"
+
+`IBPruning(pi=0.98, multiclass="pair")` przy każdej liczbie klas wczytuje tablicę binarną
+`T{T}_L2_pi98.npz` i stosuje regułę pary z rozdz. 3.6. Tablica binarna ma już potrzebny
+format (`threshold[t_2]` = najmniejsze `t_1`), więc nie trzeba liczyć nic nowego, a metoda
+działa dla zbiorów, dla których tablica `l`-klasowa jest niewykonalna (4 i więcej klas
+przy 501 drzewach). Dla dwóch klas `"pair"` i `"full"` dają to samo.

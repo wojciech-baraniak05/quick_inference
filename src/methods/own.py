@@ -1,5 +1,6 @@
 """Metoda własna dla klasyfikacji: HYPER z a priori zmieszanym z rozkładem jednostajnym,
-opcjonalnie z regułą GLEE (regresja: own_regression.py). Opis: implementacja.md, rozdz. 12."""
+opcjonalnie z regułą GLEE (regresja: own_regression.py). Opis: docs/metody/Metoda własna OWN.md,
+kod: docs/kod/methods/own.md."""
 from typing import Self
 
 from numpy.typing import ArrayLike
@@ -7,8 +8,7 @@ from sklearn.ensemble import RandomForestClassifier
 
 from .base import (BoolArray, Calib, FloatArray, IntArray, Multiclass, Order, check_at_least,
                    check_choice, check_pi, pi_tag, stop_pair, stop_pair_one)
-from .glee import (INTERVAL_SUFFIX, INTERVALS, Interval, alpha_from_pi, default_min_votes,
-                   glee_table)
+from .glee import INTERVALS, Interval, alpha_from_pi, default_min_votes, glee_table
 from .hyper import Hyper, PriorBalance, SmoothMode, uniform_prior
 
 
@@ -44,7 +44,7 @@ class Own(Hyper):
                          prior_balance=prior_balance)
 
     def _default_name(self) -> str:
-        glee = f"_glee{INTERVAL_SUFFIX[self.interval]}" if self.glee else ""
+        glee = "_glee" + self._suffix("interval") if self.glee else ""
         return f"OWN_lam{self.lam:g}_pi{pi_tag(self.pi)}{glee}{self._variant_suffix()}"
 
     def _adjust_prior(self, prior: FloatArray) -> FloatArray:

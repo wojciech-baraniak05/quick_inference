@@ -1,4 +1,4 @@
-"""Porównanie metod przy tej samej zgodności z pełnym lasem (opis: implementacja.md, rozdz. 9.6).
+"""Porównanie metod przy tej samej zgodności z pełnym lasem (opis: docs/kod/analysis/tradeoff.md).
 
 Metody mają różne gwarancje: ib_reg i glee_reg trzymają pi dla każdej próbki, own_reg
 średnio, a k w MARGIN nie jest w ogóle związane z pi. Porównanie liczby drzew przy tym samym

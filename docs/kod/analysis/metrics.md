@@ -52,3 +52,52 @@ Tabelę można zawęzić do części zbiorów / seedów / scenariuszy, ale nie m
 `full_voting` znikają `agree_full` i `speedup_vs_full`.
 
 Używają: [[summary#main]], [[binary]].
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### Analiza — metryki z pliku wyników
+
+Katalog `analysis/` (poza `src/`, moduły importowane płasko: `import metrics`; `paths.py`
+dokłada `src` do `sys.path`) zależy od `benchmarking` (układ pliku) i `methods` (nazwy metod
+odniesienia), a nie odwrotnie: benchmark nie zna metryk.
+
+`metrics.py`:
+
+- `method_metrics(names, y_true, Y, N, times, T, task, deltas)`: tabela jednego przebiegu
+  w jednym scenariuszu, wiersz na metodę (wiersz `i` macierzy `Y`, `N` to metoda `names[i]`).
+- `compute_metrics(raw)`: dla tabeli z pliku grupuje wiersze po kolumnach przebiegu
+  i `mode`, składa tablice w macierze i woła `method_metrics`. Zwraca te same wiersze
+  w tej samej kolejności, z metrykami zamiast tablic. Ta sama metoda dwa razy w jednej
+  grupie oznacza, że brakuje kolumn rozróżniających przebiegi, i daje błąd.
+- Kolumny porównania z metodą odniesienia (`agree_rf`, `speedup_vs_rf`, `agree_full`,
+  `speedup_vs_full`) są tylko wtedy, gdy ta metoda jest w przebiegu, np. bez `rf_sklearn`
+  przy `sklearn_soft_voting = false`. W regresji odniesieniem dla `*_full` jest
+  `full_averaging` (`REF_FULL_REG`) zamiast `full_voting`.
+- Regresja: `mae`, `rmse`, `r2`; `agree_*` to odsetek próbek, dla których
+  `|y - y_odniesienia| <= delta` tej metody (dopełnienie „odsetka przekroczeń tolerancji”
+  z dokumentu, więc tak jak w klasyfikacji porównuje się je z `pi`). Metody bez tolerancji
+  (`rf_sklearn`, `full_averaging`) muszą dać ten sam wynik z dokładnością arytmetyki
+  (`np.isclose`). `mad_*`, `maxdiff_*`: średnia i największa różnica bezwzględna.
+
+`summary.py` (`python analysis/summary.py [plik]`, domyślnie `out_file` z configu):
+
+- `aggregate(m, by, mode, stats)`: statystyki metryk po seedach, wiersz na
+  (`by`..., metoda); `by=()` uśrednia po wszystkim.
+- `group_columns(raw)`: `dataset` i ustawienia, które zmieniają się w obrębie jakiegoś
+  zbioru (np. dwa `max_depth` w pliku), żeby przebiegi o różnych ustawieniach nie były
+  uśredniane razem.
+- `summary(m, by)`: tabele średnich dla każdego scenariusza (to, co wcześniej wypisywał
+  `testing.py`); `check_pi(m, by)`: przebiegi z `agree_full < pi`.
+- `print_at_agreement(m, targets, by)`: koszt metod przy tej samej zgodności (niżej);
+  zgodności podaje się po ścieżce pliku, domyślnie każde `pi` z pliku.
+
+`tradeoff.py`: porównanie przy tej samej zgodności. Metody o tym samym `pi` mają różne
+gwarancje (`ib_reg`, `glee_reg`: dla każdej skali wyjść; `own_reg`: średnio; `k` w MARGIN
+nie jest związane z `pi`), więc liczba drzew przy tym samym `pi` nie rozstrzyga, która
+metoda jest tańsza. Rodzina metod (`method_family`: nazwa bez `_pi<poziom>` / `_k<k>`) daje
+dla kilku `pi` / `k` punkty (zgodność, koszt) uśrednione po seedach. `cost_at` odczytuje
+z krzywej niezdominowanej koszt (`trees_frac`, `ms_per_sample`) potrzebny do zadanej
+zgodności: interpolacja, górna granica (`<=`, gdy już najtańszy punkt wystarcza) albo
+`unreachable`. Wymaga w configu kilku bloków tej samej metody z różnym `pi` / `k`.

@@ -1,6 +1,6 @@
 """HYPER: instance-based pruning z a priori rozkładu głosów szacowanym z danych
 (Soto, Suárez, Martínez-Muñoz, "An urn model for majority voting in classification
-ensembles", NIPS 2016). Model i algorytm: implementacja.md, rozdz. 5."""
+ensembles", NIPS 2016). Opis: docs/metody/Metoda HYPER.md, kod: docs/kod/methods/hyper.md."""
 from typing import Literal, Self, get_args
 
 import numpy as np
@@ -8,26 +8,21 @@ from numpy.typing import ArrayLike
 from scipy.ndimage import uniform_filter
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (CALIB_SUFFIX, CALIBS, MULTICLASS, MULTICLASS_SUFFIX, ORDER_SUFFIX, BoolArray,
-                   Calib, FloatArray, IntArray, Multiclass, Order, SequentialPruning, check_choice,
-                   check_pi, pi_tag)
+from .base import (CALIBS, MULTICLASS, BoolArray, Calib, FloatArray, IntArray, Multiclass, Order,
+                   SequentialPruning, check_choice, check_pi, pi_tag)
 from .oob import oob_votes
 from .validation import val_votes
 
 # największa dopuszczalna liczba komórek (T+1)^(l-1) rozkładu a priori
 MAX_CELLS = 2_000_000
 
-# wygładzanie a priori przy brzegu: "mean" jak w kodzie autorów | "mass" sugestia własna,
-# zachowuje masę (opis: smooth_valid)
+# wygładzanie a priori: "mean" jak w kodzie autorów | "mass" sugestia własna (smooth_valid)
 SmoothMode = Literal["mean", "mass"]
 SMOOTH_MODES: tuple[SmoothMode, ...] = get_args(SmoothMode)
-SMOOTH_SUFFIX: dict[SmoothMode, str] = {"mean": "", "mass": "_mass"}
 
-# waga próbek w a priori: "none" - każda próbka tyle samo (artykuł) | "balanced" - SUGESTIA
-# WŁASNA: każda klasa prowadząca tyle samo (opis: leader_weights)
+# wagi próbek w a priori: "none" jak w artykule | "balanced" sugestia własna (leader_weights)
 PriorBalance = Literal["none", "balanced"]
 PRIOR_BALANCES: tuple[PriorBalance, ...] = get_args(PriorBalance)
-BALANCE_SUFFIX: dict[PriorBalance, str] = {"none": "", "balanced": "_bal"}
 
 
 def _nonempty_votes(votes: ArrayLike) -> IntArray:
@@ -39,12 +34,9 @@ def _nonempty_votes(votes: ArrayLike) -> IntArray:
 
 
 def leader_weights(votes: IntArray, balance: PriorBalance = "none") -> FloatArray:
-    """Waga każdej próbki w histogramie a priori. "balanced": 1 / liczba próbek o tej samej
-    klasie prowadzącej (argmax głosów), więc każda klasa prowadząca ma tę samą masę.
-    Gwarancja pi z tablicy progów jest średnią po a priori; przy wadze "none" na danych
-    niezbalansowanych a priori to prawie same jednomyślne składy klasy częstej, metoda staje
-    po 1 drzewie i gubi dużą część predykcji klasy rzadkiej, choć średnia zgodność jest
-    bliska 1. "balanced" daje średnią po klasach prowadzących."""
+    """Waga każdej próbki w histogramie a priori: "none" - 1, "balanced" - 1 / liczba
+    próbek o tej samej klasie prowadzącej (argmax głosów), więc gwarancja pi jest średnią po
+    klasach, a nie po próbkach (chroni klasę rzadką; docs/kod/methods/hyper.md)."""
     if balance == "none":
         return np.ones(len(votes))
     leader = votes.argmax(axis=1)
@@ -65,16 +57,10 @@ def urn_composition(votes: IntArray, T: int) -> IntArray:
 def smooth_valid(hist: FloatArray, valid: BoolArray, size: int | tuple[int, ...],
                  mode: SmoothMode = "mean") -> FloatArray:
     """Wygładzanie histogramu oknem obciętym do komórek valid (dopełnianie zerami zaniżałoby
-    składy przy brzegu, czyli lasy bliskie jednomyślności).
-
-    mode="mean": wartość komórki to suma w jej oknie dzielona przez liczbę dozwolonych
-    komórek w tym oknie, jak smooth_matrix w kodzie autorów HYPER. Przy brzegu część masy
-    nadal ginie: skład jednomyślny oddaje sąsiadom 1/3 + 1/4 + 1/5 swojej masy zamiast całości.
-
-    mode="mass": SUGESTIA WŁASNA, nie ma jej w artykule ani w kodzie autorów. Każda komórka
-    rozdziela swoją masę po równo między dozwolone komórki swojego okna, więc suma histogramu
-    się nie zmienia, a udział próbek jednomyślnych i udział każdej klasy zostają takie jak
-    w danych. W głębi zakresu wynik jest taki sam jak dla "mean"."""
+    składy przy brzegu, czyli lasy bliskie jednomyślności). mode="mean": suma w oknie / liczba
+    dozwolonych komórek okna, jak smooth_matrix w kodzie autorów (przy brzegu część masy
+    ginie). mode="mass" (sugestia własna): każda komórka rozdziela swoją masę po równo między
+    dozwolone komórki okna, więc suma histogramu się nie zmienia (docs/kod/methods/hyper.md)."""
     # uniform_filter z mode="constant" to suma w oknie / rozmiar okna, więc count to
     # odsetek dozwolonych komórek okna, a rozmiar okna skraca się w obu wzorach
     count = uniform_filter(valid.astype(float), size=size, mode="constant")
@@ -230,10 +216,7 @@ class Hyper(SequentialPruning):
     """Instance-based pruning z a priori rozkładu głosów szacowanym z głosów out-of-bag
     (calib="val": z głosów na zbiorze walidacyjnym).
     multiclass="pair": tablice binarne dla lidera i drugiej klasy, bez limitu liczby klas.
-    smooth_mode="mass": wygładzanie a priori zachowujące masę (sugestia własna, nie z artykułu;
-    opis: smooth_valid); domyślne "mean" to wygładzanie z kodu autorów.
-    prior_balance="balanced": każda klasa prowadząca waży w a priori tyle samo (sugestia
-    własna; opis: leader_weights)."""
+    smooth_mode (smooth_valid) i prior_balance (leader_weights): warianty a priori."""
 
     pi: float
     prior: FloatArray
@@ -257,11 +240,8 @@ class Hyper(SequentialPruning):
         return f"HYPER_pi{pi_tag(self.pi)}{self._variant_suffix()}"
 
     def _variant_suffix(self) -> str:
-        """Przyrostki nazwy dla multiclass, smooth_mode, prior_balance, calib i order
-        (wspólne z Own)."""
-        return (MULTICLASS_SUFFIX[self.multiclass] + SMOOTH_SUFFIX[self.smooth_mode]
-                + BALANCE_SUFFIX[self.prior_balance]
-                + CALIB_SUFFIX[self.calib] + ORDER_SUFFIX[self.order])
+        """Przyrostki nazwy wspólne z Own."""
+        return self._suffix("multiclass", "smooth_mode", "prior_balance", "calib", "order")
 
     def _adjust_prior(self, prior: FloatArray) -> FloatArray:
         """A priori użyte do tablicy progów; podklasa może zmienić oszacowanie z głosów."""

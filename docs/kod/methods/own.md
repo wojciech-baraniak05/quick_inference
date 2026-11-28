@@ -1,10 +1,12 @@
 ---
 tags: [moduł, methods, metoda, własne]
 źródło: src/methods/own.py
-aliases: [own.py, OWN, metody własne]
+aliases: [own.py]
 ---
 
 # own — `src/methods/own.py`
+
+> Opis metody: [[Metoda własna OWN]]
 
 Metoda własna dla klasyfikacji: [[#Own]] — HYPER z a priori zmieszanym z jednostajnym,
 opcjonalnie z regułą GLEE. Metoda własna dla regresji: [[own_regression]].
@@ -39,3 +41,42 @@ Stop, gdy pozwala HYPER ([[hyper#Hyper]]) **albo** reguła GLEE: [[base#stop_pai
 `glee_threshold` i suma głosów `>= glee_n_min` — minimum liczy wszystkie odpytane drzewa,
 jak w [[glee#Glee]]. (Wcześniej `merge_glee` łączył tablice w jedną, co wymagało minimum
 liczonego na `t_1 + t_2`.)
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### Own — HYPER z a priori zmieszanym z jednostajnym
+
+Klasa dziedziczy po `Hyper` i zmienia dwa miejsca (`_adjust_prior`, `_adjust_threshold`); model urny,
+rekurencja i odczyt tablicy zostają bez zmian.
+
+**A priori** (wzór (9) dokumentu):
+
+```
+P_lam(T) = lam * P_OOB(T) + (1 - lam) * P_jednostajny(T)
+```
+
+`uniform_prior(T, l, pair)` daje rozkład jednostajny na wszystkich składach urny
+o sumie `T` (dla dwóch klas `1 / (T + 1)`), a w trybie pary jednostajny w każdym wierszu.
+`lam = 1` to HYPER (tablica identyczna), `lam = 0` to IB pruning: tablica jest taka sama
+jak z pliku we wszystkich komórkach, do których głosowanie może dojść (pozostałe HYPER
+zostawia z wartością 0, IB z `T + 1`; żadnej nie da się odczytać). Remis w pełnym zespole
+obie metody liczą jako przegraną ([[hyper#hyper_table(prior, pi) — tablica progów|hyper: hyper_table(prior, pi) — tablica progów]]), więc dotyczy to każdej liczby klas i każdego `T`.
+
+**Wariant rozszerzony** (`glee=True`): stop, gdy pozwala reguła HYPER **lub** GLEE.
+`fit()` liczy obok tablicy HYPER-a tablicę `glee_table` (`glee_threshold`) i minimum
+`glee_n_min`; `_stop_batch` to `stop_hyper(...) | (stop_pair(votes, glee_threshold) &
+(suma głosów >= glee_n_min))`. Minimum liczy więc wszystkie odpytane drzewa, jak w `Glee`.
+Wcześniej obie tablice były łączone w jedną (`merge_glee`, mniejszy próg w każdej komórce),
+co działało tylko z minimum liczonym na `t_1 + t_2`. `pi_glee` (domyślnie `pi`) to poziom
+ufności reguły GLEE, `min_votes` i `interval` jak w `Glee` (`interval = "exact"`: przyrostek
+`_glee_cp`).
+
+`calib="val"` działa jak w `Hyper`: `P_OOB` zastępuje a priori z głosów walidacyjnych.
+
+`prior_balance` działa jak w `Hyper` ([[hyper#Szczegóły implementacji|hyper: Szczegóły implementacji]], przyrostek `_bal`); mieszanie z rozkładem
+jednostajnym dotyczy a priori już zważonego.
+
+Domyślne nazwy: `OWN_lam0.5_pi98`, z przyrostkami `_glee`, `_pair`, `_bal`, `_val`,
+`_shuf`/`_rand`.

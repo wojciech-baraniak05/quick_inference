@@ -6,6 +6,8 @@ aliases: [calibration.py]
 
 # calibration — `src/methods/calibration.py`
 
+> Opis: [[Metody regresyjne]] (kalibracja `pi_adj`)
+
 Kalibracja poziomu `pi_adj` regresyjnych metod wczesnego stopu ([[regression]],
 [[own_regression]]): symulacja ścieżek wyjść drzew i błędu w chwili stopu. Moduł nie zna
 klas metod — dostaje mnożnik jako funkcję `Multiplier` (`p -> c[t]`).
@@ -18,7 +20,7 @@ normalnych wyjściach drzew `ib_reg` (`T = 501`, `pi = 0.98`, `t_min = 2`) myli 
 stopu w 4,1% przypadków zamiast 2%. Kalibracja dobiera `pi_adj` tak, żeby w symulacji
 `P(|y_stop - y_T| > delta) <= 1 - pi`.
 
-Tryby (`calibrate`, typ `CalibMode`, przyrostek nazwy `CALIBRATE_SUFFIX`):
+Tryby (`calibrate`, typ `CalibMode`, przyrostek nazwy z [[base#_suffix]]):
 
 | Tryb | Ścieżki wyjść drzew | Przyrostek |
 |---|---|---|
@@ -140,3 +142,62 @@ kształtach ścieżek (przy ścieżkach normalnych — dla każdej próbki).
 ### check_calibrate
 `calibrate` jako `CalibMode`: `True` → `"oob"`, `False` → `"none"`; inna wartość →
 `ValueError`.
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### Kalibracja poziomu pi_adj
+
+Przedział z poziomem `pi` jest poprawny dla ustalonego `t`. Warunek jest jednak sprawdzany
+po każdym drzewie, a próbka staje przy pierwszym `t`, w którym `s_t` jest przypadkiem małe.
+W chwili stopu rozrzut jest więc niedoszacowany i błąd przekracza `1 - pi`, także wtedy,
+gdy wyjścia drzew są dokładnie normalne. Dla `ib_reg`, `T = 501`, `pi = 0,98`, `t_min = 2`
+symulacja daje 4,1% zamiast 2%. Na zbiorach `generated/regression` zgodność z
+`full_averaging` wynosiła średnio 0,970 (minimum 0,956).
+
+W `fit()` dobierany jest poziom `pi_adj >= pi`, dla którego w symulacji
+`P(|y_stop - y_T| > delta) <= 1 - pi`. Parametr `calibrate` mówi, skąd są ścieżki wyjść
+drzew:
+
+- `"oob"` (domyślnie, `True`): `oob_paths` losuje je z wyjść out-of-bag próbek uczących
+  (`oob_outputs`, `n_calib = 5000` próbek). Dla próbki testowej każde drzewo jest
+  out-of-bag, więc to ten sam rozkład, z prawdziwą skośnością i ogonami. Każda ścieżka to
+  jedna próbka i `T` wyjść losowanych ze zwracaniem z jej `m` wyjść (bootstrap): początek
+  ścieżki i jej reszta są niezależne przy danym rozkładzie empirycznym, tak jak drzewa
+  odpytane i nieodpytane dla próbki testowej.
+
+  Poprzednia wersja brała najpierw `m` wyjść próbki bez powtórzeń, a resztę ścieżki losowała
+  ze zwracaniem z tych samych `m`. Średnia `T` wyjść była przez to ściągana do średniej
+  początku ścieżki: przy `t = 120`, `m ≈ 184` odchylenie `D_t` było o ok. 20% za małe, a błąd
+  w chwili stopu 2–3 razy za mały (na wyjściach dokładnie normalnych 0,8% zamiast 2,3% przy
+  `pi = 0,98`). Skutek: `own_reg` miał `pi_adj = pi` na każdym zbiorze i średnio 2,4%
+  naruszeń, `glee_reg` do 4,3% w pojedynczych przebiegach. Test:
+  `test_oob_paths_do_not_shrink_distance_to_full_mean`.
+
+  Powtórzenia wyjść (ok. `1/m` na parę w bootstrapie) zerują rozrzut, ale nie zatrzymują
+  próbki przed `t_min`, a w głębokich drzewach są też w prawdziwych wyjściach ([[regression#Parametry|regression: Parametry]]).
+- `"normal"` (przyrostek `_ncal`): ścieżki `N(0, 1)`, bez danych (`calib_paths`).
+- `"none"` (`False`, przyrostek `_nocal`): `pi_adj = pi`.
+
+Wspólne narzędzia: `path_stats(Z)` liczy `S_t` i `D_t = |średnia_t - średnia_T|` dla
+ścieżek; `stop_error_rate(R, D, deltas)` daje odsetek błędnych ścieżek w chwili stopu dla
+wielu `delta` naraz (bieżące minimum `R_t = c[t] * sigma_t` i przedziały `delta`, w których
+ścieżka staje po `t` drzewach i się myli); `calibrated_level(pi, error_at)` to bisekcja
+w skali `log(1 - p)` na `[pi, 1 - 1e-12]`. Ścieżek jest ok. 10 000 (limit `5e6` komórek).
+
+`ib_reg` i `glee_reg` (`_worst_case_pi`): reguła zależy tylko od `delta / sigma`, więc
+ścieżki mają odchylenie 1 (w `"oob"` wyjścia próbki standaryzowane) i bierzemy najgorszy
+błąd po `delta / sigma`: w `"normal"` na siatce `[1e-3, 1e2]` (`worst_case_level`, cache),
+w `"oob"` w zakresie występującym w danych (`scale_grid`, kwantyle 0,5% i 99,5%). To
+gwarancja dla próbki o dowolnej skali wyjść. `own_reg` (`own_level`): średni błąd po
+próbkach przy rzeczywistych `delta`, `nu0`, `sigma0_2`; najgorszy przypadek po `sigma`
+przekreślałby a priori. Przy `nu0 = 0` `own_reg` używa kalibracji `ib_reg`.
+
+Wartości (`T = 501`, `pi = 0,98`, `"normal"`): `ib_reg` `pi_adj ≈ 0,991` (`t_min = 2`),
+`≈ 0,984` (`t_min = 10`); `glee_reg` (`t_min = 15`) `≈ 0,9895`. W `"oob"` zależą od zbioru
+(`ib_reg` ok. 0,99–0,994). Koszt: ok. 2,5 s na `fit` (`"normal"` dla `ib_reg` / `glee_reg`
+raz na zestaw `(T, pi, t_min)`).
+
+Wynik na zbiorach `generated/regression` przed i po poprawce `oob_paths`:
+[[regression#Wynik kalibracji na danych]].

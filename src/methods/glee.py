@@ -1,6 +1,7 @@
 """GLEE: Gaussian Lazy Ensemble Evaluation, reguła wczesnego stopu z artykułu Basilico,
 Munson, Kolda, Dixon, Kegelmeyer, "COMET: A Recipe for Learning and Using Large Ensembles
-on Massive Data" (ICDM 2011, arXiv:1103.2068), rozdz. II-C. Opis: implementacja.md, rozdz. 6."""
+on Massive Data" (ICDM 2011, arXiv:1103.2068), rozdz. II-C. Opis: docs/metody/Metoda GLEE.md, kod:
+docs/kod/methods/glee.md."""
 from typing import Literal, Self, get_args
 
 import numpy as np
@@ -9,15 +10,13 @@ from scipy.special import ndtri
 from scipy.stats import binom
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (ORDER_SUFFIX, BoolArray, IntArray, Order, SequentialPruning, check_at_least,
-                   check_choice, check_pi, pi_tag, stop_pair, stop_pair_one)
+from .base import (BoolArray, IntArray, Order, SequentialPruning, check_at_least, check_choice,
+                   check_pi, pi_tag, stop_pair, stop_pair_one)
 
-# przedział dla odsetka głosów lidera: "wald" - normalny z artykułu | "exact" - dokładny
-# (Clopper-Pearson), SUGESTIA WŁASNA: przy jednomyślnych głosach przedział Walda ma szerokość 0,
-# więc o stopie decyduje samo min_votes; przedział dokładny daje minimum z poziomu ufności
+# przedział dla odsetka głosów lidera: "wald" jak w artykule | "exact" Clopper-Pearson,
+# sugestia własna (przy jednomyślnych głosach Wald ma szerokość 0 i decyduje samo min_votes)
 Interval = Literal["wald", "exact"]
 INTERVALS: tuple[Interval, ...] = get_args(Interval)
-INTERVAL_SUFFIX: dict[Interval, str] = {"wald": "", "exact": "_cp"}
 
 
 def alpha_from_pi(pi: float) -> float:
@@ -26,10 +25,10 @@ def alpha_from_pi(pi: float) -> float:
 
 
 def default_min_votes(alpha: float, interval: Interval = "wald") -> int:
-    """Minimalna liczba odpytanych drzew przed stopem. "wald": wartość z artykułu (rozdz. II-C,
-    dobrana tam symulacją): 15, 30 i 45 dla alpha = 1e-2, 1e-3 i 1e-4 (dla pośrednich alpha
-    wartość ostrzejsza). "exact": 1, bo przedział dokładny sam nie pozwala przerwać przy małej
-    liczbie głosów (głosy jednomyślne: stop od n > log(alpha) / log(1/2), np. 6 dla 0.02)."""
+    """Minimalna liczba odpytanych drzew przed stopem. "wald": z artykułu (rozdz. II-C): 15,
+    30 i 45 dla alpha = 1e-2, 1e-3 i 1e-4 (dla pośrednich alpha wartość ostrzejsza).
+    "exact": 1, bo przedział dokładny sam wymaga dość głosów (jednomyślnie:
+    n > log(alpha) / log(1/2))."""
     if interval == "exact":
         return 1
     if alpha >= 1e-2:
@@ -70,9 +69,7 @@ class Glee(SequentialPruning):
     """Stop, gdy dolna granica przedziału ufności dla odsetka głosów lidera przekroczy 0.5.
     Przedział opisuje losową próbę drzew, więc domyślnie każda próbka odpytuje drzewa w
     kolejności losowej bez zwracania (algorytm 2 artykułu); seed = 0 daje powtarzalne wyniki.
-    min_votes liczy wszystkie odpytane drzewa, jak w artykule (przy wielu klasach także głosy
-    klas spoza pary lider - druga klasa). interval="exact": przedział dokładny zamiast Walda
-    (sugestia własna, przyrostek _cp)."""
+    min_votes liczy wszystkie odpytane drzewa, jak w artykule."""
 
     pi: float
     threshold: IntArray
@@ -93,8 +90,7 @@ class Glee(SequentialPruning):
         super().__init__(name, order=order, seed=seed)
 
     def _default_name(self) -> str:
-        return (f"GLEE_pi{pi_tag(self.pi)}{INTERVAL_SUFFIX[self.interval]}"
-                f"{ORDER_SUFFIX[self.order]}")
+        return f"GLEE_pi{pi_tag(self.pi)}{self._suffix('interval', 'order')}"
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,

@@ -1,6 +1,6 @@
 """Wczesny stop w regresji: metody odniesienia, mnożniki c[t], wspólna pętla oraz regresyjne
 warianty IB pruning i GLEE. Kalibracja poziomu pi_adj: calibration.py.
-Opis: implementacja.md, rozdz. 11."""
+Opis: docs/metody/Metody regresyjne.md, kod: docs/kod/methods/regression.md."""
 import warnings
 from functools import lru_cache
 from typing import Any, Self
@@ -10,9 +10,9 @@ from numpy.typing import ArrayLike
 from scipy.special import ndtri, stdtrit
 from sklearn.ensemble import RandomForestRegressor
 
-from .base import (ORDER_SUFFIX, FastRegTree, Features, FloatArray, InferenceMethod, Order,
+from .base import (FastRegTree, Features, FloatArray, InferenceMethod, Order,
                    Prediction, Task, TreeOrder, check_at_least, check_pi, fast_reg_trees, pi_tag)
-from .calibration import (CALIB_ROWS, CALIBRATE_SUFFIX, CalibMode, Multiplier, calib_paths,
+from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths,
                           check_calibrate, oob_paths, scale_grid, worst_case_on_paths)
 from .glee import alpha_from_pi, default_min_votes
 from .oob import oob_outputs
@@ -141,6 +141,7 @@ class SequentialRegression(TreeOrder, RegressionMethod):
     n_calib: ile próbek uczących daje wyjścia out-of-bag do kalibracji "oob"."""
 
     PREFIX = "REG"
+    DEFAULT_T_MIN = 2           # najmniej drzew przed stopem (s_t wymaga dwóch wyjść)
     pi: float
     pi_adj: float               # poziom użyty w mnożniku (= pi bez kalibracji)
     delta: float
@@ -151,8 +152,8 @@ class SequentialRegression(TreeOrder, RegressionMethod):
     outputs: FloatArray         # wyjścia out-of-bag (oob_outputs) dla calibrate="oob"
 
     def __init__(self, pi: float = 0.99, delta: float | None = None,
-                 delta_std: float | None = None, t_min: int = 2, name: str | None = None,
-                 order: Order = "fixed", seed: int | None = None,
+                 delta_std: float | None = None, t_min: int | None = None,
+                 name: str | None = None, order: Order = "fixed", seed: int | None = None,
                  calibrate: CalibMode | bool = "oob", n_calib: int | None = CALIB_ROWS) -> None:
         owner = type(self).__name__
         calibrate = check_calibrate(owner, calibrate)
@@ -164,20 +165,26 @@ class SequentialRegression(TreeOrder, RegressionMethod):
         assert tolerance is not None
         if tolerance <= 0:
             raise ValueError(f"{owner}: tolerance must be positive, got {tolerance}")
+        if t_min is None:
+            t_min = self._default_t_min(pi)
         check_at_least(owner, "t_min", t_min, 1)
         self.pi, self._delta, self.delta_std, self.t_min = pi, delta, delta_std, t_min
         self.calibrate, self.n_calib = calibrate, n_calib
         self._set_order(order, seed)
         super().__init__(name)
 
+    def _default_t_min(self, pi: float) -> int:
+        """t_min, gdy konstruktor dostał None."""
+        return self.DEFAULT_T_MIN
+
     def _default_name(self) -> str:
         return f"{self.PREFIX}_pi{pi_tag(self.pi)}_{self._name_tail()}"
 
     def _name_tail(self) -> str:
-        """Koniec domyślnej nazwy: d{delta} albo ds{delta_std}, przyrostek kolejności
-        i kalibracji (CALIBRATE_SUFFIX), np. "ds0.05_rand"."""
+        """Koniec domyślnej nazwy: d{delta} albo ds{delta_std} i przyrostki kolejności
+        i kalibracji, np. "ds0.05_rand"."""
         tol = f"d{self._delta:g}" if self._delta is not None else f"ds{self.delta_std:g}"
-        return tol + ORDER_SUFFIX[self.order] + CALIBRATE_SUFFIX[self.calibrate]
+        return tol + self._suffix("order", "calibrate")
 
     def _multiplier(self, p: float) -> FloatArray:
         """Tablica c[t] dla poziomu p, t = 0..T; inf tam, gdzie po t zapytaniach nie wolno
@@ -293,19 +300,12 @@ class SequentialRegression(TreeOrder, RegressionMethod):
 
 class IBRegression(SequentialRegression):
     """Regresyjny IB pruning: przedział predykcyjny t-Studenta dla średniej pełnego lasu,
-    c[t] = t_{t-1, (1+pi)/2} * sqrt((T - t) / (T * t)).
-    t_min = 10 domyślnie: przy głębokich drzewach dwa drzewa często dają identyczne wyjście
-    (liść z tą samą próbką uczącą), a S_t = 0 zatrzymuje próbkę po 2 drzewach z dużym
-    błędem. Z t_min = 2 kalibracja nie umie tego naprawić (pi_adj = 1: pełny las)."""
+    c[t] = t_{t-1, (1+pi)/2} * sqrt((T - t) / (T * t)). t_min = 10, bo identyczne wyjścia
+    głębokich drzew (S_t = 0) zatrzymywałyby próbkę po 2 drzewach
+    (docs/kod/methods/regression.md)."""
 
     PREFIX = "IBREG"
-
-    def __init__(self, pi: float = 0.99, delta: float | None = None,
-                 delta_std: float | None = None, t_min: int = 10, name: str | None = None,
-                 order: Order = "fixed", seed: int | None = None,
-                 calibrate: CalibMode | bool = "oob", n_calib: int | None = CALIB_ROWS) -> None:
-        super().__init__(pi=pi, delta=delta, delta_std=delta_std, t_min=t_min, name=name,
-                         order=order, seed=seed, calibrate=calibrate, n_calib=n_calib)
+    DEFAULT_T_MIN = 10
 
     def _multiplier(self, p: float) -> FloatArray:
         return student_multiplier(self.T, p, max(self.t_min, 2))
@@ -317,7 +317,8 @@ class IBRegression(SequentialRegression):
 class GleeRegression(SequentialRegression):
     """Regresyjny GLEE: dwustronny przedział normalny dla średniej pełnego lasu,
     c[t] = z_{(1+pi)/2} * rho[t] / sqrt(t), rho to poprawka na populację skończoną.
-    t_min=None: minimalna liczba drzew jak w klasyfikacyjnym GLEE (15, 30 albo 45)."""
+    t_min=None: jak min_votes w klasyfikacyjnym GLEE (15, 30 albo 45), bo przybliżenie
+    normalne jest słabe dla małych t."""
 
     PREFIX = "GLEEREG"
 
@@ -327,10 +328,11 @@ class GleeRegression(SequentialRegression):
                  seed: int | None = None, calibrate: CalibMode | bool = "oob",
                  n_calib: int | None = CALIB_ROWS) -> None:
         self.fpc = fpc
-        if t_min is None:                           # przybliżenie normalne jest słabe dla małych t
-            t_min = default_min_votes(alpha_from_pi(pi))
         super().__init__(pi=pi, delta=delta, delta_std=delta_std, t_min=t_min, name=name,
                          order=order, seed=seed, calibrate=calibrate, n_calib=n_calib)
+
+    def _default_t_min(self, pi: float) -> int:
+        return default_min_votes(alpha_from_pi(pi))
 
     def _multiplier(self, p: float) -> FloatArray:
         return normal_multiplier(self.T, p, self.t_min, self.fpc)

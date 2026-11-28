@@ -1,5 +1,5 @@
 """Predykcje out-of-bag na danych uczących lasu (dla Hyper, MarginEarlyStop i metod własnych).
-Opis: implementacja.md, rozdz. 8."""
+Opis: docs/kod/methods/oob.md."""
 from collections.abc import Iterator
 from typing import Any
 
@@ -68,12 +68,6 @@ def oob_variance_stats(rf: RandomForestRegressor, X_train: ArrayLike, n_max: int
         S[oob] += d * (y - mean[oob])
     ok = count >= 2
     return S[ok] / (count[ok] - 1), count[ok] - 1
-
-
-def oob_variances(rf: RandomForestRegressor, X_train: ArrayLike, n_max: int | None = None,
-                  seed: int = 0) -> FloatArray:
-    """Wariancje z oob_variance_stats (bez stopni swobody)."""
-    return oob_variance_stats(rf, X_train, n_max, seed)[0]
 
 
 def oob_outputs(rf: RandomForestRegressor, X_train: ArrayLike, n_max: int | None = None,

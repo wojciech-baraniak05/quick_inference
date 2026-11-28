@@ -3,19 +3,47 @@ tags: [index]
 aliases: [Index, Mapa dokumentacji]
 ---
 
-# quick_inference — dokumentacja kodu
+# quick_inference — dokumentacja
 
-Vault Obsidiana opisujący **co robi każda funkcja i klasa** w projekcie. Otwórz folder
-`docs/` jako vault (*Open folder as vault*). Notatki mają nazwy modułów, więc link
-`[[hyper]]` prowadzi do `src/methods/hyper.py`, a `[[hyper#hyper_table]]` do konkretnej
-funkcji.
+Vault Obsidiana z całą dokumentacją projektu. Otwórz folder `docs/` jako vault
+(*Open folder as vault*). Notatki kodu mają nazwy modułów, więc link `[[hyper]]` prowadzi
+do opisu `src/methods/hyper.py`, a `[[hyper#hyper_table]]` do konkretnej funkcji; opis samej
+metody HYPER jest w `[[Metoda HYPER]]`.
 
 Projekt mierzy, jak bardzo można przyspieszyć predykcję lasu losowego, **odpytując tylko
 część drzew** (wczesny stop), i jak często taki skrócony wynik zgadza się z pełnym lasem.
 
-## Od czego zacząć
+Dokumentacja ma trzy poziomy:
 
-- [[Architektura]] — przepływ danych od `config.toml` do pliku wyników i metryk
+1. **Metody** (`docs/metody/`) — *co* metoda robi i *dlaczego*: jak działa, co zmieniają
+   parametry, czym różni się od artykułu, czego się spodziewać w wynikach.
+2. **Praca z projektem** — konfiguracja, formaty, prowadzenie badań.
+3. **Kod** (`docs/kod/`) — notatka na moduł: każda funkcja i klasa oraz sekcja
+   „Szczegóły implementacji” (konwencje tablic, wyprowadzenia, nieoczywiste miejsca).
+
+## Metody
+
+| Notatka | `type` | W jednym zdaniu |
+|---|---|---|
+| [[Przegląd metod]] | — | porównanie wszystkich metod, ich gwarancji i kiedy którą wybrać |
+| [[Metoda IB pruning]] | `ib_pruning` | stop, gdy P(lider wygra) ≥ `pi` przy płaskim a priori |
+| [[Metoda HYPER]] | `hyper` | jak IB, a priori z danych |
+| [[Metoda GLEE]] | `glee` | przedział ufności dla odsetka głosów lidera |
+| [[Metoda MARGIN]] | `margin` | stała liczba najlepszych drzew z rankingu |
+| [[Metoda własna OWN]] | `own` | HYPER zmieszany z IB, opcjonalnie + GLEE |
+| [[Metody regresyjne]] | `ib_reg`, `glee_reg`, `own_reg` | średnia pełnego lasu w tolerancji `delta` |
+| [[Opcje wspólne]] | — | `order`, `multiclass`, `calib` |
+
+## Praca z projektem
+
+- [[Konfiguracja]] — `config.toml`, sekcje i klucze, zbiór walidacyjny, gotowe konfiguracje
+- [[Badania]] — typowe eksperymenty, czytanie wyników, batch a online, analiza
+- [[Formaty danych]] — zbiory wejściowe, tablice progów, plik wyników, kolumny metryk
+- [[Architektura]] — warstwy, przepływ danych od `config.toml` do metryk, hierarchia klas
+- [[Ograniczenia]] — pułapki (liczba klas, SUSY, pomiar czasu, parzyste `T`)
+- [[Decyzje projektowe]] — dlaczego kod wygląda tak, a nie inaczej
+- [[Dodawanie metody]] — własna metoda krok po kroku
+- [[Ściąga]] — „chcę… → zrób…”
 - [[Słownik]] — oznaczenia (`T`, `l`, `pi`, `t`, `delta`…) i pojęcia (OOB, calib, order)
 - [[Testy]] — co sprawdzają testy w `tests/`
 - [[Wymagania]] — które wymagania z dokumentu wymagań (Lab 1) są spełnione i gdzie
@@ -74,11 +102,8 @@ część drzew** (wczesny stop), i jak często taki skrócony wynik zgadza się 
 | [[generate_datasets]] | `generate_datasets.py` | syntetyczne zbiory do `data/generated/` |
 | [[data_download_real]] | `data_download_real.py` | zbiory UCI do `data/real_data/` |
 
-## Inne dokumenty w repozytorium
+## Poza vaultem
 
-Poza vaultem (nie są linkowane jako notatki):
-
-- `README.md` — instalacja i uruchamianie (EN)
-- `instrukcja.md` — co robi projekt, jak prowadzić badania
-- `implementacja.md` — uzasadnienia wzorów i konwencje tablic (rozdziały cytowane w docstringach)
-- `data_flow.md` — diagram sekwencji jednego przebiegu
+- `README.md` (katalog główny) — krótki opis, instalacja, szybki start
+- `CHANGELOG.md` (katalog główny) — historia zmian (EN)
+- `docs/lab3/` — dokument modelowania (LaTeX)

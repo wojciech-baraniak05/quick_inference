@@ -1,6 +1,6 @@
 """Metody klasyfikacyjne (src/methods): FastTree i pętle, IB pruning, HYPER, GLEE, margines,
 metoda własna i głosy out-of-bag. Każda reguła stopu jest porównana z wzorem liczonym
-niezależnie od kodu albo z zależnością opisaną w implementacja.md / changes.md."""
+niezależnie od kodu albo z zależnością opisaną w docs/ / CHANGELOG.md."""
 import math
 from itertools import product
 
@@ -202,7 +202,7 @@ def test_hyper_uniform_prior_table_equals_ib_table():
     """Jednostajne a priori = IB pruning: ta sama decyzja w każdym stanie głosowania."""
     ib, pi = load_table("T51_L2_pi95.npz")
     votes = all_vote_states(T, 2)
-    assert len(votes) == 1325                       # liczba stanów z changes.md
+    assert len(votes) == 1325                       # liczba stanów z CHANGELOG.md
     np.testing.assert_array_equal(stop_hyper(votes, hyper_table(uniform_prior(T, 2), pi)),
                                   stop_ib(votes, ib))
 
@@ -283,7 +283,7 @@ def test_hyper_balanced_variant(binary):
 
 @pytest.mark.parametrize("multiclass, calib", [("full", "oob"), ("pair", "val")])
 def test_hyper_three_classes_table_is_valid_and_stops_early(three, multiclass, calib):
-    """Regresja błędu z changes.md: ujemne ~1e-20 po wygładzaniu dawały nan w tablicy
+    """Regresja błędu z CHANGELOG.md: ujemne ~1e-20 po wygładzaniu dawały nan w tablicy
     i HYPER przy 3 klasach przestawał przerywać (352 zamiast 47 drzew z 501)."""
     m = Hyper(pi=0.95, multiclass=multiclass, calib=calib).fit(
         three.rf, three.X_train, three.y_train, three.X_val, three.y_val)
@@ -296,7 +296,7 @@ def test_hyper_three_classes_table_is_valid_and_stops_early(three, multiclass, c
 
 
 def test_hyper_pair_equals_full_for_two_classes_and_odd_T(binary):
-    """changes.md: dla dwóch klas i nieparzystego T reguła pary daje to samo co pełna tablica."""
+    """CHANGELOG.md: dla dwóch klas i nieparzystego T reguła pary daje to samo co pełna tablica."""
     full = Hyper(pi=0.95).fit(binary.rf, binary.X_train).predict_batch(binary.X_test)
     pair = Hyper(pi=0.95, multiclass="pair").fit(binary.rf, binary.X_train).predict_batch(
         binary.X_test)
@@ -435,8 +435,8 @@ def test_margin_predicts_with_first_n_star_ranked_trees(five, ranking):
     m = MarginEarlyStop(k=-0.5, ranking=ranking).fit(five.rf, five.X_train, five.y_train)
     y, n = check_batch_equals_online(m, five.X_test)
     assert (n == m.n_star).all() and 1 <= m.n_star <= T
-    np.testing.assert_array_equal(y, full_vote(five.rf, five.X_test, m.order[: m.n_star]))
-    assert sorted(m.order) == list(range(T))        # ranking to permutacja drzew
+    np.testing.assert_array_equal(y, full_vote(five.rf, five.X_test, m.ranking_order[: m.n_star]))
+    assert sorted(m.ranking_order) == list(range(T))        # ranking to permutacja drzew
 
 
 def test_margin_n_star_monotone_in_k_and_large_k_is_full_voting(three):
@@ -474,7 +474,7 @@ def test_own_lam_zero_is_ib_pruning(binary):
 
 @pytest.mark.parametrize("case, multiclass", [("three", "full"), ("five", "pair")])
 def test_own_glee_variant_stops_at_first_of_both_rules(request, case, multiclass):
-    """changes.md: z glee = true liczba drzew to minimum z HYPER-a (own bez glee) i GLEE."""
+    """CHANGELOG.md: z glee = true liczba drzew to minimum z HYPER-a (own bez glee) i GLEE."""
     c = request.getfixturevalue(case)
     plain = fit_all(Own(pi=0.95, lam=0.5, multiclass=multiclass), c)
     merged = fit_all(Own(pi=0.95, lam=0.5, glee=True, pi_glee=0.9, min_votes=8,

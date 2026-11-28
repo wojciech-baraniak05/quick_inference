@@ -35,3 +35,15 @@ pliku.
 
 ### `__len__`
 Liczba dodanych przebiegów (`n_runs`).
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### BenchmarkSuite — zapis wielu przebiegów
+
+- `BenchmarkSuite(out_file)`: każde `add()` od razu dopisuje przebieg do pliku Parquet
+  (`store_runs`). Wyników nie trzyma w pamięci, tylko licznik (`len(suite)`).
+- Błąd zapisu (np. plik zablokowany przez inny program) nie przerywa benchmarku: ramka
+  przebiegu czeka w `_unsaved` i jest dopisywana przy następnym `add()` albo w `save()`.
+- Nie ma wznawiania: ponowne uruchomienie liczy wszystko od początku.

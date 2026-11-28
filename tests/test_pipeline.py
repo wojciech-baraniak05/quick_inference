@@ -313,7 +313,8 @@ def test_compute_metrics_groups_runs_and_keeps_row_order():
 
 def test_end_to_end_file_to_metrics(tmp_path, binary, regression):
     """Benchmark -> plik Parquet -> metryki: odniesienia zgadzają się same ze sobą."""
-    # jeden plik na zadanie, jak w README (etykiety-napisy i liczby nie dzielą kolumny)
+    # jeden plik na zadanie, jak w docs/Formaty danych.md (etykiety-napisy i liczby nie dzielą
+    # kolumny)
     paths = []
     for seed, case, extra in ((1, binary, [IBPruning(pi=0.95), Glee(pi=0.95)]),
                               (2, regression, [IBRegression(delta_std=0.1)])):

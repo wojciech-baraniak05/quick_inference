@@ -11,7 +11,7 @@ from sklearn.model_selection import train_test_split
 
 from methods import GleeRegression, IBRegression, OwnRegression
 from methods.base import fast_reg_trees
-from methods.oob import oob_outputs, oob_variance_stats, oob_variances
+from methods.oob import oob_outputs, oob_variance_stats
 from methods.calibration import (CALIB_MIN_OOB, calib_paths, oob_paths, path_stats, scale_grid,
                                  stop_error_rate, worst_case_on_paths)
 from methods.own_regression import fit_variance_prior
@@ -72,7 +72,8 @@ def test_stop_rule_equals_formula(regression, make):
 
 
 def test_identical_trees_do_not_stop_before_t_min(regression):
-    """implementacja.md 11.2: S_t = 0 (identyczne wyjścia) nie może zatrzymać próbki
+    """docs/kod/methods/regression.md (próg sumy kwadratów): S_t = 0 (identyczne wyjścia) nie może
+    zatrzymać próbki
     przed t_min."""
     rf = RandomForestRegressor(n_estimators=20, random_state=0).fit(regression.X_train,
                                                                      regression.y_train)
@@ -102,9 +103,8 @@ def test_oob_variances_equal_direct(regression):
     oob = np.stack([np.bincount(s, minlength=len(X)) == 0 for s in rf.estimators_samples_])
     expected = [np.var(outs[oob[:, i], i], ddof=1) for i in range(len(X))
                 if oob[:, i].sum() >= 2]
-    np.testing.assert_allclose(oob_variances(rf, regression.X_train), expected,
-                               rtol=1e-9, atol=1e-9)
-    _, dof = oob_variance_stats(rf, regression.X_train)
+    variances, dof = oob_variance_stats(rf, regression.X_train)
+    np.testing.assert_allclose(variances, expected, rtol=1e-9, atol=1e-9)
     np.testing.assert_array_equal(dof, [k - 1 for k in oob.sum(axis=0) if k >= 2])
     # oob_outputs: wyjścia drzew, które nie widziały próbki, reszta NaN
     out = oob_outputs(rf, regression.X_train)

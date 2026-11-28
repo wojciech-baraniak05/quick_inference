@@ -1,4 +1,4 @@
-"""Metryki liczone z pliku wyników benchmarku (opis: implementacja.md, rozdz. 9.6).
+"""Metryki liczone z pliku wyników benchmarku (opis: docs/kod/analysis/metrics.md).
 
 W pliku wyników są tylko dane surowe: predykcje, liczby drzew i czasy. Metryki liczy się
 z nich przy analizie, więc zmiana albo nowa metryka obejmuje też stare przebiegi."""

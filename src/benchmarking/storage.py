@@ -1,4 +1,5 @@
-"""Plik wyników: wszystkie przebiegi w jednym pliku Parquet (opis: implementacja.md, rozdz. 9.5).
+"""Plik wyników: wszystkie przebiegi w jednym pliku Parquet (opis:
+docs/kod/benchmarking/storage.md).
 
 Wiersz na (przebieg, scenariusz, metoda); tylko dane surowe. Metryki liczy analysis/."""
 import subprocess

@@ -1,4 +1,4 @@
-"""Wspólny interfejs metod inferencji dla lasu losowego (opis: implementacja.md, rozdz. 1-3)."""
+"""Wspólny interfejs metod inferencji dla lasu losowego (opis: docs/kod/methods/base.md)."""
 from collections.abc import Callable, Iterator
 from typing import Any, Literal, Self, get_args
 from weakref import WeakKeyDictionary
@@ -20,10 +20,17 @@ Calib = Literal["oob", "val"]           # dane kalibracji: uczące out-of-bag | 
 Task = Literal["classification", "regression"]
 Forest = RandomForestClassifier | RandomForestRegressor
 
-# przyrostki domyślnych nazw metod
-ORDER_SUFFIX: dict[Order, str] = {"fixed": "", "shuffled": "_shuf", "random": "_rand"}
-CALIB_SUFFIX: dict[Calib, str] = {"oob": "", "val": "_val"}
-MULTICLASS_SUFFIX: dict[Multiclass, str] = {"full": "", "pair": "_pair"}
+# przyrostki domyślnych nazw metod: parametr -> {wartość: przyrostek}; wartość domyślna nic
+# nie dodaje. Kolejność przyrostków w nazwie wybiera metoda (InferenceMethod._suffix)
+NAME_SUFFIX: dict[str, dict[str, str]] = {
+    "multiclass": {"full": "", "pair": "_pair"},
+    "smooth_mode": {"mean": "", "mass": "_mass"},
+    "prior_balance": {"none": "", "balanced": "_bal"},
+    "interval": {"wald": "", "exact": "_cp"},
+    "calib": {"oob": "", "val": "_val"},
+    "order": {"fixed": "", "shuffled": "_shuf", "random": "_rand"},
+    "calibrate": {"oob": "", "normal": "_ncal", "none": "_nocal"},
+}
 ORDERS: tuple[Order, ...] = get_args(Order)
 MULTICLASS: tuple[Multiclass, ...] = get_args(Multiclass)
 CALIBS: tuple[Calib, ...] = get_args(Calib)
@@ -148,6 +155,10 @@ class InferenceMethod:
         """Nazwa metody, gdy konstruktor nie dostał name; podklasa składa ją z parametrów."""
         return type(self).name
 
+    def _suffix(self, *params: str) -> str:
+        """Przyrostki nazwy dla podanych parametrów, w tej kolejności (NAME_SUFFIX)."""
+        return "".join(NAME_SUFFIX[p][getattr(self, p)] for p in params)
+
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
             y_val: ArrayLike | None = None) -> Self:
@@ -185,17 +196,13 @@ class InferenceMethod:
         """Rozkład głosów drzew odpytanych dla każdej próbki, kształt (n, l), kolumny
         w kolejności self.classes; argmax wiersza to predykcja predict_batch.
 
-        Tylko do metryk opartych na prawdopodobieństwach (average precision): benchmark
-        woła ją osobno, poza pomiarem czasu, który obejmuje wyłącznie predict_batch /
-        predict_one (twarde predykcje). Metody z losową kolejnością drzew zużywają przy tym
-        generator, więc benchmark odtwarza jego stan z ostatniego pomiaru."""
+        Tylko do metryk (average precision): benchmark woła ją poza pomiarem czasu,
+        po odtworzeniu stanu generatora kolejności z ostatniego pomiaru."""
         raise NotImplementedError
 
     def predict_proba_one(self, x: ArrayLike) -> FloatArray:
-        """predict_proba_batch dla jednej próbki o kształcie (1, n_cech), kształt (l,):
-        rozkład głosów drzew, które odpytałby predict_one. Metody z losową kolejnością
-        zużywają generator tak samo jak predict_one, więc po odtworzeniu jego stanu drugi
-        przebieg scenariusza online pyta te same drzewa (benchmark, poza pomiarem czasu)."""
+        """predict_proba_batch dla jednej próbki (1, n_cech), kształt (l,). Zużywa generator
+        kolejności tak samo jak predict_one, więc odtwarza przebieg online."""
         raise NotImplementedError
 
     def __repr__(self) -> str:

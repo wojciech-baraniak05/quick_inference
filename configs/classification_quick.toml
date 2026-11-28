@@ -4,7 +4,7 @@
 #   python testing.py ../configs/classification_quick.toml
 # podsumowanie z katalogu głównego:
 #   python analysis/summary.py data/results/classification_quick.parquet
-# Opis kluczy: config.toml w katalogu głównym i README (sekcja Configuration).
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
 

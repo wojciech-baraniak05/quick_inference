@@ -70,7 +70,7 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
 - `direct_stop` — reguła stopu liczona wprost ze wzoru.
 - `student_multiplier`, konwencje `sum_sq_threshold`, reguła w pętli = wzór, identyczne
   drzewa nie stopują przed `t_min`, `delta_std` przeliczane w `fit`,
-  `oob_variances` = obliczenie wprost. Zobacz [[regression]], [[own_regression#OwnRegression]].
+  `oob_variance_stats` = obliczenie wprost. Zobacz [[regression]], [[own_regression#OwnRegression]].
 - Kalibracja: `stop_error_rate` = pętla wprost; `path_stats` = wzór; bez kalibracji błąd
   w chwili stopu > `1 - pi`, z `pi_adj` ≤ `1 - pi` (na innych ścieżkach);
   `worst_case_on_paths` na ścieżkach normalnych = `worst_case_level`; tryby `calibrate`

@@ -3,7 +3,7 @@ metod przy tej samej zgodności (tradeoff.py).
 
 Uruchomienie z katalogu głównego:  python analysis/summary.py [plik.parquet] [zgodność ...]
 (domyślnie out_file z config.toml i zgodności równe poziomom pi z pliku).
-Opis: implementacja.md, rozdz. 9.6."""
+Opis: docs/kod/analysis/summary.md."""
 import sys
 from collections.abc import Sequence
 from pathlib import Path

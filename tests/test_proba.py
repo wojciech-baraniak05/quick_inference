@@ -12,7 +12,7 @@ from sklearn.metrics import average_precision_score
 
 from benchmarking import Benchmark, ForestMethods, proba_matrix, run_columns, store_runs
 from methods import FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, Own
-from methods.base import FixedVoting, TreeOrder
+from methods.base import FixedVoting
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
 
@@ -64,7 +64,7 @@ def test_proba_one_replays_predict_one(case_name, request):
         np.testing.assert_array_equal(case.rf.classes_[P.argmax(axis=1)], y)
         votes = P * n_used[:, None]
         np.testing.assert_allclose(votes, np.round(votes), atol=1e-9, err_msg=method.name)
-        if not isinstance(method, TreeOrder) or method.order != "random":
+        if getattr(method, "order", "fixed") != "random":
             np.testing.assert_allclose(P, method.predict_proba_batch(X), err_msg=method.name)
 
 

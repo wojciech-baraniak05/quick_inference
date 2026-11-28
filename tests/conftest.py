@@ -1,5 +1,5 @@
 """Wspólne dane i lasy dla testów. Lasy są małe (51 drzew: nieparzyste T, jak zaleca
-instrukcja.md, rozdz. 8.5, i tablica T51_L2_pi95.npz jest w repozytorium), żeby cały zestaw
+docs/Ograniczenia.md, i tablica T51_L2_pi95.npz jest w repozytorium), żeby cały zestaw
 liczył się w kilkanaście sekund.
 
 Etykiety klas celowo nie są kolejnymi liczbami 0..l-1 (napisy, liczby z przerwami): metody

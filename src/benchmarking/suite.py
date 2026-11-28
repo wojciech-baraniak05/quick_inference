@@ -1,5 +1,5 @@
 """Zapis wielu benchmarków (zbiory danych, powtórzenia) do pliku wyników
-(opis: implementacja.md, rozdz. 9.4)."""
+(opis: docs/kod/benchmarking/suite.md)."""
 from pathlib import Path
 from typing import Self
 

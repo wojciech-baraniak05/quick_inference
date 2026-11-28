@@ -1,0 +1,54 @@
+---
+tags: [ograniczenia]
+aliases: [Pułapki]
+---
+
+# Ograniczenia i pułapki
+
+1. **Zadanie ustawia się ręcznie.** `benchmark.task` decyduje, czy powstaje
+   `RandomForestClassifier`, czy `RandomForestRegressor`; kod nie zgaduje tego z danych.
+   Zbiór regresyjny przy `task = "classification"` zrobi z każdej unikalnej wartości
+   `target` osobną klasę. Jeden przebieg `testing.py` to jedno zadanie.
+
+2. **Liczba klas a tablice IB / HYPER.** Rekurencja odwiedza rzędu `C(T+l, l)` stanów:
+
+   | T | l | stany | praktycznie |
+   |---|---|---|---|
+   | 501 | 2 | ~126 tys. | ułamek sekundy |
+   | 501 | 3 | ~21 mln | ok. 1,5 min |
+   | 501 | 4 | ~2,7 mld | **niewykonalne** (pamięć cache) |
+   | 51 | 4 | ~341 tys. | szybko |
+   | 51 | 5 | ~3,8 mln | do zrobienia |
+
+   Przy `T = 501` IB z tablicą dla wszystkich klas działa tylko dla 2 i 3 klas (HYPER
+   i OWN mają podobny limit: 2 mln komórek a priori). Dla 4+ klas metoda jest
+   **pomijana z ostrzeżeniem** (`skip IB_pi98 on <zbiór> (shown once): threshold table not
+   found …`), a reszta benchmarku idzie dalej. Rozwiązanie: `multiclass = "pair"`
+   ([[Opcje wspólne#multiclass]]) albo mniejsze `n_trees`.
+
+3. **SUSY ma 5 mln wierszy.** Zbiór testowy to 1,5 mln próbek × 501 drzew × kilka metod ×
+   kilka seedów. Najpierw ustaw jeden seed i sprawdź czas.
+
+4. **Pomiar czasu jest zaszumiony.** Domyślnie `n_repeats = 1`. Do wyników końcowych
+   zwiększ tę wartość i nie obciążaj komputera w trakcie. Wszystkie metody działają
+   w jednym wątku ([[Decyzje projektowe]]).
+
+5. **Parzyste `T`.** Przy parzystej liczbie drzew możliwy jest remis. `full_voting`
+   wybiera wtedy klasę o niższym indeksie, a IB i HYPER traktują remis jako przegraną
+   lidera. Dla klasyfikacji binarnej używaj nieparzystego `T` (501, 51).
+
+6. **`pi` to nie zawsze gwarancja.** IB: w ramach modelu urny, dla każdej próbki.
+   HYPER / OWN: średnio po próbkach (klasa rzadka może tracić). `multiclass = "pair"`:
+   przybliżenie. Regresja: zakłada normalne i niezależne wyjścia drzew. Zawsze sprawdzaj
+   `agree_full` (i `agree_full_minclass`).
+
+7. **Prywatne API scikit-learn.** Indeksy bootstrapu (`rf._get_estimators_indices()`)
+   i liczba wierszy uczących (`rf._n_samples`) są czytane z prywatnych atrybutów
+   ([[oob]]). Po zmianie wersji scikit-learn mogą wymagać poprawki.
+
+8. **Dwa pliki z pakietami.** `requirements.txt` to pakiety benchmarku (numpy, pandas,
+   pyarrow, scikit-learn, scipy), `requirements-dev.txt` dokłada ipykernel, matplotlib,
+   seaborn i narzędzia testów. Przypięte są tylko te pakiety; zależności pośrednie dobiera
+   `pip`. Wymagany Python 3.12+ (przypięte numpy i scipy nie wspierają 3.11). Nie nadpisuj
+   tych plików przez `pip freeze > requirements.txt` — w PowerShell daje to plik UTF-16
+   z całym środowiskiem.

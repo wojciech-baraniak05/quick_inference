@@ -6,6 +6,8 @@ aliases: [base.py]
 
 # base — `src/methods/base.py`
 
+> Opis: [[Opcje wspólne]] (kolejność drzew, reguła pary), [[Dodawanie metody]]
+
 Wspólny interfejs metod inferencji: aliasy typów (patrz [[Słownik#Typy]]),
 szybkie drzewa, klasy bazowe i pętle wczesnego stopu. Wszystkie metody klasyfikacyjne
 dziedziczą stąd, regresyjne przez [[regression#RegressionMethod]].
@@ -14,9 +16,7 @@ dziedziczą stąd, regresyjne przez [[regression#RegressionMethod]].
 
 | Nazwa | Wartość / rola |
 |---|---|
-| `ORDER_SUFFIX` | `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}` — przyrostki nazw metod |
-| `CALIB_SUFFIX` | `{"oob": "", "val": "_val"}` |
-| `MULTICLASS_SUFFIX` | `{"full": "", "pair": "_pair"}` |
+| `NAME_SUFFIX` | przyrostki domyślnych nazw metod: parametr → {wartość: przyrostek}, np. `order`: `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}`; też `multiclass` (`_pair`), `smooth_mode` (`_mass`), `prior_balance` (`_bal`), `interval` (`_cp`), `calib` (`_val`), `calibrate` (`_ncal`, `_nocal`) |
 | `ORDERS` | `("fixed", "shuffled", "random")` |
 | `MULTICLASS` | `("full", "pair")` |
 | `CALIBS` | `("oob", "val")` |
@@ -128,8 +128,12 @@ parametry **przed** `super().__init__`, bo domyślna nazwa jest z nich składana
 
 #### _default_name
 Domyślnie atrybut klasy `name` (np. `full_voting`). Metody z parametrami nadpisują ją
-i składają nazwę z przedrostka, `pi_tag` i przyrostków (`MULTICLASS_SUFFIX`,
-`CALIB_SUFFIX`, `ORDER_SUFFIX`, …), np. [[hyper#Hyper]] → `HYPER_pi99_pair_rand`.
+i składają nazwę z przedrostka, `pi_tag` i przyrostków [[#_suffix]], np. [[hyper#Hyper]]
+→ `HYPER_pi99_pair_rand`.
+
+#### _suffix
+`_suffix(*params) -> str`: przyrostki z `NAME_SUFFIX` dla wartości podanych atrybutów,
+w tej kolejności, np. `self._suffix("multiclass", "order")`.
 
 #### InferenceMethod.fit
 ```python
@@ -245,3 +249,173 @@ Kolejność losowa per próbka:
 #### SequentialPruning.predict_one
 Głosy `(l,)`, drzewa z [[#_trees_for_one]]. Pętla po drzewach z `_stop_one` po każdym
 głosie. Zwraca `(classes[argmax], k + 1)`.
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### Typy i kontrakt metody
+
+Aliasy typów zdefiniowane na górze `base.py` i używane w całym kodzie:
+
+| Alias | Co oznacza |
+|---|---|
+| `Features` | cechy w formacie drzew scikit-learn: `float32`, kształt `(n, n_cech)` |
+| `IntArray` | tablica liczb całkowitych: głosy `(n, l)`, indeksy klas, liczby drzew, progi |
+| `FloatArray` | tablica `float64` (a priori, marginesy, czasy) |
+| `BoolArray` | maska logiczna |
+| `Labels` | etykiety klas w typie `rf.classes_` (dowolny dtype) |
+| `Prediction` | `(y_pred, n_used)`: etykiety i liczba odpytanych drzew dla każdej próbki |
+| `Order` | `"fixed"`, `"shuffled"` albo `"random"` ([[#Pętle wczesnego stopu (SequentialPruning)|Pętle wczesnego stopu (SequentialPruning)]]) |
+| `Multiclass` | `"full"` albo `"pair"`: tablica dla wszystkich klas albo dla pary lider – druga klasa |
+| `Calib` | `"oob"` albo `"val"`: na czym kalibrują się HYPER, metody własne i MARGIN ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]) |
+| `Task` | `"classification"` albo `"regression"` |
+| `Forest` | `RandomForestClassifier` albo `RandomForestRegressor` |
+
+Inne aliasy są przy kodzie, który ich używa: `Ranking` (`margin.py`), `Mode`
+(`benchmarking/modes.py`), `MethodSpec` (`registry.py`), `RunResult`
+(`benchmarking/forest_methods.py`), `Votes` (`methods/ib_pruning.py`).
+
+**Kontrakt `InferenceMethod`:**
+
+```
+fit(rf, X_train=None, y_train=None, X_val=None, y_val=None) -> self
+predict_batch(X) -> (y_pred, n_used)     X: (n, n_cech)
+predict_one(x)   -> (y, n_used)          x: (1, n_cech), jedna próbka
+```
+
+- `n_used` to liczba drzew odpytanych dla danej próbki.
+- `fit` wiąże metodę z lasem i ustawia `rf`, `trees`, `classes`, `T`, `l`, `n_features`.
+  `X_train` i `y_train` (dane, na których uczono las) oraz `X_val` i `y_val` (zbiór
+  walidacyjny, którego las nie widział; `None`, gdy go nie ma) dostaje każda metoda, ale
+  używają ich tylko te, które coś z nich szacują: `Hyper` potrzebuje `X_train` (z
+  `calib="val"`: `X_val`), `MarginEarlyStop` obu (`X_val` i `y_val`).
+- `pi` jest atrybutem klasy bazowej o wartości `None`. Metody z poziomem ufności (IB,
+  HYPER, GLEE) ustawiają go w konstruktorze, a benchmark po tym atrybucie rozpoznaje,
+  które metody sprawdzać względem `pi`.
+- `task` (`"classification"`, w klasach z [[regression#Szczegóły implementacji|regression: Szczegóły implementacji]] `"regression"`) mówi, do jakiego lasu
+  metoda pasuje. `fit` metody klasyfikacyjnej na lesie regresyjnym (i odwrotnie) zgłasza
+  `ValueError`. `delta` to tolerancja metod regresyjnych, `None` dla pozostałych.
+- Drzewa głosują **indeksem klasy** (`0..l-1`), nie etykietą: `RandomForestClassifier`
+  koduje `y` wewnętrznie. Zamiana na etykietę to `self.classes[votes.argmax()]` na końcu
+  predykcji. Remis rozstrzyga `argmax`, czyli wygrywa klasa o niższym indeksie.
+
+**Dwie klasy pośrednie**, żeby nowa metoda nie pisała własnych pętli:
+
+- `FixedVoting`: hard voting stałej listy drzew `self.voters`, tej samej dla każdej
+  próbki. Po `fit` są to wszystkie drzewa (`FullVoting`). Podklasa może w swoim `fit`
+  wybrać podzbiór i kolejność (`MarginEarlyStop`).
+- `SequentialPruning`: drzewa głosują po kolei, a próbka kończy, gdy reguła stopu uzna
+  wynik za pewny. Podklasa podaje tylko `_stop_batch(votes) -> maska (n,)` dla `votes`
+  o kształcie `(n, l)`. Opcjonalnie może podać szybszą wersję skalarną `_stop_one(votes)`
+  dla `votes` o kształcie `(l,)`; domyślna woła `_stop_batch` na jednym wierszu.
+
+Żeby metodę dało się wybrać w `config.toml`, trzeba ją dopisać do `METHOD_TYPES`
+w `src/methods/registry.py` ([[registry#Szczegóły implementacji|registry: Szczegóły implementacji]]).
+
+### FastTree — drzewo bez narzutu scikit-learn
+
+`tree.predict` ze scikit-learn przy każdym wywołaniu waliduje wejście i zamienia je na
+`float32`. Dla jednej próbki to ok. 65 µs z 68 µs całego wywołania, a metody z wczesnym
+stopem wołają drzewa pojedynczo, więc bez `FastTree` benchmark mierzył głównie tę
+walidację.
+
+`FastTree(estimator)`:
+
+- `leaf_class[liść]` to klasa liścia, liczona raz jako `argmax` wartości liścia
+  (`tree_.value`). To ten sam `argmax` co w `tree.predict`, więc remisy w liściu
+  rozstrzygają się identycznie (niższy indeks klasy),
+- `predict(X)` to `leaf_class[tree_.apply(X)]`: zejście po drzewie i odczyt z tablicy.
+
+Skutki dla reszty kodu:
+
+- `X` trzeba raz zamienić na `float32` (`to_float32`). `tree_.apply` odrzuca inne typy.
+- `FastTree` nie sprawdza kształtu. Robi to `InferenceMethod._X32(X)`, wołane raz na
+  początku `predict_batch` i `predict_one`.
+- `fast_trees(rf)` pamięta listę `FastTree` dla lasu (słownik ze słabymi referencjami,
+  więc nie przedłuża życia lasu). Wszystkie metody dopasowane do tego samego lasu dzielą
+  jedną listę. Wpis zawiera też `rf.estimators_`: gdy las zostanie nauczony ponownie,
+  lista jest budowana od nowa.
+- Obsługiwane są tylko drzewa z jednym wyjściem (`n_outputs = 1`).
+
+`SklearnRF` (`rf_sklearn`) celowo nie używa `FastTree`: to pomiar oryginalnego
+`rf.predict`.
+
+`FastRegTree` to to samo dla drzewa regresyjnego: `leaf_value[liść]` jest wyjściem drzewa
+(`tree_.value[:, 0, 0]`), a `predict(X)` zwraca wartości `float64`. `fast_reg_trees(rf)`
+korzysta z tego samego słownika co `fast_trees(rf)`.
+
+### Pętle wczesnego stopu (SequentialPruning)
+
+#### Batch, kolejność fixed
+
+```
+active   = indeksy próbek jeszcze niezdecydowanych
+X_active = ich cechy (X[active])
+dla każdego drzewa k:
+    dodaj głosy drzewa dla aktywnych próbek
+    stop = reguła stopu dla ich głosów
+    n_used[te, które stanęły] = k + 1
+    usuń je z active i z X_active
+```
+
+`n_used` startuje od `T`, więc próbki, które nie stanęły do końca, mają `T`. `X_active` jest
+kopiowane tylko wtedy, gdy jakaś próbka odpadła, a nie przy każdym drzewie.
+
+W batchu każde drzewo trzeba wywołać, dopóki choć jedna próbka jest aktywna. Zysk bierze
+się z tego, że kolejne drzewa dostają coraz mniej próbek.
+
+#### Batch, kolejność random
+
+Każda próbka dostaje własną losową permutację drzew: `perm[i, k]` to drzewo, które próbka
+`i` pyta w kroku `k`. W jednym kroku różne próbki pytają różne drzewa, więc nie da się
+ich obsłużyć jednym wywołaniem. Kod sortuje aktywne próbki po numerze drzewa i dzieli je
+na grupy pytające to samo drzewo; każda grupa to jedno wywołanie `predict`.
+
+Koszty, o których warto wiedzieć:
+
+- liczba wywołań drzew na krok rośnie do `T` (zamiast 1), więc ten tryb jest wyraźnie
+  wolniejszy od `fixed`,
+- macierz `perm` ma `n × T` elementów (typ dobrany do `T`, dla 501 drzew 2 bajty na
+  element) i jest kopiowana przy losowaniu: ok. 2 kB na próbkę przy 501 drzewach.
+
+#### Online
+
+`predict_one` pyta drzewa po kolei i po każdym głosie woła `_stop_one`. Przy
+`order = "random"` losuje jedną permutację drzew na próbkę.
+
+#### Generator losowy
+
+`self.rng` jest tworzony od nowa w `fit()` z `seed`. Jest jeden na metodę i zużywany
+przez kolejne wywołania predykcji, więc wyniki w kolejności `random` zależą od tego, ile
+predykcji wykonano wcześniej (np. od kolejności scenariuszy i od `n_repeats`).
+
+#### Kolejność shuffled
+
+Jedna losowa permutacja lasu, wylosowana w `fit()` z `seed` i wspólna dla wszystkich
+próbek: `self.trees` staje się nową listą w tej kolejności (lista z `fast_trees(rf)`,
+dzielona z innymi metodami, zostaje bez zmian). Predykcja idzie potem tymi samymi pętlami
+co `fixed`, więc nie ma kosztów z [[#Batch, kolejność random|Batch, kolejność random]], a wynik nie zależy od liczby wcześniejszych
+predykcji. To kolejność z dokumentu projektu („losowa permutacja zespołu przy ustalonym
+ziarnie”). Kalibracja na danych out-of-bag albo walidacyjnych (HYPER, metody własne) nie
+zależy od kolejności.
+
+Kolejność wybiera parametr `order` (z opcjonalnym `seed`) w IB, HYPER, GLEE, metodach
+własnych i metodach regresyjnych. Obsługę kolejności (walidacja, `rng`, permutacja dla
+`shuffled`, grupowanie próbek po drzewie dla `random`) daje mixin `TreeOrder` z `base.py`,
+wspólny dla `SequentialPruning` i `SequentialRegression`. Domyślne nazwy dostają
+przyrostek `_shuf` albo `_rand` (`NAME_SUFFIX`). Domyślnie jest to `fixed` z `seed = None`; wyjątkiem jest klasyfikacyjny
+GLEE (`random`, `seed = 0`, [[glee#Reguła|glee: Reguła]]).
+
+#### Reguła dla pary lider – druga klasa
+
+Dokument projektu rozszerza metody na wiele klas przez porównanie klasy prowadzącej
+z drugą w kolejności na **tablicach binarnych**: warunek sprawdza parę `(t_1, t_2)`
+dwóch największych liczb głosów, a tablica zakłada, że pozostałe `T - t_1 - t_2` głosów
+trafi do tej pary (nie mniej, niż zostało naprawdę). `stop_pair(votes, threshold)` w
+`base.py` czyta `threshold[t_2]` = najmniejsze `t_1`, przy którym wolno przerwać. To
+przybliżenie: nie uwzględnia, że wygrać może jeszcze klasa dalsza niż druga.
+
+- GLEE działa tak od początku ([[glee#Reguła|glee: Reguła]]),
+- IB pruning i HYPER (oraz metoda własna) mają parametr `multiclass`: `"full"` (domyślnie)
+  to dotychczasowa tablica dla wszystkich klas naraz, `"pair"` to reguła pary ([[ib_pruning#multiclass = "pair"|ib_pruning: multiclass = "pair"]] i [[hyper#multiclass = "pair" — tablice binarne dla każdej klasy prowadzącej|hyper: multiclass = "pair" — tablice binarne dla każdej klasy prowadzącej]]). Domyślne nazwy dostają przyrostek `_pair`.

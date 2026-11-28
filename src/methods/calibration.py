@@ -1,6 +1,6 @@
 """Kalibracja poziomu pi_adj regresyjnych metod wczesnego stopu (regression.py,
 own_regression.py): symulacja ścieżek wyjść drzew i błędu w chwili stopu.
-Opis: implementacja.md, rozdz. 11.4."""
+Opis: docs/metody/Metody regresyjne.md, kod: docs/kod/methods/calibration.md."""
 from collections.abc import Callable
 from typing import Literal, get_args
 
@@ -9,19 +9,14 @@ from numpy.typing import ArrayLike
 
 from .base import FloatArray
 
-# Warunek c[t] * sigma_t <= delta jest sprawdzany po każdym drzewie, a próbka staje przy
-# pierwszym t, w którym sigma_t jest przypadkiem małe. Przedział z poziomem pi dla ustalonego
-# t daje więc w chwili stopu błąd większy niż 1 - pi (T = 501, t_min = 2: ok. 4% zamiast 2%).
-# Mnożnik liczony jest dlatego dla poziomu pi_adj >= pi dobranego symulacją tak, żeby
-# P(|y_stop - y_T| > delta) <= 1 - pi. Ścieżki wyjść drzew w symulacji:
-#   "oob"    - losowane ze zwracaniem z wyjść out-of-bag jednej próbki uczącej (dla próbki
-#              testowej każde drzewo jest out-of-bag), więc z prawdziwą skośnością, grubymi
-#              ogonami i powtórzeniami wyjść,
+# Warunek stopu jest sprawdzany po każdym drzewie, więc przedział z poziomem pi daje w chwili
+# stopu błąd większy niż 1 - pi. Mnożnik liczony jest dla poziomu pi_adj >= pi dobranego
+# symulacją tak, żeby P(|y_stop - y_T| > delta) <= 1 - pi. Ścieżki wyjść drzew w symulacji:
+#   "oob"    - bootstrap z wyjść out-of-bag próbek uczących (prawdziwy kształt rozkładu),
 #   "normal" - N(0, 1), bez danych,
 #   "none"   - bez kalibracji: pi_adj = pi.
 CalibMode = Literal["oob", "normal", "none"]
 CALIB_MODES: tuple[CalibMode, ...] = get_args(CalibMode)
-CALIBRATE_SUFFIX: dict[CalibMode, str] = {"oob": "", "normal": "_ncal", "none": "_nocal"}
 CALIB_CELLS = 5_000_000         # ścieżki * T: limit pamięci symulacji (float32)
 CALIB_MAX_PATHS = 10_000
 CALIB_SEED = 0
@@ -62,12 +57,10 @@ def oob_paths(outputs: FloatArray, T: int, standardize: bool,
     """(S, D) z path_stats dla ścieżek T wyjść losowanych z wyjść out-of-bag (outputs
     z oob_outputs: wiersz na próbkę, NaN dla drzew, które ją widziały). Każda ścieżka to jedna
     losowa próbka z m >= CALIB_MIN_OOB wyjściami i T wyjść losowanych ze zwracaniem z jej m
-    wyjść (bootstrap). Dzięki temu początek ścieżki i jej reszta są niezależne przy danym
-    rozkładzie empirycznym, tak jak drzewa odpytane i nieodpytane dla próbki testowej.
-    Wcześniejszy wariant (najpierw m wyjść bez powtórzeń, potem T - m ze zwracaniem z tych
-    samych m) ściągał średnią T wyjść do średniej początku ścieżki i zaniżał błąd w chwili
-    stopu 2-3 razy. standardize=True: wyjścia próbki sprowadzone do średniej 0 i odchylenia 1
-    (próbki o stałych wyjściach pominięte), False: w jednostkach celu."""
+    wyjść (bootstrap), więc początek ścieżki i jej reszta są niezależne, jak drzewa odpytane
+    i nieodpytane dla próbki testowej (docs/kod/methods/calibration.md). standardize=True: wyjścia
+    próbki sprowadzone do średniej 0 i odchylenia 1 (próbki o stałych wyjściach pominięte),
+    False: w jednostkach celu."""
     vals = np.sort(outputs, axis=1)                 # NaN na końcu wiersza
     count = (~np.isnan(vals)).sum(axis=1)
     keep = count >= CALIB_MIN_OOB
@@ -84,8 +77,6 @@ def oob_paths(outputs: FloatArray, T: int, standardize: bool,
     rng = np.random.default_rng(seed)
     rows = rng.integers(len(vals), size=n_paths(T))
     m = count[rows, None]
-    # powtórzenia wyjść zdarzają się też w lesie (głębokie drzewa często kończą w liściu
-    # z tą samą próbką uczącą), a zerowy rozrzut przed t_min nie zatrzymuje próbki
     idx = (rng.random((len(rows), T)) * m).astype(np.intp)
     return path_stats(vals[rows[:, None], idx])
 

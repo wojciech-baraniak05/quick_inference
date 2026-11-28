@@ -110,7 +110,7 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
   `FixedVoting` (`base.py:198`, MARGIN — stała liczba drzew);
 - każda metoda zwraca `(y_pred, n_used)` — interfejs `InferenceMethod` (`base.py:128`);
 - rejestr metod do konfiguracji — `METHOD_TYPES`, [[registry]];
-- rozszerzenia są udokumentowane w `README.md` i `implementacja.md`.
+- rozszerzenia są udokumentowane w notatkach metod ([[Przegląd metod]]) i w `docs/kod/`.
 
 Uwaga: HYPER i MARGIN nie mają wariantu regresyjnego (WF-02 × WF-03 dla regresji pokrywają
 IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania jako decyzję
@@ -257,10 +257,10 @@ z założeń nie była potrzebna. Uwaga: `rf_sklearn` to soft voting, `full_voti
   (`FastTree` używa `tree_.apply`, który stosuje kierunek braków z treningu scikit-learn),
   ale nie ma zbioru ani testu, który by to sprawdzał (założenie o odtworzeniu reguły
   scikit-learn dla braków danych);
-- README podaje 11 binarnych / 12 wieloklasowych / 9 regresyjnych zbiorów, a w
-  `data/generated/` jest ich 10 / 11 / 8 — do ujednolicenia;
+- dawne README podawało 11 binarnych / 12 wieloklasowych / 9 regresyjnych zbiorów, a w
+  `data/generated/` jest ich 10 / 11 / 8; [[Formaty danych#Dostępne zbiory]] nie podaje już liczb;
 - formalny katalog (specyfikacja z M2: który zbiór pokrywa którą kombinację cech) nie jest
-  zapisany w repozytorium poza tabelą w `README.md`.
+  zapisany w repozytorium poza tabelą w [[Formaty danych#Dostępne zbiory]].
 
 ### Publikacja biblioteki w PyPI ⏳ / ❌
 Brak `pyproject.toml` (ani `setup.py`), więc kod nie jest pakietem instalowalnym; zależności

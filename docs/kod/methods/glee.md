@@ -1,10 +1,12 @@
 ---
 tags: [moduł, methods, metoda]
 źródło: src/methods/glee.py
-aliases: [glee.py, GLEE]
+aliases: [glee.py]
 ---
 
 # glee — `src/methods/glee.py`
+
+> Opis metody: [[Metoda GLEE]]
 
 **GLEE** — Gaussian Lazy Ensemble Evaluation (Basilico i in., COMET, ICDM 2011,
 rozdz. II-C). Stop, gdy **dolna granica przedziału ufności** dla odsetka głosów lidera
@@ -20,7 +22,7 @@ def alpha_from_pi(pi) -> float
 
 ## Interval
 `"wald"` (artykuł) | `"exact"` — przedział Cloppera-Pearsona, **sugestia własna**
-(przyrostek nazwy `_cp`, `INTERVAL_SUFFIX`). Przy jednomyślnych głosach przedział Walda
+(przyrostek nazwy `_cp`, [[base#_suffix]]). Przy jednomyślnych głosach przedział Walda
 ma szerokość 0, więc o stopie decyduje samo `min_votes`; przedział dokładny daje minimum
 z poziomu ufności (6 drzew przy `alpha = 0.02`).
 
@@ -75,3 +77,88 @@ Glee(pi=0.99, min_votes=None, fpc=True, one_sided=True, name=None, order="random
 klasę; do tego suma głosów (wszystkie odpytane drzewa, jak w artykule) `>= n_min`.
 
 Zobacz też: [[own#Own]] (`glee=True`: alternatywa z HYPER).
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+Basilico, Munson, Kolda, Dixon, Kegelmeyer, *COMET: A Recipe for Learning and Using Large
+Ensembles on Massive Data* (ICDM 2011, arXiv:1103.2068), rozdz. II-C. Opis metody:
+[[Metoda GLEE]].
+
+### Reguła
+
+Głos drzewa to zmienna Bernoulliego, więc odsetek głosów klasy prowadzącej `p^` po `n`
+głosach ma w przybliżeniu rozkład normalny. Głosowanie przerywamy, gdy dolna granica
+jednostronnego przedziału ufności `1 - alpha` leży powyżej 0.5:
+
+```
+p^ - rho * delta > 0.5
+delta = z_alfa * sqrt(p^ * (1 - p^) / n)
+rho   = sqrt((m - n) / (m - 1))   jeśli n > 0.05 * m,   inaczej 1
+```
+
+`m` to liczba drzew. `rho` to poprawka na populację skończoną (FPC): drzewa są losowane
+bez zwracania, więc niepewność maleje, gdy zostaje ich mało.
+
+W artykule `alpha` to największa dopuszczalna częstość niezgodności z pełnym głosowaniem.
+W kodzie podaje się `pi = 1 - alpha`, tak jak w IB i HYPER. `alpha` jest zaokrąglane do 12
+miejsc, żeby błąd arytmetyki zmiennoprzecinkowej (`1 - 0.99 = 0.010000000000000009`) nie
+wpływał na wybór `default_min_votes` ani na kwantyl.
+
+Dla wielu klas (przypis 1 w artykule) klasa prowadząca jest traktowana jak klasa 1,
+a druga w kolejności jak klasa 0: `p^ = t_1 / (t_1 + t_2)`, `n = t_1 + t_2` w przedziale
+i w FPC. Minimalna liczba głosów liczy natomiast **wszystkie** odpytane drzewa, tak jak
+w artykule („some minimum number of models have voted”), także głosy klas spoza pary.
+FPC na `t_1 + t_2` zamiast na wszystkich drzewach daje przy wielu klasach słabszą poprawkę,
+czyli ostrożniejszą regułę.
+
+Kolejność drzew. Przedział ufności opisuje losową próbę z zespołu, a algorytm 2 artykułu
+losuje kolejne drzewo bez zwracania dla każdej próbki. Dlatego `Glee` ma domyślnie
+`order = "random"` i `seed = 0` (powtarzalne wyniki), a domyślna nazwa to `GLEE_pi98_rand`.
+`order = "fixed"` zostaje jako wariant szybszy w batchu (nazwa `GLEE_pi98`). Autorzy w swojej
+implementacji permutują zespół raz i zaczynają każdą próbkę od losowego indeksu; tego
+wariantu kod nie ma.
+
+### glee_table(T, alpha, min_votes, fpc, one_sided, interval)
+
+```
+threshold[t_2] = najmniejsze t_1, przy którym p^ - rho * delta > 0.5
+            (T + 1, jeśli przy tym t_2 nie da się przerwać)
+```
+
+Przy ustalonym `t_2` dolna granica przedziału rośnie z `t_1`, więc próg wystarcza do
+decyzji. Tablica jest jednowymiarowa, ma `T // 2 + 1` elementów (druga klasa nie może
+mieć więcej niż połowę głosów) i jest liczona w `fit()` w czasie `O(T^2)`. Nie zależy od
+liczby klas ani od danych.
+
+- `min_votes`: przybliżenie normalne jest słabe dla małych `n`, więc stop jest dozwolony
+  dopiero po tylu odpytanych drzewach. `None` oznacza wartość z artykułu
+  (`default_min_votes`, rozdz. II-C, dobrana tam symulacją): 15, 30 i 45 dla `alpha` = 1e-2,
+  1e-3 i 1e-4; dla pośrednich `alpha` brana jest wartość ostrzejsza (`pi = 0,98` daje 15).
+  `Glee` liczy tablicę z `min_votes = 1` i sprawdza minimum osobno na sumie głosów
+  (`n_min`); w samej `glee_table` parametr dotyczy `t_1 + t_2`.
+- Dlaczego minimum tak często decyduje: przy jednomyślnych głosach (`p^ = 1`) przedział
+  Walda ma szerokość 0, więc każda jednomyślna próbka staje dokładnie na `min_votes`.
+  W `classification_all.parquet` (`pi = 0,98`) na łatwych zbiorach binarnych 70–100% próbek
+  kończyło na 15. drzewie, a niezgodność z pełnym głosowaniem wynosiła ok. 0,4% przy
+  dopuszczalnych 2%.
+- `interval = "exact"` (**sugestia własna**, nie z artykułu; przyrostek `_cp`, np.
+  `GLEE_pi98_cp_rand`): zamiast przedziału Walda jednostronny przedział Cloppera-Pearsona,
+  czyli stop, gdy `P(Bin(t_1 + t_2, 1/2) >= t_1) < alpha`, bez FPC. Przedział dokładny sam
+  nie pozwala przerwać przy małej liczbie głosów (jednomyślnie: od `n > log(alpha) / log(1/2)`,
+  6 drzew dla `alpha = 0,02`), więc domyślne `min_votes` to 1. Przy `pi = 0,98` na
+  `imbalanced` / `rare_event` średnio 8,5 / 6,1 drzewa zamiast 16,3 / 15,0 przy tej samej
+  zgodności; na zbiorach trudnych przedział jest szerszy od Walda z FPC (np. `hard_nonlinear`
+  52 drzewa zamiast 42, niezgodność 0,55% zamiast 0,78%).
+- `fpc=False`: bez poprawki na populację skończoną (warianty G1, G2 z artykułu).
+- `one_sided=False`: przedział dwustronny, `z_{alpha/2}` (warianty G2, G2-FPC).
+- Ustawienia domyślne to G1-FPC, czyli reguła, którą artykuł nazywa GLEE.
+- Dla `alpha = 0` (`pi = 1`) kwantyl jest nieskończony i w obliczeniach pojawia się `nan`.
+  Porównanie z `nan` daje fałsz, więc taka metoda nigdy nie przerywa.
+
+Odczyt: `stop_pair` używa `np.partition`, żeby wyciągnąć dwie największe liczby
+głosów bez pełnego sortowania.
+
+Z COMET zaimplementowana jest tylko ta reguła. Uczenie (MapReduce, IVoting) dotyczy
+budowy zespołu, a nie inferencji na gotowym lesie.

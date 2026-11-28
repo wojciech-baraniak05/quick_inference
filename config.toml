@@ -75,8 +75,7 @@ max_depth = 5                       # "none" (albo brak klucza) = drzewa bez lim
 # wymaga tablic IB dla nowego T (inaczej ib_pruning jest pomijane dla tego zbioru).
 # max_depth = 5 jest za płytkie dla zbiorów ze 100 cechami (50 informatywnych): drzewa są
 # słabe, głosy bliskie remisu, więc las traci dokładność, a metody z wczesnym stopem
-# potrzebują więcej drzew (binary_multi_features, seed 1: accuracy 0.82 -> 0.94,
-# IB_pi98 trees_frac 0.12 -> 0.09 po zdjęciu limitu)
+# potrzebują więcej drzew
 [forest.per_dataset.binary_multi_features]
 max_depth = "none"
 

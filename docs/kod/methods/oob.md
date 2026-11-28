@@ -6,6 +6,8 @@ aliases: [oob.py, out-of-bag]
 
 # oob — `src/methods/oob.py`
 
+> Opis: [[Opcje wspólne#calib]]
+
 Predykcje **out-of-bag** na danych uczących lasu: dla każdej próbki uczącej głosują tylko
 drzewa, które jej nie widziały (nie było jej w ich bootstrapie). Dane kalibracyjne dla
 [[hyper#Hyper]], [[own#Own]], [[margin#MarginEarlyStop]] i [[own_regression#OwnRegression]] przy
@@ -44,15 +46,6 @@ Macierz `votes[n, i]` = ile drzew OOB dla próbki `n` głosuje na klasę `i`. Su
 to liczba drzew OOB dla próbki (ok. `0.37 T`), **nie** `T`. Używa [[#sample_rows]]
 i [[#oob_predictions]]. Wejście dla [[hyper#prior_from_votes]] / [[hyper#pair_prior]].
 
-## oob_variances
-```python
-def oob_variances(rf: RandomForestRegressor, X_train, n_max=None, seed=0) -> FloatArray
-```
-Dla regresji: wariancja (mianownik `n - 1`) wyjść drzew OOB każdej próbki. Liczona
-**online algorytmem Welforda** (`count`, `mean`, `S` aktualizowane drzewo po drzewie),
-więc nie trzyma macierzy wszystkich wyjść. Zwraca tylko próbki z ≥ 2 drzewami OOB.
-Wrapper na [[#oob_variance_stats]] (bez stopni swobody).
-
 ## oob_variance_stats
 ```python
 def oob_variance_stats(rf, X_train, n_max=None, seed=0) -> (variances, dof)
@@ -68,3 +61,50 @@ Macierz `out[n, i]` (`float32`, `n × T`) = wyjście drzewa `i` dla próbki ucz�
 drzewo jej nie widziało, inaczej `NaN`. Dla próbki testowej każde drzewo jest out-of-bag,
 więc wiersz to próbka z rozkładu wyjść drzew w danym punkcie. Wejście kalibracji
 `calibrate = "oob"` ([[calibration#oob_paths]], [[calibration#scale_grid]]).
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+Każdą próbkę uczącą oceniają tylko drzewa, które jej nie widziały przy uczeniu. Daje to
+nieobciążone głosy lasu bez osobnego zbioru walidacyjnego. Korzystają z tego `Hyper`
+(głosy) i `MarginEarlyStop` (predykcje każdego drzewa osobno). Obie metody (i `Own`) mają
+parametr `calib`: `"oob"` (domyślnie) albo `"val"`, czyli zbiór walidacyjny (koniec
+rozdziału).
+
+- `sample_rows(rf, X_train, n_max, seed)` losuje co najwyżej `n_max` wierszy i przy
+  okazji sprawdza dwie rzeczy: że las był uczony z `bootstrap=True` oraz że `X_train` ma
+  tyle wierszy, na ilu uczono las. Druga kontrola łapie pomyłkowe podanie innego zbioru.
+  `seed` jest domyślnie 0 w obu metodach, więc przy tym samym `n` `Hyper`
+  i `MarginEarlyStop` dostają te same wiersze.
+- `oob_predictions(rf, X_train, rows)` jest generatorem po drzewach. Dla każdego drzewa
+  zwraca `oob` (pozycje **w `wiersze`**, nie w `X_train`, których drzewo nie widziało)
+  i przewidziane dla nich indeksy klas.
+- `oob_votes` sumuje te predykcje do macierzy głosów `(n, l)`.
+- Dla lasu regresyjnego `oob_predictions` zwraca wyjścia drzew zamiast indeksów klas,
+  a `oob_variance_stats` liczy z nich dla każdej próbki uczącej wariancję (z `n - 1`
+  w mianowniku) wyjść drzew, które jej nie widziały. Próbki z mniej niż dwoma takimi
+  drzewami są pomijane. Średnia i suma kwadratów są aktualizowane drzewo po drzewie, więc
+  macierz `T × n` nie powstaje. Korzysta z tego `OwnRegression` ([[own_regression#OwnRegression — IB z a priori wariancji wyjść|own_regression: OwnRegression — IB z a priori wariancji wyjść]]).
+
+Scikit-learn nie przechowuje indeksów bootstrapu, tylko odtwarza je z ziarna każdego
+drzewa. Kod używa prywatnego `rf._get_estimators_indices()` (generator, nie trzyma
+wszystkich indeksów naraz), a gdy go nie ma, publicznego `rf.estimators_samples_`.
+Liczba wierszy uczących jest czytana z prywatnego `rf._n_samples`. To miejsca, które mogą
+wymagać poprawki po zmianie wersji scikit-learn.
+
+**Zbiór walidacyjny (`calib="val"`).** `validation.py` daje te same dane z próbek, których
+las w ogóle nie widział (`X_val`, `y_val` z `fit`). Głosuje na nie każde drzewo, więc
+każda próbka ma `T` głosów zamiast ok. 37% lasu, a las nie musi mieć `bootstrap=True`.
+Kosztem jest mniej danych do uczenia lasu ([[forest_methods#ForestMethods — metody jednego lasu|forest_methods: ForestMethods — metody jednego lasu]]).
+
+- `val_rows(X_val, n_max, seed)` losuje co najwyżej `n_max` wierszy, jak `sample_rows`.
+- `val_votes(rf, X_val, n_max, seed)`: macierz głosów `(n, l)` o sumie `T` w wierszu,
+  zamiennik `oob_votes` w `Hyper`.
+- `val_predictions(rf, X_val, y_val, n_max, seed)`: `(pred, y)` w formacie
+  `calibration_predictions` ([[margin#Zbiór kalibracyjny — calibration_predictions|margin: Zbiór kalibracyjny — calibration_predictions]]), bez `-1`. Próbki klas, których nie ma
+  w `rf.classes_` (klasa nie trafiła do danych uczących), są pomijane.
+- Obie funkcje sprawdzają liczbę cech `X_val`, bo `FastTree` nie waliduje wejścia.
+
+`fit` metody z `calib="val"` bez zbioru walidacyjnego zgłasza `ValueError`, a benchmark
+pomija ją z komunikatem. `own_reg` nie ma tej opcji: `sigma0_2` liczy zawsze out-of-bag.

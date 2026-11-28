@@ -63,3 +63,40 @@ def run(X, mode="batch", n_repeats=1, proba=False) -> RunResult
    (`RuntimeError`). Stan generatora po przebiegu jest taki sam jak bez `proba`.
 
 Wywoływana z [[benchmark#run]].
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### ForestMethods — metody jednego lasu
+
+Po `run(X, mode)` wyniki są w macierzach, w których wiersz `i` odpowiada metodzie
+`names[i]`:
+
+```
+Y_pred[mode]   (n_metod, n_próbek)   predykcje
+N_used[mode]   (n_metod, n_próbek)   liczba odpytanych drzew
+times[mode]    (n_metod,)            czas predykcji w s (mediana z n_repeats)
+```
+
+- `add_method` od razu woła `fit(rf, X_train, y_train, X_val, y_val)`. Wyjątek z `fit`
+  (np. brak tablicy IB dla tej liczby klas) oznacza, że metoda nie pasuje do lasu;
+  `testing.py` łapie go i pomija metodę dla tego zbioru.
+- `X_val`, `y_val` (domyślnie `None`) to zbiór walidacyjny dla metod z `calib="val"`.
+  `testing.py` tworzy go przy `benchmark.val_size > 0`: po podziale na część uczącą
+  i testową odkłada z części uczącej `val_size` **całego** zbioru (drugi
+  `train_test_split` z `test_size = val_size / (1 - test_size)` i tym samym ziarnem),
+  zanim powstanie las. Zbiór testowy się nie zmienia.
+- Przy `val_size > 0` i `benchmark.val_forest = "separate"` (domyślnie) seed ma dwa lasy,
+  każdy z własnym `ForestMethods` i `Benchmark`. Metody out-of-bag i bez kalibracji dostają
+  las uczony na całej części uczącej (`forest_data = "train"`), metody z `calib="val"` las
+  uczony na niej bez zbioru walidacyjnego (`"train_no_val"`); `X_val` dostaje tylko ten
+  drugi. Podział robi `methods_for_forest` (`methods/registry.py`), który odniesienia
+  (`rf_sklearn`, `full_voting`, `full_averaging`) daje obu lasom, więc `agree_full` jest
+  liczone względem lasu metody. Obie strategie mają więc ten sam budżet danych, a koszt
+  odłożenia zbioru walidacyjnego jest częścią porównania. Bez metod z `calib="val"` drugi
+  las nie powstaje. `val_forest = "shared"` daje jeden las `"train_no_val"` dla wszystkich
+  metod (porównanie samych kalibracji). Kolumny przebiegu `forest_data` i `n_train`
+  rozdzielają lasy w pliku wyników i w podsumowaniu.
+- W trybie `online` każda próbka idzie osobnym wywołaniem `predict_one(x[None, :])`,
+  a mierzony czas obejmuje całą pętlę.

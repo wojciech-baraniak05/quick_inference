@@ -6,6 +6,8 @@ aliases: [validation.py]
 
 # validation — `src/methods/validation.py`
 
+> Opis: [[Opcje wspólne#calib]]; szczegóły implementacji: [[oob#Szczegóły implementacji]]
+
 Predykcje lasu na **zbiorze walidacyjnym** — zamiennik [[oob]] dla metod z `calib = "val"`
 ([[hyper#Hyper]], [[own#Own]], [[margin#MarginEarlyStop]]). Las nie widział zbioru
 walidacyjnego, więc na każdą próbkę głosują **wszystkie** `T` drzew.

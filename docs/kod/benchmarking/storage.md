@@ -70,3 +70,33 @@ Dopisuje przebiegi ([[benchmark#to_frame]]) do pliku:
 4. Zapis do `<plik>.tmp` i atomowa podmiana (`replace`) — przerwany zapis nie psuje pliku.
 
 Wołane przez [[suite#save]].
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### Plik wyników
+
+`store_runs(path, frames)` czyta plik (jeśli jest), dla każdej ramki z `to_frame()` usuwa
+wiersze o tej samej tożsamości i dopisuje nowe, a potem zapisuje całość przez plik
+tymczasowy i podmianę. Tożsamość wiersza to wartości wszystkich kolumn przebiegu (spoza
+`ROW_COLS` i `ARRAY_COLS`, czyli `dataset`, `seed` i ustawienia) oraz `mode` i `method`;
+brak kolumny (starszy przebieg) liczy się jako `None`. Do kolumn przebiegu należą m.in.
+`dataset_path` (ścieżka zbioru względem `data/`), `test_size` i `drop_columns`, więc zmiana
+podziału albo pominiętych kolumn nie nadpisuje wyników. `config` i `git_rev`
+(`PROVENANCE_COLS`) opisują pochodzenie wiersza i do tożsamości nie należą. Stąd:
+
+- powtórzenie z tymi samymi ustawieniami zastępuje wiersze metod, które policzyło,
+  a wiersze innych metod tego przebiegu zostają,
+- przebieg z innymi ustawieniami (np. `max_depth`, `val_size`) dopisuje się obok,
+- nowe kolumny przebiegu w pliku starszego formatu: wiersze bez nich zostają obok nowych
+  (`UserWarning`); lepiej zacząć nowy `out_file`,
+- `date` nie należy do tożsamości: w jednym przebiegu mogą być wiersze z różnych
+  uruchomień. Las i podział zależą tylko od seeda i ustawień, więc predykcje są
+  porównywalne; czasy już mniej.
+
+`run_columns(df)` zwraca kolumny przebiegu (wszystkie spoza `ROW_COLS`, `ARRAY_COLS`,
+`PROBA_COLS` i `PROVENANCE_COLS`);
+korzysta z niej też analiza.
+
+Formaty plików wynikowych: [[Formaty danych#Plik wyników]].

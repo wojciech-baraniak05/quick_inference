@@ -1,4 +1,5 @@
-"""Metody inferencji dla lasu losowego, każda w osobnym module (opis: implementacja.md)."""
+"""Metody inferencji dla lasu losowego, każda w osobnym module (opis: docs/metody/, kod:
+docs/kod/methods/)."""
 from .base import FastRegTree, FastTree, FixedVoting, InferenceMethod, SequentialPruning
 from .glee import Glee
 from .hyper import Hyper

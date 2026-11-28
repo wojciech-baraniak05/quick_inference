@@ -1,4 +1,5 @@
-"""Zbiór metod inferencji dopasowanych do jednego lasu (opis: implementacja.md, rozdz. 9)."""
+"""Zbiór metod inferencji dopasowanych do jednego lasu (opis:
+docs/kod/benchmarking/forest_methods.md)."""
 import copy
 import time
 from collections.abc import Iterable

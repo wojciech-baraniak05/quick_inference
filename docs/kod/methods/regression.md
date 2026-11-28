@@ -6,6 +6,8 @@ aliases: [regression.py]
 
 # regression — `src/methods/regression.py`
 
+> Opis metody: [[Metody regresyjne]]
+
 Wczesny stop w regresji: metody odniesienia, mnożniki, wspólna pętla i regresyjne warianty
 IB pruning i GLEE. Predykcją lasu jest **średnia** wyjść drzew; próbka kończy, gdy
 przedział dla średniej pełnego lasu jest węższy niż tolerancja `delta`:
@@ -91,13 +93,16 @@ Atrybuty `nu0 = 0`, `sigma0_2 = 0` (bez a priori).
 
 ### SequentialRegression — konstruktor
 ```python
-SequentialRegression(pi=0.99, delta=None, delta_std=None, t_min=2, name=None, order="fixed",
+SequentialRegression(pi=0.99, delta=None, delta_std=None, t_min=None, name=None, order="fixed",
                      seed=None, calibrate="oob", n_calib=CALIB_ROWS)
 ```
 Dokładnie jedno z `delta` (jednostki celu) i `delta_std` (w odchyleniach std `y_train`);
 tolerancja > 0, `t_min ≥ 1` ([[base#check_at_least]]), `order` ([[base#_set_order]]),
 `calibrate` przez [[calibration#check_calibrate]]. `n_calib` — ile próbek uczących daje
 wyjścia out-of-bag dla trybu `"oob"`.
+
+`t_min=None` → `_default_t_min(pi)`, domyślnie atrybut klasy `DEFAULT_T_MIN` (2;
+[[#IBRegression]]: 10, [[#GleeRegression]]: [[glee#default_min_votes]]).
 
 Nazwa (`_default_name`): `{PREFIX}_pi{pi}_` + `_name_tail()`, czyli `d{delta}` albo
 `ds{delta_std}` + przyrostek kolejności + przyrostek kalibracji (`""`, `_ncal`, `_nocal`).
@@ -142,7 +147,7 @@ liczby).
 
 ## IBRegression
 `PREFIX = "IBREG"`. Mnożnik: [[#student_multiplier]] z `t_min ≥ 2` — przedział
-predykcyjny t-Studenta. Domyślne `t_min = 10` (konstruktor jak w `SequentialRegression`):
+predykcyjny t-Studenta. `DEFAULT_T_MIN = 10` (konstruktor z `SequentialRegression`):
 przy głębokich drzewach 2–4% par drzew daje identyczne wyjście, `S_2 = 0` zatrzymuje próbkę
 po 2 drzewach, a kalibracja przy `t_min = 2` daje `pi_adj = 1` (pełny las). Kalibracja: [[#_worst_case_pi]]`("student")` (tryb `"normal"`,
 `T = 501`, `pi = 0.98`: `pi_adj ≈ 0.991` dla `t_min = 2`, `≈ 0.984` dla `t_min = 10`).
@@ -209,3 +214,99 @@ Wnioski:
   rozrzut, nie obciążenie; do porównań lepiej używać `random` albo wielu seedów.
 - `nu0 = "auto"` (od 2,4 do 34 na tych zbiorach) daje praktycznie to samo co `nu0 = 5`:
   zgodność 0,978 wobec 0,980, tyle samo drzew.
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+Warianty regresyjne z dokumentu projektu (algorytmy 2 i 5). Las to
+`RandomForestRegressor`, predykcją pełnego zespołu jest średnia wyjść drzew `y_T`,
+a predykcja po `t` drzewach `y_t` jest zgodna z pełną, gdy `|y_t - y_T| <= delta`.
+
+### Klasy
+
+- `RegressionMethod`: baza. `fit` wymaga lasu regresyjnego i ustawia `trees` na listę
+  `FastRegTree`. Kontrakt predykcji jest ten sam co w [[base#Typy i kontrakt metody|base: Typy i kontrakt metody]], tylko `y_pred` to liczby.
+- `SklearnRFReg` (`rf_sklearn`): oryginalne `rf.predict`.
+- `FullAveraging` (`full_averaging`): średnia wszystkich drzew, liczona drzewo po drzewie.
+  Odpowiednik `full_voting`: różnica czasu względem metod z wczesnym stopem pokazuje zysk
+  z przerywania, a nie różnice implementacji.
+- `SequentialRegression`: wspólne pętle wczesnego stopu. Podklasa podaje tylko tablicę
+  mnożników `_multiplier()`.
+- `IBRegression` (`ib_reg`), `GleeRegression` (`glee_reg`) tutaj, `OwnRegression`
+  (`own_reg`) w `own_regression.py` ([[own_regression#OwnRegression — IB z a priori wariancji wyjść|own_regression: OwnRegression — IB z a priori wariancji wyjść]]). Kalibracja poziomu ([[calibration#Kalibracja poziomu pi_adj|calibration: Kalibracja poziomu pi_adj]])
+  jest w `calibration.py`.
+
+### Warunek stopu jako próg sumy kwadratów
+
+Wszystkie trzy metody mają warunek postaci
+
+```
+c[t] * sigma_t <= delta
+sigma_t^2 = (nu0 * sigma0_2 + S_t) / (nu0 + t - 1)
+```
+
+gdzie `S_t` to suma kwadratów odchyleń `t` dotychczasowych wyjść od ich średniej. Dla
+`nu0 = 0` (IB, GLEE) `sigma_t` to zwykłe odchylenie standardowe `s_t` z `t - 1`
+w mianowniku; `nu0 > 0` to a priori metody własnej. Warunek da się przekształcić tak, żeby
+po lewej zostało samo `S_t`:
+
+```
+S_t <= threshold_S[t] = (delta / c[t])^2 * (nu0 + t - 1) - nu0 * sigma0_2
+```
+
+`sum_sq_threshold` liczy tę tablicę raz w `fit()`. W pętli zostaje aktualizacja
+średniej i `S_t` (algorytm Welforda, jak w algorytmie 2 dokumentu) oraz jedno porównanie,
+bez pierwiastka i dzielenia. Konwencje tablicy:
+
+- `threshold_S[t] = -1`: po `t` drzewach nie wolno przerwać (`t < t_min` albo mnożnik
+  nieskończony). `S_t >= 0`, więc warunek nigdy nie zachodzi. Ważne przy identycznych
+  wyjściach pierwszych drzew: `S_t = 0` nie może zatrzymać próbki przed `t_min`,
+- `threshold_S[T] = inf`: po wszystkich drzewach zawsze koniec, więc każda próbka dostaje
+  predykcję i `n_used <= T`,
+- ujemny próg przy `nu0 > 0` oznacza, że samo a priori wyklucza stop po tylu drzewach.
+
+Pętle `predict_batch` (kolejność `fixed` i `shuffled`), `_predict_batch_random`
+i `predict_one` mają tę samą budowę co w `SequentialPruning` ([[base#Pętle wczesnego stopu (SequentialPruning)|base: Pętle wczesnego stopu (SequentialPruning)]]), ze stanem
+`(srednia, S)` zamiast macierzy głosów. Kolejność drzew obie klasy biorą ze wspólnego
+mixinu `TreeOrder` (`base.py`).
+
+### Mnożniki
+
+- `student_multiplier(T, pi, t_min, nu0)`: `c[t] = q * sqrt((T - t) / (T * t))`, gdzie `q`
+  to kwantyl rzędu `(1 + pi) / 2` rozkładu t-Studenta o `nu0 + t - 1` stopniach swobody
+  (`scipy.special.stdtrit`). Dla `nu0 = 0` to wzór (2) dokumentu: przedział predykcyjny
+  dla średniej pozostałych `T - t` wyjść, przeliczony na różnicę `y_T - y_t`. Wymaga
+  `t >= 2`.
+- `normal_multiplier(T, pi, t_min, fpc)`: `c[t] = z * rho[t] / sqrt(t)` z kwantylem
+  rozkładu normalnego i poprawką na populację skończoną `rho[t]` (`fpc_correction`, ta sama
+  co w klasyfikacyjnym GLEE). To wzór (6) dokumentu.
+
+Oba mnożniki zależą tylko od `T`, `pi` i parametrów metody, nie od `delta` ani od danych.
+W `fit()` są liczone dla skalibrowanego poziomu `pi_adj` zamiast `pi` ([[calibration#Kalibracja poziomu pi_adj|calibration: Kalibracja poziomu pi_adj]]).
+
+### Parametry
+
+- `delta` albo `delta_std` (dokładnie jedno). `delta` to tolerancja w jednostkach zmiennej
+  celu, tak jak w dokumencie. `delta_std` podaje ją w odchyleniach standardowych `y_train`
+  i jest przeliczane na `delta` w `fit()`; istnieje po to, żeby jeden blok configu miał
+  sens na zbiorach o różnej skali celu. Po `fit` zawsze obowiązuje `self.delta`.
+- `t_min`: najmniejsza liczba drzew przed stopem. `IBRegression`: domyślnie 10. Przy
+  głębokich drzewach (`max_depth = None`) 2–4% par drzew daje identyczne wyjście (liść z tą
+  samą próbką uczącą), więc przy `t_min = 2` część próbek ma `S_2 = 0` i staje po dwóch
+  drzewach: bez kalibracji ok. 4% próbek, z czego 75–80% z błędem większym niż `delta`.
+  Kalibracja tego nie naprawi (żaden mnożnik nie odrzuca `S_t = 0`), więc dawała
+  `pi_adj = 1`, czyli pełny las. `fit` ostrzega teraz (`RuntimeWarning`), gdy
+  `pi_adj = 1 > pi`. `t_min = 10` (najmniej, co wymaga `s_t`: 2) to wartość z kodu, nie
+  z dokumentu. `GleeRegression`: domyślnie `None`, czyli wartość z klasyfikacyjnego
+  GLEE (`default_min_votes`: 15, 30 albo 45). Powód: kwantyl normalny nie rośnie przy małym `t`
+  tak jak kwantyl t-Studenta, więc z `t_min = 2` metoda staje po 2–3 drzewach, gdy ich
+  wyjścia są przypadkiem bliskie (w próbnym przebiegu `agree_full` 0,80–0,94 przy
+  `pi = 0,98`). Dokument wymaga tylko `t_min >= 2`; wartość domyślna jest decyzją kodu.
+- `fpc` (`GleeRegression`): poprawka na populację skończoną.
+- `order`, `seed`: jak w rozdz. 3.
+- Domyślne nazwy: `IBREG_pi98_d5` (z `delta = 5`), `GLEEREG_pi98_ds0.05` (z `delta_std`).
+- `pi = 1` daje nieskończony kwantyl, czyli metodę, która nigdy nie przerywa.
+
+Założenie obu wariantów: wyjścia drzew dla ustalonej próbki są w przybliżeniu niezależne
+i normalne. `pi` nie jest gwarancją dla danych, więc `agree_full` trzeba mierzyć.

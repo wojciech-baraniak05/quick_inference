@@ -58,3 +58,30 @@ Wynik w układzie pliku wyników ([[storage]]): wiersz na (scenariusz, metoda).
   spłaszczony wierszami, `float32`) i `proba_classes` (`rf.classes_`).
 
 Wołane przez [[suite#add]].
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### Benchmark — jeden las, jeden zbiór testowy
+
+Benchmark nie liczy metryk: zbiera dane surowe, które idą do pliku wyników ([[storage#Plik wyników|storage: Plik wyników]]).
+Metryki liczy z pliku `analysis/` ([[metrics#Analiza — metryki z pliku wyników|metrics: Analiza — metryki z pliku wyników]]).
+
+- Tryb `batch` używa całego `X_test`, tryb `online` pierwszych `n_online` próbek.
+- `Benchmark` trzyma własne kopie tego, czego potrzebuje zapis: `names`, `T`, `classes`,
+  `pi_levels` (nazwa metody → `pi`), `deltas` (nazwa metody → `delta`). Są odświeżane na
+  początku `run()`, bo metody mogły dojść po utworzeniu benchmarku.
+- `release()` zwalnia las, dane uczące i `X_test`. `to_frame()` działa dalej, `run()`
+  zgłasza błąd.
+- `to_frame()` daje surowe wyniki w układzie pliku wyników: wiersz na (scenariusz, metoda),
+  skalarne metadane jako kolumny, `pi` i `delta` metody, `time_s` i tablice `y_true`,
+  `y_pred`, `n_used`. Listy i słowniki metadanych (`methods`, `deltas`) są pomijane, bo
+  opisują je wiersze i kolumny `pi`, `delta`.
+
+### Regresja w benchmarku
+
+`ForestMethods` rozpoznaje zadanie po typie lasu (`task`). Dla `RandomForestRegressor`
+`classes` jest pustą tablicą, `l = 0`, a `Y_pred` ma typ `float64`. `delta` metody (po
+`fit`) trafia do kolumny `delta` pliku wyników. Jest potrzebne, bo `delta_std` daje
+w każdym przebiegu inną tolerancję. Metryki regresji: rozdz. 9.6.

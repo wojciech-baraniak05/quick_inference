@@ -1,5 +1,6 @@
 """Metoda własna dla regresji: IB pruning z informatywnym a priori wariancji wyjść drzew
-(empiryczny Bayes na wariancjach wyjść out-of-bag). Opis: implementacja.md, rozdz. 12.2."""
+(empiryczny Bayes na wariancjach wyjść out-of-bag). Opis: docs/metody/Metody regresyjne.md, kod:
+docs/kod/methods/own_regression.md."""
 from typing import Literal, Self
 
 import numpy as np
@@ -65,7 +66,7 @@ class OwnRegression(SequentialRegression):
     dof: FloatArray             # ich stopnie swobody (liczba drzew out-of-bag - 1)
 
     def __init__(self, pi: float = 0.99, delta: float | None = None,
-                 delta_std: float | None = None, nu0: Nu0 = "auto", t_min: int = 2,
+                 delta_std: float | None = None, nu0: Nu0 = "auto", t_min: int | None = None,
                  n_prior: int | None = 20000, name: str | None = None,
                  order: Order = "fixed", seed: int | None = None,
                  calibrate: CalibMode | bool = "oob", n_calib: int | None = CALIB_ROWS) -> None:

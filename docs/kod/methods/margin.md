@@ -1,10 +1,12 @@
 ---
 tags: [moduł, methods, metoda]
 źródło: src/methods/margin.py
-aliases: [margin.py, MARGIN]
+aliases: [margin.py]
 ---
 
 # margin — `src/methods/margin.py`
+
+> Opis metody: [[Metoda MARGIN]]
 
 Wczesny stop oparty na **marginesie lasu** (Barbareschi, Emmanuele, DSN-W 2025). Inaczej
 niż pozostałe metody: **każda próbka dostaje tę samą liczbę drzew** `N* = T (mu + k sigma)`
@@ -88,7 +90,9 @@ MarginEarlyStop(k=0.0, ranking="mean_d_m", n_calib=20000, name=None, calib="oob"
 1. `super().fit(rf)`.
 2. Dane kalibracyjne: [[validation#val_predictions]] (`calib="val"`, wymaga `X_val`,
    `y_val`) albo [[#calibration_predictions]] (wymaga `X_train`, `y_train`).
-3. `order = rank_trees(...)`, `mu, sigma = margin_stats(...)`.
+3. `ranking_order = rank_trees(...)` (indeksy drzew od najważniejszego; nazwa inna niż
+   `order` metod z [[base#TreeOrder]], bo to tablica, a nie tryb kolejności),
+   `mu, sigma = margin_stats(...)`.
 4. [[#set_k]].
 
 ### set_k
@@ -99,3 +103,88 @@ Zmienia `k` bez ponownej kalibracji: liczy `n_star` ([[#n_trees_from_margin]])
 i ustawia `voters` na pierwsze `n_star` drzew rankingu. Nazwa metody się nie zmienia.
 
 Predykcja: [[base#FixedVoting]] na `voters`.
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+Barbareschi, Emmanuele, *A Margin Based Early-Stopping Approach for Random Forest
+Classifiers* (DSN-W 2025). Opis metody: [[Metoda MARGIN]].
+
+### Metoda
+
+Margines próbki `x` (rozdz. II-B artykułu):
+
+```
+M_x = (v_c - v_c*) / N
+```
+
+`v_c` to głosy klasy prawdziwej, `v_c*` głosy najczęściej wybieranej innej klasy, `N`
+liczba głosujących drzew. `M_x > 0` oznacza poprawną klasyfikację.
+
+Faza offline (rozdz. III-A), na zbiorze kalibracyjnym z etykietami:
+
+1. ranking drzew od najbardziej do najmniej istotnego,
+2. średnia `mu` i odchylenie standardowe `sigma` marginesu próbek poprawnie
+   sklasyfikowanych, a z nich `N* = N * (mu + k * sigma)`. Większe `k` to więcej drzew,
+   mniejsze to krótsza inferencja.
+
+Faza po wdrożeniu (rozdz. III-B): każdą próbkę ocenia `N*` pierwszych drzew rankingu,
+wynik to głosowanie większościowe tych drzew. Liczba drzew jest stała dla wszystkich
+próbek, dlatego klasa dziedziczy po `FixedVoting`, a nie po `SequentialPruning`.
+
+### Zbiór kalibracyjny — calibration_predictions
+
+W artykule zbiór kalibracyjny to połowa zbioru testowego. Tutaj są to domyślnie próbki
+uczące oceniane out-of-bag ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]), więc cały zbiór testowy zostaje do pomiaru, tak
+jak dla pozostałych metod. Skutek: margines jest dzielony przez liczbę drzew, które na
+próbkę głosowały (ok. 37% lasu), a nie przez `N`.
+
+`MarginEarlyStop(calib="val")` kalibruje się zamiast tego na zbiorze walidacyjnym
+(`val_predictions`, [[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]), bliżej artykułu: głosują wszystkie drzewa, `pred` nie ma
+wartości `-1`, a margines jest dzielony przez `T`. Zbiór testowy też zostaje cały, bo
+zbiór walidacyjny pochodzi z danych uczących ([[forest_methods#ForestMethods — metody jednego lasu|forest_methods: ForestMethods — metody jednego lasu]]). Nazwa: `MARGIN_k0_val`.
+
+Funkcja zwraca `(pred, y)`:
+
+- `pred[i, n]` to indeks klasy, na którą drzewo `i` głosuje dla próbki `n`, albo `-1`,
+  jeśli drzewo widziało tę próbkę przy uczeniu (nie głosuje). Typ `int16`, bo macierz ma
+  `T × n_calib` elementów.
+- `y[n]` to indeks klasy prawdziwej.
+- Zostają tylko próbki z co najmniej dwoma głosami: margines po usunięciu jednego drzewa
+  musi być określony.
+- `n_calib` ogranicza liczbę próbek (`None` = wszystkie).
+
+### Ranking drzew
+
+`rank_trees(pred, y, l, ranking)` zwraca indeksy drzew od najważniejszego. Remisy
+rozstrzyga kolejność lasu (sortowanie stabilne).
+
+- `"mean_d_m"`: malejąco według `margin_drop`. To kryterium MeanD-M (Yang i in.,
+  2012) użyte w eksperymentach artykułu: o ile średnio spada margines próbek, gdy to
+  jedno drzewo usuniemy z zespołu. Średnia jest po próbkach, na które drzewo głosuje;
+  drzewo bez głosów dostaje `-inf`.
+- `"accuracy"`: malejąco według trafności pojedynczego drzewa (`tree_accuracy`).
+- `"none"`: kolejność lasu.
+
+**Jak `margin_drop` unika pętli po parach (drzewo, próbka).** Skutek usunięcia
+drzewa zależy tylko od klasy, na którą głosowało. Wystarczy więc policzyć
+`drops[n, c]` = spadek marginesu próbki `n` po odjęciu jednego głosu od klasy `c`
+(`l` przebiegów po próbkach), a potem dla każdego drzewa uśrednić `drops[n, pred[i, n]]`
+po jego próbkach. Dla par, w których nikt nie głosował na `c`, wartość jest bez sensu,
+ale nigdy nie jest czytana.
+
+Ranking jest liczony raz, względem pełnego lasu. Wariant iteracyjny (ponowna ocena po
+każdym usunięciu) nie jest zaimplementowany.
+
+### Liczba drzew
+
+- `margin_stats(votes, y)`: „poprawnie sklasyfikowana” znaczy, że `argmax` głosów
+  (tak jak w `full_voting`) wskazuje klasę prawdziwą.
+- `n_trees_from_margin(T, mu, sigma, k)`: artykuł nie podaje zaokrąglenia; kod zaokrągla
+  w górę (zachowawczo: w razie wątpliwości jedno drzewo więcej) i ogranicza do `[1, T]`.
+- `set_k(k)` zmienia `k` i `n_star` bez ponownej kalibracji (artykuł: strojenie `k` po
+  wdrożeniu). Nazwa metody w wynikach zostaje taka, jak przy utworzeniu.
+
+Po `fit`: `order` (ranking), `mu`, `sigma`, `n_star`, `voters` (pierwsze `n_star` drzew
+rankingu).
