@@ -27,7 +27,9 @@ def table_path(T: int, l: int, pi: float) -> Path:
 
 @lru_cache(maxsize=None)
 def win_probability(t: Votes, T: int) -> float:
-    """P(klasa 0 ściśle wygra po T głosach | dotychczasowe głosy t) w modelu urny Polyi."""
+    """P(klasa 0 ściśle wygra po T głosach | dotychczasowe głosy t) w modelu urny Polyi.
+    Rywale (t[1:]) są zawsze posortowani malejąco: przy jednostajnym a priori wynik nie zależy
+    od ich kolejności, więc permutacje tego samego stanu dzielą jeden wpis w cache."""
     if sum(t) == T:
         return float(t[0] > max(t[1:]))
 
@@ -35,6 +37,7 @@ def win_probability(t: Votes, T: int) -> float:
     result = 0.0
     for i in range(len(t)):
         next_votes = t[:i] + (t[i] + 1,) + t[i + 1:]
+        next_votes = (next_votes[0],) + tuple(sorted(next_votes[1:], reverse=True))
         result += (t[i] + 1) / denominator * win_probability(next_votes, T)
     return result
 
@@ -43,7 +46,7 @@ def p_same(t: Iterable[int], T: int) -> float:
     """P(klasa prowadząca w t wygra też po wszystkich T głosach), wzór (8) z artykułu."""
     # głębokość rekurencji to ok. T, domyślny limit nie wystarcza dla dużych lasów
     sys.setrecursionlimit(max(sys.getrecursionlimit(), 3 * T + 100))
-    # klasa prowadząca na pozycji 0; sortowanie zmniejsza też liczbę stanów w cache
+    # klasa prowadząca na pozycji 0, rywale malejąco (taki stan zakłada win_probability)
     return win_probability(tuple(sorted(map(int, t), reverse=True)), T)
 
 

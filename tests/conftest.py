@@ -61,7 +61,7 @@ def three() -> Case:
 
 @pytest.fixture(scope="session")
 def five() -> Case:
-    """Pięć klas: za dużo stanów dla pełnych tablic IB / HYPER przy 51 drzewach."""
+    """Pięć klas: za dużo komórek dla pełnej tablicy HYPER przy 51 drzewach (MAX_CELLS)."""
     return _classification(5, np.array([-2, 0, 1, 5, 9]), seed=3, n_samples=1200)
 
 

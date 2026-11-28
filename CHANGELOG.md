@@ -32,6 +32,13 @@ literature methods are unchanged, except where the old behaviour was a bug.
   that loss; in HYPER it raises overall disagreement (to 2.6% on `hard_nonlinear`), in `own`
   it does not.
 
+### Performance
+- **IB table generation keeps rivals sorted in every recursion step**
+  (`ib_pruning.win_probability`). With the uniform prior the result does not depend on the
+  order of classes 1..l-1, so permutations of a state now share one cache entry. States:
+  4.78 M → 0.84 M for `T = 101, l = 4`, 21.2 M → 10.6 M for `T = 501, l = 3` (no change for
+  `l = 2`). Tables are identical, so the files in `data/tablice/` stay valid.
+
 ### Analysis
 - `agree_full_minclass` (worst class of the full forest) and `trees_min` in
   `analysis/metrics.py` and `analysis/evaluation.py`. In `analysis/binary.py` the per-class

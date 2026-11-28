@@ -34,14 +34,16 @@ Rekurencja:
 - inaczej: następny głos trafia do klasy `i` z prawdopodobieństwem
   `(t_i + 1) / (sum(t) + l)`, wynik to średnia ważona `win_probability` stanów następnych.
 
-`lru_cache` zapamiętuje stany — bez tego koszt byłby wykładniczy.
+`lru_cache` zapamiętuje stany — bez tego koszt byłby wykładniczy. Rywale `t[1:]` są
+w każdym stanie posortowani malejąco (też w stanach następnych), więc permutacje tego
+samego stanu dzielą jeden wpis w cache (patrz [[#win_probability(t, T) i p_same(t, T)]]).
 
 ### p_same
 ```python
 def p_same(t, T) -> float
 ```
 Wzór (8) z artykułu: P(klasa prowadząca w `t` wygra też po wszystkich `T` głosach).
-Sortuje `t` malejąco (lider na pozycji 0, mniej różnych stanów w cache) i woła
+Sortuje `t` malejąco (lider na pozycji 0, rywale malejąco, jak zakłada rekurencja) i woła
 [[#win_probability]]. Podnosi limit rekurencji do `3T + 100` (głębokość ~`T`).
 
 ### generate_table
@@ -123,13 +125,32 @@ liczony raz.
 
 `p_same(t, T)` to wzór (8) z artykułu: prawdopodobieństwo, że klasa prowadząca w `t`
 wygra też pełne głosowanie. Sortuje `t` malejąco, żeby klasa prowadząca była na pozycji
-0. Wynik nie zależy od kolejności klas, a sortowanie zmniejsza liczbę stanów w cache.
+0.
+
+**Rywale posortowani w każdym kroku.** Przy jednostajnym a priori klasy 1..l-1 są
+nierozróżnialne: wagi gałęzi `(t_i + 1) / (sum(t) + l)` i warunek końcowy
+`t[0] > max(t[1:])` nie zależą od kolejności rywali, więc (indukcja od warstwy `T`)
+`win_probability((t0, *rest))` jest takie samo dla każdej permutacji `rest`. Dlatego
+`win_probability` sortuje rywali także w stanach następnych: np. `(1, 0, 1)` staje się
+`(1, 1, 0)` i jest liczone raz, a obie gałęzie dodają swoje wagi. Klasa 0 zostaje na
+miejscu — to klasa, dla której liczymy szansę, nie musi w trakcie rekurencji prowadzić.
+Liczba stanów spada ok. `(l-1)!` razy (dla `l = 2` bez zmian):
+
+| | stany bez sortowania | z sortowaniem |
+|---|---|---|
+| `T = 101`, `l = 4` | 4,78 mln | 0,84 mln |
+| `T = 101`, `l = 5` | 101 mln | ok. 4,9 mln |
+| `T = 501`, `l = 3` | 21,2 mln | 10,6 mln |
+
+Tablice wychodzą identyczne (różnice `p` rzędu `1e-16`, kolejność sumowania). W HYPER ta
+sztuczka nie działa (a priori odróżnia klasy), ale `hyper_table` i tak nie używa tej
+rekurencji.
 
 Dwie rzeczy techniczne:
 
 - głębokość rekurencji to ok. `T`, dlatego `p_same` podnosi `sys.setrecursionlimit`,
-- cache trzyma wszystkie odwiedzone stany (dla `T = 501`, `l = 3` ok. 21 mln, szacunkowo
-  kilka GB pamięci), dlatego `generate_table` na końcu woła `cache_clear()`.
+- cache trzyma wszystkie odwiedzone stany (dla `T = 501`, `l = 3` ok. 10,6 mln, szacunkowo
+  ponad 2 GB pamięci), dlatego `generate_table` na końcu woła `cache_clear()`.
 
 ### Dlaczego tablica ma l - 1 wymiarów
 
