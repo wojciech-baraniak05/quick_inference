@@ -1,0 +1,75 @@
+# Szybkie sprawdzenie klasyfikacji binarnej: jeden zbiór (binary_check), jeden seed, każda
+# metoda w podstawowym wariancie. Do sprawdzenia, czy wszystko się liczy po zmianach w kodzie,
+# nie do wniosków. Wyniki w osobnym pliku. Uruchomienie z src/:
+#   python testing.py ../configs/binary_config_simple.toml
+# podsumowanie z katalogu głównego:
+#   python analysis/summary.py data/results/binary_simple.parquet
+# Pełne sprawdzenie metod: configs/binary_config_full.toml.
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = ["generated/binary/binary_check.parquet"]
+out_file = "results/binary_simple.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch", "online"]
+seeds = [1]
+test_size = 0.3
+# 10% całego zbioru na walidację, żeby sprawdzić też ścieżkę calib = "val" (drugi las,
+# uczony na 60% danych; pozostałe metody dostają las uczony na 70%)
+val_size = 0.1
+n_online = 200
+n_repeats = 2
+
+# rf_sklearn (rf.predict, soft voting) też w wynikach: kolumny agree_rf i speedup_vs_rf
+sklearn_soft_voting = true
+
+
+[forest]
+n_trees = 501
+max_depth = 5
+
+
+# ---------------------------------------------------------------------------
+# metody: każdy typ w wariancie podstawowym + po jednym wariancie calib = "val" i glee = true.
+# Warianty _pair pominięte: dla 2 klas dają te same predykcje co "full".
+# ---------------------------------------------------------------------------
+[[methods]]
+type = "full_voting"                # odniesienie dla agree_full
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98
+pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98
+pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_val
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand
+pi = 0.98
+
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98
+pi = 0.98
+lam = 0.5
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee
+pi = 0.98
+lam = 0.5
+glee = true

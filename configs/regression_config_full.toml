@@ -1,0 +1,156 @@
+# Pełne sprawdzenie metod regresyjnych: wszystkie 8 syntetycznych zbiorów regresyjnych,
+# 10 seedów i wszystkie warianty metod (kalibracja oob / normal / none, kolejność drzew, siła
+# a priori own_reg) oraz krzywa koszt - zgodność po pi. Liczy się długo.
+# Uruchomienie z src/:
+#   python testing.py ../configs/regression_config_full.toml
+# podsumowanie z katalogu głównego:
+#   python analysis/summary.py data/results/regression_full.parquet
+# Szybkie sprawdzenie: configs/regression_config_simple.toml.
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "regression"
+
+# 8 zbiorów regresyjnych; gas_turbine (cel NOX, kolumny year i CO pomijane) po dopisaniu
+# "real_data/regression"
+datasets = ["generated/regression"]
+out_file = "results/regression_full.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch", "online"]
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+test_size = 0.3
+val_size = 0.0                      # metody regresyjne nie mają calib = "val"
+n_online = 500
+n_repeats = 4
+
+# rf_sklearn (rf.predict lasu regresyjnego, średnia wyjść drzew) też w wynikach
+sklearn_soft_voting = true
+
+
+[forest]
+n_trees = 501
+max_depth = 5
+
+
+# ---------------------------------------------------------------------------
+# metody. Tolerancja delta_std = 0.05 (5% odchylenia standardowego y_train) we wszystkich
+# blokach, żeby warianty były porównywalne. Bloki tej samej metody z różnym pi dają krzywą
+# koszt - zgodność (python analysis/summary.py).
+# ---------------------------------------------------------------------------
+[[methods]]
+type = "full_averaging"             # odniesienie dla agree_full
+
+# --- ib_reg: przedział predykcyjny t-Studenta ---------------------------------
+[[methods]]
+type = "ib_reg"                     # IBREG_pi95_ds0.05
+pi = 0.95
+delta_std = 0.05
+
+[[methods]]
+type = "ib_reg"                     # IBREG_pi98_ds0.05
+pi = 0.98
+delta_std = 0.05
+
+[[methods]]
+type = "ib_reg"                     # IBREG_pi99_ds0.05
+pi = 0.99
+delta_std = 0.05
+
+[[methods]]
+type = "ib_reg"                     # IBREG_pi98_ds0.05_ncal: kalibracja na ścieżkach normalnych
+pi = 0.98
+delta_std = 0.05
+calibrate = "normal"
+
+[[methods]]
+type = "ib_reg"                     # IBREG_pi98_ds0.05_nocal: przedział wprost dla pi
+pi = 0.98
+delta_std = 0.05
+calibrate = "none"
+
+[[methods]]
+type = "ib_reg"                     # IBREG_pi98_ds0.05_rand: losowa kolejność drzew dla każdej
+pi = 0.98                           # próbki (batch wyraźnie wolniejszy)
+delta_std = 0.05
+order = "random"
+seed = 0
+
+# --- glee_reg: przedział normalny z poprawką na populację skończoną ----------
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi95_ds0.05
+pi = 0.95
+delta_std = 0.05
+
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi98_ds0.05
+pi = 0.98
+delta_std = 0.05
+
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi99_ds0.05
+pi = 0.99
+delta_std = 0.05
+
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi98_ds0.05_ncal
+pi = 0.98
+delta_std = 0.05
+calibrate = "normal"
+
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi98_ds0.05_nocal
+pi = 0.98
+delta_std = 0.05
+calibrate = "none"
+
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi98_ds0.05_rand
+pi = 0.98
+delta_std = 0.05
+order = "random"
+seed = 0
+
+# --- own_reg: IB z a priori wariancji wyjść z danych out-of-bag --------------
+[[methods]]
+type = "own_reg"                    # OWNREG_nuEB_pi95_ds0.05
+pi = 0.95
+delta_std = 0.05
+
+[[methods]]
+type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05: nu0 z empirycznego Bayesa
+pi = 0.98
+delta_std = 0.05
+
+[[methods]]
+type = "own_reg"                    # OWNREG_nuEB_pi99_ds0.05
+pi = 0.99
+delta_std = 0.05
+
+[[methods]]
+type = "own_reg"                    # OWNREG_nu5_pi98_ds0.05: stała siła a priori
+pi = 0.98
+delta_std = 0.05
+nu0 = 5
+
+[[methods]]
+type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_ncal
+pi = 0.98
+delta_std = 0.05
+calibrate = "normal"
+
+[[methods]]
+type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_nocal
+pi = 0.98
+delta_std = 0.05
+calibrate = "none"
+
+[[methods]]
+type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_rand
+pi = 0.98
+delta_std = 0.05
+order = "random"
+seed = 0
