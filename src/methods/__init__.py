@@ -4,7 +4,7 @@ from .base import FastRegTree, FastTree, FixedVoting, InferenceMethod, Sequentia
 from .glee import Glee
 from .hyper import Hyper
 from .ib_pruning import IBPruning, generate_table, stop_ib
-from .margin import MarginEarlyStop
+from .margin import MarginEarlyStop, MarginPi, MarginWorstCase
 from .own import Own
 from .own_regression import OwnRegression
 from .regression import (FullAveraging, GleeRegression, IBRegression, RegressionMethod,
@@ -14,7 +14,8 @@ from .registry import (FOREST_DATA, METHOD_TYPES, ForestData, build_method, buil
 from .voting import FullVoting, SklearnRF
 
 __all__ = ["InferenceMethod", "FastTree", "FastRegTree", "FixedVoting", "SequentialPruning",
-           "SklearnRF", "FullVoting", "IBPruning", "Hyper", "Glee", "MarginEarlyStop", "Own",
+           "SklearnRF", "FullVoting", "IBPruning", "Hyper", "Glee", "MarginEarlyStop",
+           "MarginPi", "MarginWorstCase", "Own",
            "RegressionMethod", "SequentialRegression", "SklearnRFReg", "FullAveraging",
            "IBRegression", "GleeRegression", "OwnRegression", "stop_ib", "generate_table",
            "METHOD_TYPES", "build_method", "build_methods", "FOREST_DATA", "ForestData",

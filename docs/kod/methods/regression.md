@@ -304,7 +304,7 @@ W `fit()` są liczone dla skalibrowanego poziomu `pi_adj` zamiast `pi` ([[calibr
   wyjścia są przypadkiem bliskie (w próbnym przebiegu `agree_full` 0,80–0,94 przy
   `pi = 0,98`). Dokument wymaga tylko `t_min >= 2`; wartość domyślna jest decyzją kodu.
 - `fpc` (`GleeRegression`): poprawka na populację skończoną.
-- `order`, `seed`: jak w rozdz. 3.
+- `order`, `seed`: jak w klasyfikacji ([[Opcje wspólne#order]]).
 - Domyślne nazwy: `IBREG_pi98_d5` (z `delta = 5`), `GLEEREG_pi98_ds0.05` (z `delta_std`).
 - `pi = 1` daje nieskończony kwantyl, czyli metodę, która nigdy nie przerywa.
 

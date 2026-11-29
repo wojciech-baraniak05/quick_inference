@@ -23,21 +23,39 @@ class FirstK(InferenceMethod):
     def _default_name(self) -> str:
         return f"FIRST_k{self.k}"
 
-    def predict_batch(self, X):
+    def _votes(self, X):
         X = self._X32(X)                           # float32 + kontrola kształtu, raz
         votes = np.zeros((len(X), self.l), dtype=int)
         rows = np.arange(len(X))
         for tree in self.trees[: self.k]:          # self.trees to lista FastTree
             votes[rows, tree.predict(X)] += 1      # indeks klasy, nie etykieta!
-        return self.classes[votes.argmax(axis=1)], np.full(len(X), min(self.k, self.T))
+        return votes
+
+    def predict_batch(self, X):
+        votes = self._votes(X)
+        return self.classes[votes.argmax(axis=1)], votes.sum(axis=1)
 
     def predict_one(self, x):
         y, n = self.predict_batch(x)
         return y[0], n[0]
+
+    # rozkład głosów odpytanych drzew: benchmark woła je przy save_proba = true
+    def predict_proba_batch(self, X):
+        votes = self._votes(X)
+        return votes / votes.sum(axis=1, keepdims=True)
+
+    def predict_proba_one(self, x):
+        return self.predict_proba_batch(x)[0]
 ```
 
 **Kontrakt.** `predict_batch(X) -> (y_pred, n_used)` i `predict_one(x) -> (y, n_used)`,
-gdzie `n_used` to liczba odpytanych drzew. `fit(rf, X_train=None, y_train=None, X_val=None,
+gdzie `n_used` to liczba odpytanych drzew. W klasyfikacji przy `benchmark.save_proba = true`
+(domyślnie) benchmark woła też `predict_proba_batch(X) -> (n, l)` i
+`predict_proba_one(x) -> (l,)`: rozkład głosów odpytanych drzew, liczony poza pomiarem
+czasu; jego argmax musi być równy predykcji (inaczej `RuntimeError`,
+[[forest_methods#run]]). Bez tych metod `InferenceMethod` zgłasza `NotImplementedError`,
+więc podklasa `InferenceMethod` musi je dopisać albo przebieg ustawić `save_proba = false`;
+`FixedVoting` i `SequentialPruning` mają je gotowe. `fit(rf, X_train=None, y_train=None, X_val=None,
 y_val=None)` z klasy bazowej ustawia `self.trees` (lista [[base#FastTree]] — **nie**
 estymatory scikit-learn; `tree.predict` zwraca indeksy klas), `self.classes`, `self.T`,
 `self.l`. Nadpisz `fit` (wołając `super().fit(rf)`), jeśli metoda potrzebuje

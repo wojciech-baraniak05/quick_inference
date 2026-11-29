@@ -14,6 +14,8 @@ flowchart LR
     registry --> base
     ib_pruning & hyper & glee & margin & own & regression & voting --> base
     hyper & margin --> oob & validation
+    own_regression --> regression
+    regression --> calibration & oob
   end
   subgraph benchmarking [src/benchmarking]
     data
@@ -66,9 +68,11 @@ flowchart LR
 ## Diagram sekwencji
 
 `src/testing.py` dla domyślnego `config.toml` (`task = "classification"`,
-`datasets = ["generated/binary"]`, seedy 1–3, `batch` i `online`, 501 drzew,
-`max_depth = 5`, siedem metod: `rf_sklearn`, `full_voting`, `IB_pi98`, `HYPER_pi98`,
-`GLEE_pi98_rand`, `MARGIN_k0`, `OWN_lam0.5_pi98`).
+`datasets = ["generated/binary"]`, seedy 1–10, `batch` i `online`, 501 drzew,
+`max_depth = 5`, dziewięć metod: `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`,
+`MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee`;
+`rf_sklearn` jest wyłączony przez `sklearn_soft_voting = false`, a `val_size = 0`, więc
+jest jeden las na seed).
 
 ```mermaid
 sequenceDiagram
@@ -76,13 +80,13 @@ sequenceDiagram
   participant R as methods<br/>registry
   participant D as benchmarking<br/>data
   participant F as ForestMethods
-  participant M as InferenceMethod<br/>×7
+  participant M as InferenceMethod<br/>×9
   participant B as Benchmark
   participant S as BenchmarkSuite
 
   Note over T: import config<br/>config.py czyta config.toml (tomllib)<br/>do TASK, DATASETS, SEEDS, MODES,<br/>N_TREES, MAX_DEPTH, METHODS …
   T->>R: build_methods(METHODS, SKLEARN_SOFT_VOTING, TASK)
-  R-->>T: 7 niedopasowanych metod (walidacja configu)
+  R-->>T: 9 niedopasowanych metod (walidacja configu)
   T->>D: find_datasets(DATASETS)
   D-->>T: ścieżki data/generated/binary/*.parquet
   T->>S: BenchmarkSuite(out_file = data/results/binary.parquet)
@@ -90,7 +94,7 @@ sequenceDiagram
   loop każdy plik .parquet
     T->>D: load_dataset(path, DROP_COLUMNS)
     D-->>T: X, y
-    loop każdy seed 1, 2, 3
+    loop każdy seed 1 … 10
       T->>T: train_test_split(test_size = 0.3, seed)
       opt val_size > 0
         T->>T: train_test_split(X_train, val_size / (1 - test_size), seed)
@@ -98,21 +102,25 @@ sequenceDiagram
       end
       T->>D: train_forest(X_train, y_train, 501, 5, seed, TASK)
       D-->>T: rf (RandomForestClassifier)
-      T->>F: ForestMethods(rf, X_train, y_train, X_val, y_val)
       T->>R: build_methods(...)
       R-->>T: nowe instancje metod
+      T->>F: ForestMethods(rf, [], X_train, y_train, X_val, y_val)
       loop każda metoda
         T->>F: add_method(method)
         F->>M: fit(rf, X_train, y_train, X_val, y_val)
-        Note over M: IB czyta data/tablice/T501_L2_pi98.npz<br/>HYPER, OWN, MARGIN kalibrują się na głosach OOB<br/>(calib = "val": na X_val, y_val)<br/>GLEE liczy tablicę z T i pi
+        Note over M: IB czyta data/tablice/T501_L2_pi98.npz<br/>HYPER, OWN, MARGIN* kalibrują się na głosach OOB<br/>(calib = "val": na X_val, y_val)<br/>GLEE liczy tablicę z T i pi
         M-->>F: dopasowana metoda z progami stopu
       end
-      T->>B: Benchmark(m, X_test, y_test, metadane, N_ONLINE, N_REPEATS)
+      T->>B: Benchmark(m, X_test, y_test, metadane, N_ONLINE, N_REPEATS, SAVE_PROBA)
       T->>B: run(MODES)
       loop scenariusz batch, online
-        B->>F: run(pierwsze n wierszy X_test, mode, n_repeats)
+        B->>F: run(pierwsze n wierszy X_test, mode, n_repeats, proba)
         F->>M: predict_batch(X) albo predict_one(x)
         M-->>F: y_pred, n_used
+        opt save_proba (klasyfikacja)
+          F->>M: predict_proba_batch(X) albo predict_proba_one(x), poza pomiarem czasu
+          M-->>F: rozkład głosów odpytanych drzew
+        end
         F-->>B: Y_pred, N_used, times
       end
       T->>B: release()
@@ -154,6 +162,7 @@ sequenceDiagram
 | `rf` | [[data#train_forest]] na `X_train, y_train` | `ForestMethods`, potem `fit` każdej metody |
 | progi stopu (`threshold`, `voters`) | `fit` metody: IB z pliku `.npz`, HYPER / OWN / MARGIN z predykcji OOB na `X_train` (albo na `X_val`), GLEE z `T` i `pi` | `predict_batch` / `predict_one` |
 | `Y_pred, N_used, times` (wiersz na metodę) | [[forest_methods#run]] na `X_test` | [[benchmark#to_frame]] |
+| rozkład głosów `proba` (klasyfikacja, `save_proba = true`) | [[forest_methods#run]] po pomiarze czasu: `predict_proba_batch` / `predict_proba_one` | [[benchmark#to_frame]] (kolumny `y_proba`, `proba_classes`) |
 | surowe wiersze | `Benchmark.to_frame()` | [[storage#store_runs]] → plik `.parquet` |
 | tabela metryk | [[metrics#compute_metrics]] z pliku | [[summary]], własna analiza |
 
@@ -166,6 +175,7 @@ Każda metoda dziedziczy po [[base#InferenceMethod]]:
 | `fit(rf, X_train, y_train, X_val, y_val)` | przygotowanie do lasu (drzewa, tablice progów, kalibracja) |
 | `predict_batch(X)` | `(y_pred, n_used)` dla macierzy próbek |
 | `predict_one(x)` | `(etykieta, n_used)` dla jednej próbki `(1, n_cech)` |
+| `predict_proba_batch(X)`, `predict_proba_one(x)` | klasyfikacja: rozkład głosów odpytanych drzew, tylko do metryk (`save_proba`) |
 
 `n_used` to liczba drzew odpytanych dla próbki — z niej liczony jest koszt (`trees_frac`).
 
@@ -178,7 +188,10 @@ classDiagram
   InferenceMethod <|-- SklearnRF
   InferenceMethod <|-- RegressionMethod
   FixedVoting <|-- FullVoting
-  FixedVoting <|-- MarginEarlyStop
+  FixedVoting <|-- RankedVoting
+  RankedVoting <|-- MarginEarlyStop
+  RankedVoting <|-- MarginPi
+  RankedVoting <|-- MarginWorstCase
   SequentialPruning <|-- IBPruning
   SequentialPruning <|-- Hyper
   SequentialPruning <|-- Glee

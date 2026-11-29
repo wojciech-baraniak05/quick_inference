@@ -30,6 +30,8 @@ NAME_SUFFIX: dict[str, dict[str, str]] = {
     "prior_balance": {"none": "", "balanced": "_bal"},
     "interval": {"wald": "", "exact": "_cp"},
     "calib": {"oob": "", "val": "_val"},
+    "ranking": {"mean_d_m": "", "accuracy": "_acc", "none": "_norank"},
+    "rule": {"quantile": "", "normal": "_norm"},
     "order": {"fixed": "", "shuffled": "_shuf", "random": "_rand"},
     "calibrate": {"oob": "", "normal": "_ncal", "none": "_nocal"},
 }

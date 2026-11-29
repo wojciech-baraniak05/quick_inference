@@ -14,13 +14,16 @@ Zbiera **surowe** wyniki: predykcje, liczby odpytanych drzew i czasy. Metryk nie
 
 ### Benchmark — konstruktor
 ```python
-Benchmark(models: ForestMethods, X_test, y_test, metadata=None, n_online=500, n_repeats=1)
+Benchmark(models: ForestMethods, X_test, y_test, metadata=None, n_online=500, n_repeats=1,
+          save_proba=True)
 ```
 - `n_online = min(n_online, n_test)`.
 - [[#_snapshot_methods]].
 - `metadata` z [[testing]] uzupełniana o `task, T, l, n_test, n_online, n_repeats,
   methods, date` (ISO, z dokładnością do sekund).
-- Puste słowniki wyników `Y_pred`, `N_used`, `times` (klucz = scenariusz).
+- `save_proba` — czy `run` liczy też rozkład głosów (klasyfikacja, poza pomiarem czasu,
+  [[forest_methods#run]]).
+- Puste słowniki wyników `Y_pred`, `N_used`, `times`, `proba` (klucz = scenariusz).
 
 ### _snapshot_methods
 Zapisuje nazwy metod, `pi_levels` (nazwa → `pi`, tylko metody z `pi`) i `deltas`
@@ -84,4 +87,4 @@ Metryki liczy z pliku `analysis/` ([[metrics#Analiza — metryki z pliku wynikó
 `ForestMethods` rozpoznaje zadanie po typie lasu (`task`). Dla `RandomForestRegressor`
 `classes` jest pustą tablicą, `l = 0`, a `Y_pred` ma typ `float64`. `delta` metody (po
 `fit`) trafia do kolumny `delta` pliku wyników. Jest potrzebne, bo `delta_std` daje
-w każdym przebiegu inną tolerancję. Metryki regresji: rozdz. 9.6.
+w każdym przebiegu inną tolerancję. Metryki regresji: [[metrics#method_metrics]].

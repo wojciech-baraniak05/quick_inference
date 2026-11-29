@@ -54,7 +54,7 @@ dla każdego pliku:
             [methods_for_forest(...)]
             m = ForestMethods(rf, [], X_f, y_f, X_v, y_v)
             m.add_method(...) dla każdej metody  # fit
-            b = Benchmark(m, X_test, y_test, metadata, n_online, n_repeats)
+            b = Benchmark(m, X_test, y_test, metadata, n_online, n_repeats, save_proba)
             b.run(MODES); b.release(); suite.add(b)
 ```
 

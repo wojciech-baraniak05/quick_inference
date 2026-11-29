@@ -9,7 +9,7 @@ Te ustawienia działają tak samo w kilku metodach: kolejność drzew (`order`),
 wielu klas (`multiclass`, w HYPER / OWN z `rivals`) i źródło danych kalibracyjnych (`calib`). Pochodzą z dokumentu
 projektu, nie z artykułów metod.
 
-| Opcja | IB | HYPER | GLEE | MARGIN | OWN | `*_reg` |
+| Opcja | IB | HYPER | GLEE | MARGIN, MARGINPI, MARGINWC | OWN | `*_reg` |
 |---|---|---|---|---|---|---|
 | `order`, `seed` | ✓ | ✓ | ✓ (domyślnie `random`) | — | ✓ | ✓ |
 | `multiclass` | ✓ | ✓ | zawsze `k = 2` | — (dowolne `l`) | ✓ | — |
@@ -30,7 +30,8 @@ W jakiej kolejności próbka odpytuje drzewa.
 **Dlaczego domyślnie `fixed`.** Model urny zakłada, że kolejne głosy są wymienialne.
 Drzewa lasu losowego są uczone niezależnie, więc ich kolejność w lesie jest już losowa.
 Sortowanie drzew np. po trafności złamałoby to założenie (dlatego MARGIN, który sortuje,
-nie ma `pi`). Wyjątek to GLEE: jego przedział opisuje losową próbę drzew dla każdej
+nie korzysta z modelu urny; MARGINPI i MARGINWC mają `pi`, ale `N*` dobierają na zbiorze
+kalibracyjnym dla rankingu). Wyjątek to GLEE: jego przedział opisuje losową próbę drzew dla każdej
 próbki (algorytm 2 artykułu), więc domyślnie ma `random` i `seed = 0`.
 
 **Pułapka `random`.** Generator losowy jest tworzony w `fit` i zużywany przez kolejne

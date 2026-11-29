@@ -11,7 +11,8 @@ import pytest
 from sklearn.metrics import average_precision_score
 
 from benchmarking import Benchmark, ForestMethods, proba_matrix, run_columns, store_runs
-from methods import FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, Own
+from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
+                     MarginWorstCase, Own)
 from methods.base import FixedVoting
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
@@ -23,7 +24,8 @@ def methods_for(case):
     return [FullVoting(), IBPruning(pi=0.95, multiclass="pair"), Hyper(pi=0.95),
             Glee(pi=0.95), Glee(pi=0.95, order="fixed"),
             IBPruning(pi=0.95, multiclass="pair", order="shuffled", seed=3),
-            MarginEarlyStop(k=0.0), Own(pi=0.95, lam=0.5)]
+            MarginEarlyStop(k=0.0), MarginPi(pi=0.95), MarginWorstCase(pi=0.95),
+            MarginWorstCase(rule="normal"), Own(pi=0.95, lam=0.5)]
 
 
 @pytest.mark.parametrize("case_name", ["binary", "three"])

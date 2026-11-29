@@ -10,8 +10,9 @@ aliases: [oob.py, out-of-bag]
 
 Predykcje **out-of-bag** na danych uczących lasu: dla każdej próbki uczącej głosują tylko
 drzewa, które jej nie widziały (nie było jej w ich bootstrapie). Dane kalibracyjne dla
-[[hyper#Hyper]], [[own#Own]], [[margin#MarginEarlyStop]] i [[own_regression#OwnRegression]] przy
-`calib = "oob"`. Alternatywa: [[validation]].
+[[hyper#Hyper]], [[own#Own]], metod MARGIN ([[margin#RankedVoting]]: `MarginEarlyStop`,
+`MarginPi`, `MarginWorstCase`) i [[own_regression#OwnRegression]] przy `calib = "oob"`, a w regresji
+także dla kalibracji `pi_adj` (`calibrate = "oob"`, [[calibration]]). Alternatywa: [[validation]].
 
 ## sample_rows
 ```python
@@ -68,7 +69,7 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 
 Każdą próbkę uczącą oceniają tylko drzewa, które jej nie widziały przy uczeniu. Daje to
 nieobciążone głosy lasu bez osobnego zbioru walidacyjnego. Korzystają z tego `Hyper`
-(głosy) i `MarginEarlyStop` (predykcje każdego drzewa osobno). Obie metody (i `Own`) mają
+(głosy) i metody MARGIN (predykcje każdego drzewa osobno). Wszystkie one (i `Own`) mają
 parametr `calib`: `"oob"` (domyślnie) albo `"val"`, czyli zbiór walidacyjny (koniec
 rozdziału).
 
@@ -76,9 +77,9 @@ rozdziału).
   okazji sprawdza dwie rzeczy: że las był uczony z `bootstrap=True` oraz że `X_train` ma
   tyle wierszy, na ilu uczono las. Druga kontrola łapie pomyłkowe podanie innego zbioru.
   `seed` jest domyślnie 0 w obu metodach, więc przy tym samym `n` `Hyper`
-  i `MarginEarlyStop` dostają te same wiersze.
+  i metody MARGIN dostają te same wiersze.
 - `oob_predictions(rf, X_train, rows)` jest generatorem po drzewach. Dla każdego drzewa
-  zwraca `oob` (pozycje **w `wiersze`**, nie w `X_train`, których drzewo nie widziało)
+  zwraca `oob` (pozycje **w `rows`**, nie w `X_train`, których drzewo nie widziało)
   i przewidziane dla nich indeksy klas.
 - `oob_votes` sumuje te predykcje do macierzy głosów `(n, l)`.
 - Dla lasu regresyjnego `oob_predictions` zwraca wyjścia drzew zamiast indeksów klas,

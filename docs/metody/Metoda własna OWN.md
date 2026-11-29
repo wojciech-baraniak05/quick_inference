@@ -93,6 +93,7 @@ To metoda własna, więc zamiast „różnic względem artykułu” — co jest 
 
 ## W kodzie
 
-- [[own]] — `Own` (nadpisuje `_adjust_prior`, `_adjust_threshold`)
+- [[own]] — `Own` (nadpisuje `_adjust_prior`, a dla reguły GLEE `fit`, `_stop_batch`,
+  `_stop_one`)
 - [[hyper#uniform_prior]], [[hyper#Hyper]] — reszta mechaniki
 - [[glee#glee_table]] — reguła GLEE

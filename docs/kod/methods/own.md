@@ -49,8 +49,9 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 
 ### Own — HYPER z a priori zmieszanym z jednostajnym
 
-Klasa dziedziczy po `Hyper` i zmienia dwa miejsca (`_adjust_prior`, `_adjust_threshold`); model urny,
-rekurencja i odczyt tablicy zostają bez zmian.
+Klasa dziedziczy po `Hyper` i nadpisuje `_adjust_prior` (mieszanie a priori), a dla
+`glee=True` także `fit`, `_stop_batch` i `_stop_one` (reguła GLEE obok reguły HYPER);
+model urny, rekurencja i odczyt tablicy zostają bez zmian.
 
 **A priori** (wzór (9) dokumentu):
 
@@ -81,5 +82,5 @@ ufności reguły GLEE, `min_votes` i `interval` jak w `Glee` (`interval = "exact
 `prior_balance` działa jak w `Hyper` ([[hyper#Szczegóły implementacji|hyper: Szczegóły implementacji]], przyrostek `_bal`); mieszanie z rozkładem
 jednostajnym dotyczy a priori już zważonego.
 
-Domyślne nazwy: `OWN_lam0.5_pi98`, z przyrostkami `_glee`, `_top{k}`, `_id`, `_bal`, `_val`,
-`_shuf`/`_rand`.
+Domyślne nazwy: `OWN_lam0.5_pi98`, z przyrostkami `_glee` (`_glee_cp`), `_top{k}`, `_id`,
+`_mass`, `_bal`, `_val`, `_shuf`/`_rand`.

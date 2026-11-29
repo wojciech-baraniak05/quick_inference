@@ -102,7 +102,7 @@ wartościami domyślnymi.
 
 ## Zbiór walidacyjny
 
-`calib = "val"` (w `hyper`, `own`, `margin`, [[Opcje wspólne#calib]]) potrzebuje
+`calib = "val"` (w `hyper`, `own`, `margin`, `margin_pi`, `margin_wc`, [[Opcje wspólne#calib]]) potrzebuje
 `val_size > 0`; bez tego metoda jest pomijana z komunikatem.
 
 - `val_size` to część **całego** zbioru odkładana z danych uczących **przed** treningiem
@@ -122,8 +122,11 @@ wartościami domyślnymi.
 
 | Plik | Co zawiera |
 |---|---|
-| `config.toml` | domyślny: `rf_sklearn`, `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `OWN_lam0.5_pi98` na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, seedy 1–3) + bloki regresyjne |
-| `configs/classification_all.toml` | pełny przebieg klasyfikacji: wszystkie metody i warianty (IB full / top2 / random, HYPER full / top2 / val, GLEE, MARGIN oob / val, OWN zwykły / GLEE / top2) na wszystkich binarnych i wieloklasowych zbiorach syntetycznych, 10 seedów, `val_size = 0.1`, drzewa bez limitu głębokości dla dwóch zbiorów `*_multi_features`. Warianty `full` są pomijane dla zbiorów z 4+ klasami; pokrywają je warianty `_top2` |
-| `configs/classification_quick.toml` | te same metody co `classification_all.toml`, ale tylko trzy zbiory (binarny, wieloklasowy, wiele klas) i pięć seedów; wyniki w osobnym pliku |
+| `config.toml` | domyślny: `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee` na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, bez limitu dla `binary_multi_features`, seedy 1–10, `n_repeats = 4`, bez `rf_sklearn` i bez zbioru walidacyjnego) + wyłączone warianty (`enabled = false`) i bloki regresyjne |
+| `configs/classification_all.toml` | pełny przebieg klasyfikacji: wszystkie metody i warianty (IB full / top-k / random, HYPER full / top-k / val, GLEE, MARGIN oob / val, MARGINPI oob / val, MARGINWC oob / val / normal, OWN zwykły / GLEE / top-k) na wszystkich binarnych i wieloklasowych zbiorach syntetycznych, jeden seed (`seeds = [1]`), `val_size = 0.1`, `rf_sklearn`, drzewa bez limitu głębokości dla dwóch zbiorów `*_multi_features`. Warianty `full` są pomijane dla zbiorów z 4+ klasami; pokrywają je warianty top-k |
+| `configs/classification_quick.toml` | te same metody co `classification_all.toml`, ale tylko trzy zbiory (`binary_check`, `multi_check`, `multi_many_classes`) i pięć seedów; wyniki w osobnym pliku |
+| `configs/binary_config_full.toml`, `configs/multiclass_config_full.toml` | pełny przebieg jednej grupy zbiorów: 10 seedów, `val_size = 0.1`, `rf_sklearn`, warianty kolejności (`shuffled`, `random`), `_val`, `_mass`, `_bal`, GLEE `fixed` / `_cp`, OWN `_glee_cp`; w binarnym także MARGINPI i MARGINWC, w wieloklasowym warianty top-k |
+| `configs/regression_config_full.toml` | regresja: `ib_reg`, `glee_reg`, `own_reg` dla `pi` 0,95 / 0,98 / 0,99, kalibracja `_ncal` / `_nocal`, kolejność `random`, `own_reg` z `nu0 = 5`; 10 seedów |
+| `configs/*_config_simple.toml` (binary, multiclass, regression) | szybkie sprawdzenie: jeden zbiór `*_check`, jeden seed, podstawowe metody |
 
 Zobacz też: [[config]] (kod), [[registry]] (bloki `[[methods]]` → obiekty).

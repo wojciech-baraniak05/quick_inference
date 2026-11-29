@@ -7,8 +7,8 @@ aliases: [evaluation.py]
 # evaluation — `analysis/evaluation.py`
 
 Metryki dokumentu wymagań (WF-05, WF-06) i kalibracja progów (warunek WF-07) liczone
-z pliku wyników. Używane przez [[report]]; nie zależy od matplotlib. Ustawia `sys.path`
-tak jak [[binary]] (`src` na początku), więc korzysta z [[metrics]] (`REF_*`),
+z pliku wyników. Używane przez [[report]]; nie zależy od matplotlib. `src` trafia na `sys.path` przez
+`analysis/paths.py`, więc korzysta z [[metrics]] (`REF_*`),
 [[tradeoff]] (`method_family`) i [[storage]] (`run_columns`).
 
 | Stała | Wartość |

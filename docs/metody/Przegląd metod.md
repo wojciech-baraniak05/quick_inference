@@ -33,6 +33,8 @@ względem oryginału → Czego się spodziewać → W kodzie**.
 | [[Metoda HYPER]] | `hyper` | jak IB, ale a priori składu głosów szacowane z danych | różna | `X_train` (OOB) albo `X_val` | 2–3 (`multiclass = k`: dowolnie) | Soto i in., NIPS 2016 |
 | [[Metoda GLEE]] | `glee` | dolna granica przedziału ufności dla odsetka głosów lidera > 0,5 | różna, min. 15 | brak | dowolnie | Basilico i in. (COMET), ICDM 2011 |
 | [[Metoda MARGIN]] | `margin` | stała liczba `N*` najlepszych drzew z rankingu | **stała** | `X_train`, `y_train` (OOB) albo `X_val`, `y_val` | dowolnie | Barbareschi, Emmanuele, DSN-W 2025 |
+| [[Metoda MARGIN#Wariant własny: MARGINPI|MARGINPI]] | `margin_pi` | jak MARGIN, ale `N*` to najmniejsza liczba drzew rankingu ze zgodnością z pełnym lasem ≥ `pi` na kalibracji | **stała** | jak MARGIN | dowolnie | wariant własny |
+| [[Metoda MARGIN#Wariant własny: MARGINWC|MARGINWC]] | `margin_wc` | jak MARGIN, ale `N*` z pesymistycznego marginesu: decyzja ≥ `pi` próbek przetrwa dowolny podzbiór `N*` drzew (albo wzór `T(1 − μ + kσ)`) | **stała** | jak MARGIN | dowolnie | wariant własny |
 | [[Metoda własna OWN]] | `own` | HYPER z a priori zmieszanym z jednostajnym, opcjonalnie + GLEE | różna | jak HYPER | 2–3 (`multiclass = k`: dowolnie) | metoda własna (dokument projektu) |
 | [[Metody regresyjne]] | `ib_reg`, `glee_reg`, `own_reg` | średnia pełnego lasu z ufnością `pi` nie dalej niż `delta` od bieżącej | różna | `glee_reg`/`ib_reg`: OOB do kalibracji; `own_reg`: OOB | regresja | dokument projektu |
 
@@ -48,7 +50,8 @@ kalibracyjny): [[Opcje wspólne]].
 - *Przedział ufności* — GLEE i metody regresyjne: przybliżenie normalne (albo t-Studenta)
   dla odsetka głosów / średniej. Też tablica, ale nie wymaga danych.
 - *Budżet stały* — MARGIN: w ogóle nie patrzy na głosy próbki; kalibruje raz, ile drzew
-  wystarczy średnio.
+  wystarczy średnio (MARGINPI: ile wystarczy do zgodności `pi`, MARGINWC: z najgorszego
+  przypadku).
 
 **Ile wiedzy z danych.** IB i GLEE nie używają danych (tylko `T` i `pi`). HYPER i OWN
 szacują z danych rozkład „jak bardzo las bywa jednomyślny”, więc stają wcześniej, ale
@@ -56,7 +59,8 @@ ich `pi` jest **średnią** po próbkach, a nie gwarancją dla każdej. MARGIN p
 etykiet.
 
 **Co znaczy `pi`.** Metody o tym samym `pi` dają różne gwarancje (IB: dla każdej próbki
-w ramach modelu, HYPER/OWN: średnio, GLEE: w przybliżeniu normalnym, MARGIN: brak `pi`).
+w ramach modelu, HYPER/OWN: średnio, GLEE: w przybliżeniu normalnym, MARGIN: brak `pi`,
+MARGINPI / MARGINWC: zgodność zmierzona na zbiorze kalibracyjnym).
 Uczciwe porównanie to **koszt przy tej samej zgodności** (`agree_full`), patrz
 [[tradeoff]] i [[Badania#Jak czytać wyniki]].
 
@@ -68,5 +72,5 @@ Uczciwe porównanie to **koszt przy tej samej zgodności** (`agree_full`), patrz
 | chcę jak najmniej drzew, dane zbalansowane, dużo danych uczących | HYPER |
 | kompromis HYPER ↔ IB, mało danych albo klasa rzadka | OWN (`lam = 0.5`, ewentualnie `prior_balance = "balanced"`) |
 | dużo klas, brak danych uczących, prosta reguła | GLEE |
-| sprzęt wymaga stałego czasu predykcji | MARGIN |
+| sprzęt wymaga stałego czasu predykcji | MARGIN; z zadaną zgodnością: MARGINPI |
 | las regresyjny | `ib_reg` (bezpieczny), `own_reg` (mniej drzew, gwarancja średnia) |
