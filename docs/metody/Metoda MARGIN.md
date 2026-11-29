@@ -45,7 +45,7 @@ stopu, więc czas jest stały i przewidywalny (`trees_mean = trees_median = tree
 | Parametr | Domyślnie | Co zmienia | Więcej drzew, gdy… | Przyrostek nazwy | Źródło |
 |---|---|---|---|---|---|
 | `k` | `0.0` | przesunięcie `N*` o `k` odchyleń marginesu | `k` rośnie (`k < 0`: mniej drzew) | `_k0`, `_k-0.5` | artykuł |
-| `ranking` | `"mean_d_m"` | kolejność drzew: `"mean_d_m"` (MeanD-M), `"accuracy"` (trafność pojedynczego drzewa), `"none"` (kolejność lasu) | — (wpływa na jakość i zgodność, nie na `N*`) | — | artykuł (`mean_d_m`), kod (`accuracy`, `none`) |
+| `ranking` | `"mean_d_m"` | kolejność drzew: `"mean_d_m"` (MeanD-M), `"accuracy"` (trafność pojedynczego drzewa), `"none"` (kolejność lasu) | — (wpływa na jakość i zgodność, nie na `N*`) | `_acc`, `_norank` | artykuł (`mean_d_m`), kod (`accuracy`, `none`) |
 | `n_calib` | `20000` | ile próbek użyć do kalibracji; `None` = wszystkie | — | — | kod |
 | `calib` | `"oob"` | `"val"`: kalibracja na zbiorze walidacyjnym, bliżej artykułu | — (margines liczony z `T` głosów zamiast ~37%) | `_val` | dokument projektu, [[Opcje wspólne#calib]] |
 | `name` | auto | własna nazwa | — | — | kod |
@@ -56,7 +56,7 @@ Metoda nie ma `order` ani `seed`: kolejność wyznacza ranking.
 [[methods]]
 type = "margin"
 k = 0.0                   # MARGIN_k0
-# ranking = "none"        # kolejność lasu: większa zgodność z full_voting
+# ranking = "none"        # MARGIN_k0_norank: kolejność lasu, większa zgodność z full_voting
 # calib = "val"           # MARGIN_k0_val
 ```
 

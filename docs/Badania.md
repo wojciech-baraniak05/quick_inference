@@ -15,7 +15,7 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | zbiory wieloklasowe | `datasets = ["generated/multiclass/…"]`; dla 4+ klas `multiclass = "pair"` |
 | duże / rzeczywiste dane | `datasets = ["real_data/binary"]`; uwaga na rozmiar SUSY ([[Ograniczenia]]) |
 | rzetelne czasy | `n_repeats = 3–5`, większe `n_online` |
-| out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` bez `calib` i z `calib = "val"` |
+| out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` / `margin_pi` / `margin_wc` bez `calib` i z `calib = "val"` |
 | koszt przy tej samej zgodności | kilka bloków każdej metody z różnym `pi` (MARGIN: różnym `k`) |
 
 `out_file` nie trzeba zmieniać przy nowym eksperymencie: ustawienia przebiegu są kolumnami
@@ -44,7 +44,9 @@ nie są uśredniane razem.
 - **Zgodność.** Dla IB `agree_full` powinno być ≥ `pi`, zwykle jest *znacznie* wyższe
   (np. 0,997 przy `pi = 0.98`): `pi` to minimalne prawdopodobieństwo zgodności w chwili
   stopu, a większość próbek jest daleko od granicy decyzyjnej. HYPER i OWN dają zgodność
-  bliską `pi` (gwarancja średnia). MARGIN nie ma `pi` — jego `agree_full` zależy od `k`.
+  bliską `pi` (gwarancja średnia). MARGIN nie ma `pi` — jego `agree_full` zależy od `k`;
+  MARGINPI i MARGINWC mają `pi` (zgodność na zbiorze kalibracyjnym, MARGINWC bardzo
+  zachowawczo, [[Metoda MARGIN#Wariant własny: MARGINWC]]).
 - **Porównuj przy tej samej zgodności, nie przy tym samym `pi`.** Metody o tym samym `pi`
   dają różne gwarancje ([[Przegląd metod#Jak metody się od siebie różnią]]). [[tradeoff]]
   z kilku `pi` / `k` jednej rodziny buduje krzywą (zgodność, koszt) i odczytuje koszt

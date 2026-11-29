@@ -29,8 +29,8 @@ aliases: [Pułapki]
 3. **SUSY ma 5 mln wierszy.** Zbiór testowy to 1,5 mln próbek × 501 drzew × kilka metod ×
    kilka seedów. Najpierw ustaw jeden seed i sprawdź czas.
 
-4. **Pomiar czasu jest zaszumiony.** Domyślnie `n_repeats = 1`. Do wyników końcowych
-   zwiększ tę wartość i nie obciążaj komputera w trakcie. Wszystkie metody działają
+4. **Pomiar czasu jest zaszumiony.** Czas to mediana z `n_repeats` pomiarów (w domyślnym
+   `config.toml` 4, w configach `*_simple` 2). Do wyników końcowych zwiększ tę wartość i nie obciążaj komputera w trakcie. Wszystkie metody działają
    w jednym wątku ([[Decyzje projektowe]]).
 
 5. **Parzyste `T`.** Przy parzystej liczbie drzew możliwy jest remis. `full_voting`
@@ -38,7 +38,8 @@ aliases: [Pułapki]
    lidera. Dla klasyfikacji binarnej używaj nieparzystego `T` (501, 51).
 
 6. **`pi` to nie zawsze gwarancja.** IB: w ramach modelu urny, dla każdej próbki.
-   HYPER / OWN: średnio po próbkach (klasa rzadka może tracić). `multiclass = "pair"`:
+   HYPER / OWN: średnio po próbkach (klasa rzadka może tracić). MARGINPI: zgodność
+   zmierzona na zbiorze kalibracyjnym (estymata punktowa); MARGIN z artykułu nie ma `pi`. `multiclass = "pair"`:
    przybliżenie. Regresja: zakłada normalne i niezależne wyjścia drzew. Zawsze sprawdzaj
    `agree_full` (i `agree_full_minclass`).
 

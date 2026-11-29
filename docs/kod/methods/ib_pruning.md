@@ -193,7 +193,7 @@ rozmiarze dzielą tę samą tablicę w pamięci. Nie należy jej modyfikować.
 ### multiclass = "pair"
 
 `IBPruning(pi=0.98, multiclass="pair")` przy każdej liczbie klas wczytuje tablicę binarną
-`T{T}_L2_pi98.npz` i stosuje regułę pary z rozdz. 3.6. Tablica binarna ma już potrzebny
+`T{T}_L2_pi98.npz` i stosuje regułę pary ([[base#Reguła dla pary lider – druga klasa]]). Tablica binarna ma już potrzebny
 format (`threshold[t_2]` = najmniejsze `t_1`), więc nie trzeba liczyć nic nowego, a metoda
 działa dla zbiorów, dla których tablica `l`-klasowa jest niewykonalna (4 i więcej klas
 przy 501 drzewach). Dla dwóch klas `"pair"` i `"full"` dają to samo.

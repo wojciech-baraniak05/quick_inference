@@ -16,7 +16,7 @@ dziedziczą stąd, regresyjne przez [[regression#RegressionMethod]].
 
 | Nazwa | Wartość / rola |
 |---|---|
-| `NAME_SUFFIX` | przyrostki domyślnych nazw metod: parametr → {wartość: przyrostek}, np. `order`: `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}`; też `multiclass` (`_pair`), `smooth_mode` (`_mass`), `prior_balance` (`_bal`), `interval` (`_cp`), `calib` (`_val`), `calibrate` (`_ncal`, `_nocal`) |
+| `NAME_SUFFIX` | przyrostki domyślnych nazw metod: parametr → {wartość: przyrostek}, np. `order`: `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}`; też `multiclass` (`_pair`), `smooth_mode` (`_mass`), `prior_balance` (`_bal`), `interval` (`_cp`), `calib` (`_val`), `ranking` (`_acc`, `_norank`), `rule` (`_norm`), `calibrate` (`_ncal`, `_nocal`) |
 | `ORDERS` | `("fixed", "shuffled", "random")` |
 | `MULTICLASS` | `("full", "pair")` |
 | `CALIBS` | `("oob", "val")` |
@@ -32,13 +32,14 @@ Wspólne sprawdzenia w konstruktorach metod. `owner` to nazwa klasy na początku
 def check_choice(owner, param, value, allowed) -> None
 ```
 `ValueError` „`{owner}: {param} must be one of {allowed}, got {value!r}`”. Używana dla
-`order`, `multiclass`, `calib`, `smooth_mode`, `ranking`.
+`order`, `multiclass`, `calib`, `smooth_mode`, `prior_balance`, `interval`, `ranking`, `rule`.
 
 ### check_pi
 ```python
 def check_pi(owner, pi, lower=0.0, param="pi") -> None
 ```
-Poziom ufności z przedziału `(lower, 1]`: `lower = 0` w HYPER i regresji, `0.5` w GLEE
+Poziom ufności z przedziału `(lower, 1]`: `lower = 0` w HYPER, MARGINPI, MARGINWC
+i regresji, `0.5` w GLEE
 (i dla `pi_glee` w [[own#Own]]).
 
 ### check_at_least
@@ -272,7 +273,9 @@ Aliasy typów zdefiniowane na górze `base.py` i używane w całym kodzie:
 | `Task` | `"classification"` albo `"regression"` |
 | `Forest` | `RandomForestClassifier` albo `RandomForestRegressor` |
 
-Inne aliasy są przy kodzie, który ich używa: `Ranking` (`margin.py`), `Mode`
+Inne aliasy są przy kodzie, który ich używa: `Ranking`, `Rule` (`margin.py`),
+`SmoothMode`, `PriorBalance` (`hyper.py`), `Interval` (`glee.py`), `CalibMode`
+(`calibration.py`), `Mode`
 (`benchmarking/modes.py`), `MethodSpec` (`registry.py`), `RunResult`
 (`benchmarking/forest_methods.py`), `Votes` (`methods/ib_pruning.py`).
 
@@ -289,7 +292,9 @@ predict_one(x)   -> (y, n_used)          x: (1, n_cech), jedna próbka
   `X_train` i `y_train` (dane, na których uczono las) oraz `X_val` i `y_val` (zbiór
   walidacyjny, którego las nie widział; `None`, gdy go nie ma) dostaje każda metoda, ale
   używają ich tylko te, które coś z nich szacują: `Hyper` potrzebuje `X_train` (z
-  `calib="val"`: `X_val`), `MarginEarlyStop` obu (`X_val` i `y_val`).
+  `calib="val"`: `X_val`), metody MARGIN (`MarginEarlyStop`, `MarginPi`, `MarginWorstCase`)
+  `X_train` i `y_train` (z `calib="val"`: `X_val` i `y_val`), a `SequentialRegression`
+  `X_train` (kalibracja `"oob"`) i `y_train` (`delta_std`).
 - `pi` jest atrybutem klasy bazowej o wartości `None`. Metody z poziomem ufności (IB,
   HYPER, GLEE) ustawiają go w konstruktorze, a benchmark po tym atrybucie rozpoznaje,
   które metody sprawdzać względem `pi`.
@@ -304,7 +309,7 @@ predict_one(x)   -> (y, n_used)          x: (1, n_cech), jedna próbka
 
 - `FixedVoting`: hard voting stałej listy drzew `self.voters`, tej samej dla każdej
   próbki. Po `fit` są to wszystkie drzewa (`FullVoting`). Podklasa może w swoim `fit`
-  wybrać podzbiór i kolejność (`MarginEarlyStop`).
+  wybrać podzbiór i kolejność (metody MARGIN przez `RankedVoting`).
 - `SequentialPruning`: drzewa głosują po kolei, a próbka kończy, gdy reguła stopu uzna
   wynik za pewny. Podklasa podaje tylko `_stop_batch(votes) -> maska (n,)` dla `votes`
   o kształcie `(n, l)`. Opcjonalnie może podać szybszą wersję skalarną `_stop_one(votes)`

@@ -41,14 +41,14 @@ Syntetyczne tworzy [[generate_datasets]] (ziarno `seed` z configu), rzeczywiste 
 
 | Zbiór | Klasy | Wiersze |
 |---|---|---|
-| `generated/binary/*` (warianty: small/large, imbalanced, rare event, noisy labels, hard non-linear, p > n, collinear/unscaled, outliers, many features) | 2 | 1 000 – 500 000 |
+| `generated/binary/*` (warianty: small/large, check, imbalanced, rare event, noisy labels, hard non-linear, collinear/unscaled, outliers, many features) | 2 | 1 000 – 500 000 |
 | `multi_check`, `multi_rare_class` | 3 | 100 000 / 200 000 |
 | `multi_small`, `multi_imbalanced`, `multi_hard_nonlinear`, `multi_collinear_unscaled`, `multi_outliers` | 4 | 1 000 – 20 000 |
 | `multi_large`, `multi_multi_features`, `multi_noisy_labels` | 5 | 20 000 – 500 000 |
 | `multi_many_classes` | 20 | 50 000 |
 | `real_data/binary/susy` (SUSY) | 2 | **5 000 000** |
 | `real_data/multiclass/shuttle` (Statlog Shuttle) | 7 | 58 000 |
-| `generated/regression/*` (small/large, noisy, p > n, collinear, outliers, many features, Friedman #1), `real_data/regression/gas_turbine` (cel `NOX`) | regresja | 1 000 – 500 000; wymagają `task = "regression"` |
+| `generated/regression/*` (small/large, check, noisy, collinear, outliers, many features, Friedman #1), `real_data/regression/gas_turbine` (cel `NOX`) | regresja | 1 000 – 500 000; wymagają `task = "regression"` |
 
 Liczba klas jest istotna dla IB i HYPER ([[Ograniczenia]]). Katalogi danych
 (`data/generated`, `data/real_data`, `data/results`, `data/tablice`) są zdefiniowane
@@ -117,7 +117,7 @@ przebiegu, `mode`, `method`, `pi`, `delta`, `date`).
 | `accuracy`, `precision`, `recall`, `f1` | jakość względem prawdziwych etykiet (makro) |
 | `agree_rf` | odsetek próbek z tą samą predykcją co `rf_sklearn` (gdy `sklearn_soft_voting = true`) |
 | `agree_full` | to samo względem `full_voting` (gdy jest w `[[methods]]`) |
-| `agree_full_minclass` | najmniejsza po klasach zgodność z `full_voting` wśród próbek, którym pełny las daje tę klasę (strata klasy rzadkiej) |
+| `agree_full_minclass`, `agree_rf_minclass` | najmniejsza po klasach zgodność z odniesieniem wśród próbek, którym odniesienie daje tę klasę (strata klasy rzadkiej) |
 | `time_s`, `ms_per_sample` | łączny czas predykcji; czas na próbkę w ms |
 | `speedup_vs_rf`, `speedup_vs_full` | ile razy szybciej niż odniesienie (> 1 = szybciej) |
 | `trees_mean`, `trees_median`, `trees_min`, `trees_max` | liczba odpytanych drzew na próbkę |

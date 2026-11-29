@@ -17,10 +17,10 @@ Pokrycie kodu (NF-02, konfiguracja w `.coveragerc`, `pytest-cov` z `requirements
 python -m pytest --cov
 ```
 
-Stan na 24.11.2026 (99 testów): **63%** całego kodu, **87%** biblioteki
-(`src/methods`, `src/benchmarking`, `analysis/`, `src/config.py`), **91%** samych metod.
-Bez testów: skrypty `src/testing.py`, `analysis/binary.py`, `analysis/summary.py`
-i `src/data_generate/`. Szczegóły: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
+Stan na 29.11.2026 (164 przypadki testowe ze 110 funkcji, ok. 19 s): **71%** całego kodu,
+**92%** biblioteki (`src/methods`, `src/benchmarking`, `analysis/` bez skryptów `binary.py`
+i `summary.py`, `src/config.py`), **94%** samych metod. Bez testów: skrypty
+`src/testing.py`, `analysis/binary.py`, `analysis/summary.py` i `src/data_generate/`. Szczegóły: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
 
 ## conftest.py — wspólne dane i pomocnicze
 Lasy są małe (`T = 51` — nieparzyste, a tablica `T51_L2_pi95.npz` jest w repo), żeby cały
@@ -100,10 +100,34 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   `calib` i zostawia odniesienia; wszystkie configi z repo się budują.
 - **[[benchmark]]**: układ `to_frame` i `release`.
 - **[[storage]]**: `store_runs` zastępuje tylko policzone metody i dopisuje inne
-  ustawienia; brakująca kolumna w starych wierszach = `None`.
+  ustawienia; brakująca kolumna w starych wierszach = `None`; `config` i `git_rev` nie
+  należą do tożsamości przebiegu; `code_version` i `dataset_path`.
 - **[[suite]]**: ponowienie nieudanego zapisu.
 - **[[metrics]]**: `method_metrics` (klasyfikacja, regresja z `delta`), `compute_metrics`
   grupuje przebiegi i zachowuje kolejność; test end-to-end plik → metryki.
 - **[[tradeoff]]**: `method_family` usuwa `_pi` / `_k`; `cost_at` na krzywej
   niezdominowanej (interpolacja, `<=`, `unreachable`); `at_agreement` uśrednia seedy
   w rodzinie.
+
+## test_proba.py — rozkład głosów (`save_proba`)
+- **[[base]]**: `predict_proba_batch` / `predict_proba_one` wszystkich metod
+  klasyfikacyjnych (IB, HYPER, GLEE, MARGIN, MARGINPI, MARGINWC, OWN): argmax = twarda
+  predykcja, suma głosów = `n_used`; `predict_proba_one` odtwarza przebieg `predict_one`;
+  `rf_sklearn` = `rf.predict_proba`.
+- **[[forest_methods]]**: rozkład liczony poza pomiarem czasu; przy `order = "random"`
+  dotyczy permutacji z ostatniego mierzonego powtórzenia (batch i online); tylko
+  klasyfikacja.
+- **[[storage]]**: zapis i odczyt `y_proba` / `proba_classes` (`proba_matrix`).
+- **[[evaluation]]**: `average_precision` = `sklearn` (z remisami); `run_metrics` bierze
+  AP z rozkładu głosów.
+
+## test_analysis_report.py — analiza WF-05–WF-07
+- **[[evaluation]]**: jakość binarna dla klasy pozytywnej i wieloklasowa makro =
+  `sklearn.metrics`; klasa nigdy nie przewidziana → AP = częstość; regresja: jakość,
+  zgodność względna (`eps`) i w `delta`; kolumny `run_metrics` i odniesienie;
+  `minclass_agreement`; `calibrate` wybiera najtańszy próg osiągający `target`.
+- **[[stat_tests]]**: Holm (kolejność, `NaN`), dokładne p McNemara, Friedman = `scipy`
+  z remisami, same remisy i Nemenyi na granicy CD, rangi od najlepszej, Wilcoxon par
+  z Holmem i kierunkiem.
+- **[[report]]**: zapis tabel `summary_*` i `tests_*`; `parse_args` sprawdza `--alpha`
+  i `--target`.

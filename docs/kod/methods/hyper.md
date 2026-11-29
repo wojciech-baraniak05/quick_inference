@@ -140,7 +140,7 @@ Stop, gdy `top >= threshold[(c, *rest.T)]` (wsadowo, przez [[#_leader]]).
 
 ## Hyper
 [[base#SequentialPruning]] z tablicą z a priori. Nazwa: `HYPER_pi{pi}` + `_pair` +
-`_mass` + `_val` + przyrostek kolejności. Przyrostki składa `_variant_suffix()`, wspólna
+`_mass` + `_bal` + `_val` + przyrostek kolejności. Przyrostki składa `_variant_suffix()`, wspólna
 z [[own#Own]], która nadpisuje `_default_name` innym przedrostkiem.
 
 ### Hyper — konstruktor
@@ -153,8 +153,9 @@ i `prior_balance` ([[base#check_choice]]). Nazwa dostaje `_bal` przy
 `prior_balance="balanced"`. `n_prior` — ile próbek użyć do szacowania a priori.
 
 ### _adjust_prior / _adjust_threshold
-Haki dla podklas: domyślnie zwracają argument bez zmian. [[own#Own]] miesza a priori
-z jednostajnym i łączy tablicę z regułą GLEE.
+Haki dla podklas: domyślnie zwracają argument bez zmian. [[own#Own]] nadpisuje
+`_adjust_prior` (miesza a priori z jednostajnym); regułę GLEE sprawdza osobno
+w `_stop_batch` / `_stop_one`, więc `_adjust_threshold` nie jest dziś nigdzie nadpisywany.
 
 ### Hyper.fit
 1. `super().fit(rf)`.
@@ -330,7 +331,7 @@ niższym indeksem klasy, więc przy remisie w pełnym zespole reguła jest ostro
   Monte Carlo bez danych testowych. Losuje skład urny z `prior`, ustawia głosy w losowej
   kolejności i liczy je do pierwszego stopu. Tylko dla `multiclass = "full"`.
 - `Hyper._adjust_prior(prior)` i `Hyper._adjust_threshold(threshold)` to miejsca, w których podklasa zmienia
-  a priori i tablicę (metoda własna, [[own#Szczegóły implementacji|own: Szczegóły implementacji]]). W `Hyper` nic nie robią.
+  a priori i tablicę (metoda własna, [[own#Szczegóły implementacji|own: Szczegóły implementacji]]). W `Hyper` nic nie robią; `Own` nadpisuje tylko `_adjust_prior`.
 
 ### multiclass = "pair" — tablice binarne dla każdej klasy prowadzącej
 

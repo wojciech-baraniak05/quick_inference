@@ -1,4 +1,5 @@
-"""Predykcje out-of-bag na danych uczących lasu (dla Hyper, MarginEarlyStop i metod własnych).
+"""Predykcje out-of-bag na danych uczących lasu (dla Hyper, metod MARGIN, metod własnych
+i kalibracji regresji).
 Opis: docs/kod/methods/oob.md."""
 from collections.abc import Iterator
 from typing import Any

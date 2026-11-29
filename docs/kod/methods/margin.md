@@ -274,7 +274,8 @@ każdym usunięciu) nie jest zaimplementowany.
 - `set_k(k)` zmienia `k` i `n_star` bez ponownej kalibracji (artykuł: strojenie `k` po
   wdrożeniu). Nazwa metody w wynikach zostaje taka, jak przy utworzeniu.
 
-Po `fit`: `order` (ranking), `mu`, `sigma`, `n_star`, `voters` (pierwsze `n_star` drzew
+Po `fit`: `ranking_order` (indeksy drzew od najważniejszego), `mu`, `sigma`, `n_star`,
+`voters` (pierwsze `n_star` drzew
 rankingu).
 
 ### Wariant MarginPi

@@ -33,7 +33,7 @@ modes = ["batch", "online"]
 
 seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]                   # powtórzenia: podział danych i las z danym seedem
 test_size = 0.3
-# zbiór walidacyjny dla metod z calib = "val" (hyper, own, margin): część CAŁEGO zbioru
+# zbiór walidacyjny dla metod z calib = "val" (hyper, own, margin*): część CAŁEGO zbioru
 # odkładana z danych uczących przed treningiem lasu, więc las jej nie widzi; test_size się
 # nie zmienia, np. test_size = 0.3, val_size = 0.1 -> las uczy się na 60% danych.
 # 0 = bez zbioru walidacyjnego (calib = "val" jest wtedy pomijane z komunikatem)
@@ -85,11 +85,12 @@ max_depth = "none"
 
 # ---------------------------------------------------------------------------
 # metody badane w benchmarku: jeden blok [[methods]] na metodę.
-#   type    - klasyfikacja: "full_voting" | "ib_pruning" | "hyper" | "glee" | "margin" | "own"
+#   type    - klasyfikacja: "full_voting" | "ib_pruning" | "hyper" | "glee" | "margin" |
+#                           "margin_pi" | "margin_wc" | "own"
 #             regresja:     "full_averaging" | "ib_reg" | "glee_reg" | "own_reg"
 #   name    - opcjonalna nazwa w wynikach
 #   enabled - false wyłącza metodę bez usuwania bloku
-# Metody z wczesnym stopem (wszystkie poza full_* i margin) mają też:
+# Metody z wczesnym stopem (wszystkie poza full_* i margin*) mają też:
 #   order   - "fixed" (domyślnie, kolejność rf.estimators_) | "shuffled" (jedna losowa
 #             permutacja lasu, wspólna dla próbek) | "random" (permutacja na próbkę)
 #   seed    - seed permutacji; generator tworzony od nowa w fit()
@@ -98,7 +99,7 @@ max_depth = "none"
 #   "full" (domyślnie) - tablica dla wszystkich klas naraz (IB: plik T{T}_L{l}; HYPER i own:
 #                        do 3 klas przy 501 drzewach)
 #   "pair"             - lider kontra druga klasa na tablicach binarnych, dowolna liczba klas
-# hyper, own i margin mają calib - na czym kalibrują się w fit():
+# hyper, own, margin, margin_pi i margin_wc mają calib - na czym kalibrują się w fit():
 #   "oob" (domyślnie) - dane uczące oceniane out-of-bag (tylko drzewa, które próbki nie widziały)
 #   "val"             - zbiór walidacyjny z benchmark.val_size (głosują wszystkie drzewa);
 #                       nazwa dostaje przyrostek _val, np. HYPER_pi98_val, MARGIN_k0_val

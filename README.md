@@ -15,7 +15,7 @@ Pełna dokumentacja (po polsku) jest w [`docs/`](docs/Start.md) — to vault Obs
 | IB pruning | `ib_pruning` | P(lider wygra pełne głosowanie) ≥ `pi`, płaskie a priori, tablica progów z pliku | [Metoda IB pruning](docs/metody/Metoda%20IB%20pruning.md) |
 | HYPER | `hyper` | jak IB, a priori rozkładu głosów szacowane z danych (out-of-bag) | [Metoda HYPER](docs/metody/Metoda%20HYPER.md) |
 | GLEE | `glee` | gaussowski przedział ufności dla odsetka głosów lidera | [Metoda GLEE](docs/metody/Metoda%20GLEE.md) |
-| MARGIN | `margin` | ranking drzew i stała liczba drzew `N*` z marginesu lasu | [Metoda MARGIN](docs/metody/Metoda%20MARGIN.md) |
+| MARGIN | `margin`, `margin_pi`, `margin_wc` | ranking drzew i stała liczba drzew `N*` z marginesu lasu (warianty własne: `N*` dobrane pod zgodność `pi` albo z pesymistycznego marginesu) | [Metoda MARGIN](docs/metody/Metoda%20MARGIN.md) |
 | OWN (własna) | `own` | HYPER z a priori zmieszanym z jednostajnym, opcjonalnie + GLEE | [Metoda własna OWN](docs/metody/Metoda%20w%C5%82asna%20OWN.md) |
 | regresja | `ib_reg`, `glee_reg`, `own_reg` | średnia pełnego lasu z ufnością `pi` nie dalej niż `delta` od bieżącej | [Metody regresyjne](docs/metody/Metody%20regresyjne.md) |
 
@@ -25,7 +25,8 @@ którą wybrać: [Przegląd metod](docs/metody/Przegl%C4%85d%20metod.md).
 
 Źródła: Hernández-Lobato, Martínez-Muñoz, Suárez, *IEEE TPAMI* 31(2), 2009 (IB);
 Soto, Suárez, Martínez-Muñoz, *NIPS* 2016 (HYPER); Basilico i in., *COMET*, ICDM 2011
-(GLEE); Barbareschi, Emmanuele, *DSN-W* 2025 (MARGIN). Metoda własna, warianty regresyjne,
+(GLEE); Barbareschi, Emmanuele, *DSN-W* 2025 (MARGIN; warianty `margin_pi` i `margin_wc`
+są własne). Metoda własna, warianty regresyjne,
 reguła pary dla wielu klas i zbiór walidacyjny pochodzą z dokumentu projektu.
 
 ## Instalacja
@@ -68,9 +69,10 @@ python analysis/summary.py                           # metryki z pliku wyników,
 uruchamia się z katalogu `src/` (moduły importują się płasko: `import config`), skrypty
 z `analysis/` — z katalogu głównego.
 
-Domyślny `config.toml` porównuje `rf_sklearn`, `full_voting`, `IB_pi98`, `HYPER_pi98`,
-`GLEE_pi98_rand`, `MARGIN_k0` i `OWN_lam0.5_pi98` na binarnych zbiorach syntetycznych
-(501 drzew, głębokość 5, seedy 1–3). Regresja: `task = "regression"`,
+Domyślny `config.toml` porównuje `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`,
+`MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98` i `OWN_lam0.5_pi98_glee`
+na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, seedy 1–10); `rf_sklearn`
+dochodzi po ustawieniu `sklearn_soft_voting = true`. Regresja: `task = "regression"`,
 `datasets = ["generated/regression"]` i inny `out_file`. Wszystkie klucze:
 [Konfiguracja](docs/Konfiguracja.md).
 
@@ -100,7 +102,7 @@ Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
 
 ```
 config.toml                ustawienia badania (zbiory, benchmark, las, metody)
-configs/                   inne gotowe konfiguracje (pełny i szybki przebieg klasyfikacji)
+configs/                   inne gotowe konfiguracje (pełne i szybkie przebiegi klasyfikacji i regresji)
 setup_windows.bat          venv + pakiety + zbiory
 requirements.txt           pakiety benchmarku; requirements-dev.txt: + notebooki, wykresy, testy
 data/
