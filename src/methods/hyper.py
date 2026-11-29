@@ -1,6 +1,7 @@
 """HYPER: instance-based pruning z a priori rozkładu głosów szacowanym z danych
 (Soto, Suárez, Martínez-Muñoz, "An urn model for majority voting in classification
 ensembles", NIPS 2016). Opis: docs/metody/Metoda HYPER.md, kod: docs/kod/methods/hyper.md."""
+from itertools import permutations
 from typing import Literal, Self, get_args
 
 import numpy as np
@@ -8,8 +9,9 @@ from numpy.typing import ArrayLike
 from scipy.ndimage import uniform_filter
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (CALIBS, MULTICLASS, BoolArray, Calib, FloatArray, IntArray, Multiclass, Order,
-                   SequentialPruning, check_choice, check_pi, pi_tag)
+from .base import (CALIBS, BoolArray, Calib, FloatArray, IntArray, Multiclass, Order,
+                   SequentialPruning, check_choice, check_multiclass, check_pi, pi_tag, top_k,
+                   top_votes)
 from .oob import oob_votes
 from .validation import val_votes
 
@@ -23,6 +25,11 @@ SMOOTH_MODES: tuple[SmoothMode, ...] = get_args(SmoothMode)
 # wagi próbek w a priori: "none" jak w artykule | "balanced" sugestia własna (leader_weights)
 PriorBalance = Literal["none", "balanced"]
 PRIOR_BALANCES: tuple[PriorBalance, ...] = get_args(PriorBalance)
+
+# rywale lidera przy multiclass=k: "anonymous" uogólnienie "pair" (a priori per klasa lidera,
+# rywale bez tożsamości) | "identified" osobne a priori dla każdego podzbioru k klas
+Rivals = Literal["anonymous", "identified"]
+RIVALS: tuple[Rivals, ...] = get_args(Rivals)
 
 
 def _nonempty_votes(votes: ArrayLike) -> IntArray:
@@ -77,16 +84,13 @@ def smooth_valid(hist: FloatArray, valid: BoolArray, size: int | tuple[int, ...]
     return np.clip(smoothed, 0, None)
 
 
-def prior_from_votes(votes: ArrayLike, T: int, smooth: int = 5,
-                     smooth_mode: SmoothMode = "mean",
-                     balance: PriorBalance = "none") -> FloatArray:
-    """A priori składu urny z głosów (n, l): tablica (T+1,)^(l-1) indeksowana T_1..T_{l-1}."""
-    votes = _nonempty_votes(votes)
-    l = votes.shape[1]
-    comp = urn_composition(votes, T)
-
+def composition_prior(comp: IntArray, weight: FloatArray, T: int, smooth: int = 5,
+                      smooth_mode: SmoothMode = "mean") -> FloatArray:
+    """A priori ze składów urny comp (n, l) o sumie T i wag próbek: tablica (T+1,)^(l-1)
+    indeksowana T_1..T_{l-1} (ostatnia klasa niejawna), wygładzona i znormalizowana."""
+    l = comp.shape[1]
     prior = np.zeros((T + 1,) * (l - 1))
-    np.add.at(prior, tuple(comp[:, :-1].T), leader_weights(votes, balance))
+    np.add.at(prior, tuple(comp[:, :-1].T), weight)
     valid = np.indices(prior.shape).sum(axis=0) <= T            # składy możliwe: suma <= T
     if smooth and smooth > 1:
         prior = smooth_valid(prior, valid, smooth, smooth_mode)
@@ -94,36 +98,86 @@ def prior_from_votes(votes: ArrayLike, T: int, smooth: int = 5,
     return prior / prior.sum()
 
 
-def pair_prior(votes: ArrayLike, T: int, smooth: int = 5,
+def prior_from_votes(votes: ArrayLike, T: int, smooth: int = 5,
+                     smooth_mode: SmoothMode = "mean",
+                     balance: PriorBalance = "none") -> FloatArray:
+    """A priori składu urny z głosów (n, l): tablica (T+1,)^(l-1) indeksowana T_1..T_{l-1}."""
+    votes = _nonempty_votes(votes)
+    return composition_prior(urn_composition(votes, T), leader_weights(votes, balance), T,
+                             smooth, smooth_mode)
+
+
+def _top_classes(votes: IntArray, k: int) -> IntArray:
+    """Indeksy k klas o największej liczbie głosów (n, k), w kolejności klas; przy remisie
+    wygrywa niższy indeks, więc lider (argmax) jest zawsze wśród nich."""
+    return np.sort(np.argsort(-votes, axis=1, kind="stable")[:, :k], axis=1)
+
+
+def topk_prior(votes: ArrayLike, T: int, k: int = 2, smooth: int = 5,
                smooth_mode: SmoothMode = "mean",
                balance: PriorBalance = "none") -> FloatArray:
-    """A priori dla pary lider - druga klasa: prior[c, T_c] to rozkład liczby głosów klasy c
-    w pojedynku z jej rywalem (T_c + T_rywala = T), z próbek, w których c jest jedną z dwóch
-    klas o największej liczbie głosów. Klasa bez takich próbek ma rozkład jednostajny."""
+    """A priori dla lidera i k - 1 anonimowych rywali (rivals="anonymous"; k = 2 to dawne
+    "pair"): prior[c, T_r1, ..., T_r(k-1)] to rozkład głosów rywali klasy c w urnie złożonej
+    z niej i jej rywali (T_c = T - suma: klasa c niejawna, ostatnia), z próbek, w których c jest
+    wśród k klas o największej liczbie głosów. Rozkład jest symetryczny względem osi rywali.
+    Klasa bez takich próbek ma rozkład jednostajny."""
     votes = _nonempty_votes(votes)
-    l = votes.shape[1]
-    rows = np.arange(len(votes))[:, None]
-    # lider i druga klasa każdej próbki, zapisane w kolejności klas
-    pair = np.sort(np.argsort(-votes, axis=1, kind="stable")[:, :2], axis=1)
-    pair_votes = votes[rows, pair]
-    comp = urn_composition(pair_votes, T)
-    # druga klasa bez głosów jest przy l > 2 wybrana przypadkiem, więc nie trafia do histogramu
-    counted = (pair_votes > 0) | (l == 2)
+    n, l = votes.shape
+    k = min(k, l)
+    top = _top_classes(votes, k)
+    top_v = votes[np.arange(n)[:, None], top]
+    comp = urn_composition(top_v, T)
+    # klasa bez głosów jest przy l > k w pierwszej k przypadkiem, więc nie trafia do histogramu
+    counted = (top_v > 0) | (l == k)
+    weight = leader_weights(votes, balance)
 
-    prior = np.zeros((l, T + 1))
-    weight = np.broadcast_to(leader_weights(votes, balance)[:, None], pair.shape)
-    np.add.at(prior, (pair[counted], comp[counted]), weight[counted])
-    if smooth and smooth > 1:                       # każdy wiersz osobno, wszystkie T_c możliwe
-        prior = smooth_valid(prior, np.ones(prior.shape, dtype=bool), (1, smooth), smooth_mode)
-    total = prior.sum(axis=1, keepdims=True)
-    return np.where(total > 0, prior / np.where(total > 0, total, 1), 1 / (T + 1))
+    prior = np.zeros((l, *(T + 1,) * (k - 1)))
+    for j in range(k):                              # klasa c = top[:, j], rywale: reszta
+        m = counted[:, j]
+        np.add.at(prior, (top[m, j], *np.delete(comp[m], j, axis=1).T), weight[m])
+    if k > 2:                                       # rywale anonimowi: średnia po ich kolejności
+        perms = list(permutations(range(1, k)))
+        prior = sum(prior.transpose(0, *p) for p in perms) / len(perms)
+    valid = np.indices(prior.shape[1:]).sum(axis=0) <= T
+    if smooth and smooth > 1:                       # każda klasa osobno
+        prior = smooth_valid(prior, np.broadcast_to(valid, prior.shape),
+                             (1, *(smooth,) * (k - 1)), smooth_mode)
+    prior[:, ~valid] = 0
+    total = prior.reshape(l, -1).sum(axis=1).reshape(l, *(1,) * (k - 1))
+    return np.where(total > 0, prior / np.where(total > 0, total, 1), uniform_prior(T, k))
 
 
-def uniform_prior(T: int, l: int, pair: bool = False) -> FloatArray:
+def subset_priors(votes: ArrayLike, T: int, k: int, smooth: int = 5,
+                  smooth_mode: SmoothMode = "mean",
+                  balance: PriorBalance = "none") -> tuple[IntArray, FloatArray]:
+    """A priori dla rivals="identified": (subsets (m, k), priors (m, *(T+1,)*(k-1))), osobny
+    rozkład w formacie prior_from_votes dla każdego podzbioru k klas (w kolejności klas), który
+    jest pierwszą k którejś próbki; podzbiory posortowane leksykograficznie. Próbki z klasą bez
+    głosów w pierwszej k (przy l > k wybraną przypadkiem) są pomijane. Wagi leader_weights
+    liczone na wszystkich próbkach."""
+    votes = _nonempty_votes(votes)
+    n, l = votes.shape
+    k = min(k, l)
+    top = _top_classes(votes, k)
+    top_v = votes[np.arange(n)[:, None], top]
+    weight = leader_weights(votes, balance)
+    keep = (top_v > 0).all(axis=1) | (l == k)
+    top, top_v, weight = top[keep], top_v[keep], weight[keep]
+    subsets, inverse = np.unique(top, axis=0, return_inverse=True)
+    inverse = inverse.reshape(-1)
+    comp = urn_composition(top_v, T)
+    priors = np.zeros((len(subsets), *(T + 1,) * (k - 1)))
+    for i in range(len(subsets)):
+        m = inverse == i
+        priors[i] = composition_prior(comp[m], weight[m], T, smooth, smooth_mode)
+    return subsets.reshape(-1, k), priors
+
+
+def uniform_prior(T: int, l: int, k: int | None = None) -> FloatArray:
     """Jednostajne a priori w formacie prior_from_votes (wszystkie składy o sumie T)
-    albo, dla pair=True, w formacie pair_prior."""
-    if pair:
-        return np.full((l, T + 1), 1 / (T + 1))
+    albo, dla podanego k, w formacie topk_prior (l kopii jednostajnego a priori k klas)."""
+    if k is not None:
+        return np.broadcast_to(uniform_prior(T, k), (l, *(T + 1,) * (k - 1))).copy()
     prior = np.ones((T + 1,) * (l - 1))
     prior[np.indices(prior.shape).sum(axis=0) > T] = 0
     return prior / prior.sum()
@@ -191,15 +245,24 @@ def hyper_table(prior: FloatArray, pi: float) -> IntArray:
     return threshold
 
 
-def pair_table(prior: FloatArray, pi: float) -> IntArray:
-    """Dla a priori z pair_prior: threshold[c, t_2] = najmniejsza liczba głosów lidera c, od której
-    przy t_2 głosach drugiej klasy P*(t, T) >= pi w urnie tych dwóch klas."""
-    T = prior.shape[1] - 1
-    # klasa c jako druga klasa urny binarnej: przy remisie w głosach liderem jest dla
-    # hyper_table klasa pierwsza, więc tablica klasy drugiej zaczyna się od t_1 > t_2
-    threshold = np.stack([hyper_table(p[::-1], pi)[1] for p in prior])
-    # przy remisie w głosach lider nie jest wyznaczony, więc stop wymaga t_1 > t_2
-    return np.maximum(threshold, np.arange(1, T + 2, dtype=threshold.dtype))
+def topk_table(prior: FloatArray, pi: float) -> IntArray:
+    """Dla a priori z topk_prior: threshold[c, t_r1, ..., t_r(k-1)] = najmniejsza liczba głosów
+    lidera c, od której przy tych głosach rywali P*(t, T) >= pi w urnie c i jej rywali."""
+    k = prior.ndim
+    # klasa c jest w urnie ostatnia: przy remisie w głosach liderem jest dla hyper_table
+    # klasa o niższym indeksie, więc tablica klasy c zaczyna się od ścisłej przewagi
+    threshold = np.stack([hyper_table(p, pi)[k - 1] for p in prior])
+    # przy remisie w głosach lider nie jest wyznaczony, więc stop wymaga t_1 > max rywali
+    lead = np.indices(prior.shape[1:]).max(axis=0) + 1
+    return np.maximum(threshold, lead.astype(threshold.dtype))
+
+
+def subset_tables(priors: FloatArray, pi: float, T: int, k: int) -> IntArray:
+    """Tablice hyper_table dla a priori z subset_priors, kształt (m + 1, k, *(T+1,)*(k-1));
+    ostatnia, z jednostajnego a priori (reguła IB), jest dla podzbiorów nieobecnych w danych
+    kalibracji."""
+    uniform = hyper_table(uniform_prior(T, k), pi)
+    return np.stack([*(hyper_table(p, pi) for p in priors), uniform])
 
 
 def stop_hyper(votes: IntArray, threshold: IntArray) -> BoolArray:
@@ -207,33 +270,67 @@ def stop_hyper(votes: IntArray, threshold: IntArray) -> BoolArray:
     return top >= threshold[(c, *rest.T)]
 
 
-def stop_hyper_pair(votes: IntArray, threshold: IntArray) -> BoolArray:
-    t = np.partition(votes, -2, axis=1)             # dwie ostatnie kolumny: t_2, t_1
-    return t[:, -1] >= threshold[votes.argmax(axis=1), t[:, -2]]
+def stop_hyper_top(votes: IntArray, threshold: IntArray, k: int) -> BoolArray:
+    """Reguła topk_table: lider = argmax głosów, rywale = k - 1 kolejnych największych liczb
+    głosów (tablica jest symetryczna względem rywali, czytana dla nich malejąco)."""
+    t = top_votes(votes, k)
+    return t[:, 0] >= threshold[(votes.argmax(axis=1), *t[:, 1:].T)]
+
+
+def subset_keys(subsets: IntArray, l: int) -> IntArray:
+    """Klucz podzbioru klas (posortowanego rosnąco) jako liczba w systemie o podstawie l;
+    dla podzbiorów posortowanych leksykograficznie klucze są rosnące."""
+    powers = np.int64(l) ** np.arange(subsets.shape[1] - 1, -1, -1, dtype=np.int64)
+    return subsets.astype(np.int64) @ powers
+
+
+def stop_hyper_subsets(votes: IntArray, threshold: IntArray, keys: IntArray,
+                       k: int) -> BoolArray:
+    """Reguła subset_tables: tablica podzbioru k klas o największej liczbie głosów (klucz
+    spoza keys -> ostatnia, jednostajna), w niej lider i pozostałe klasy w kolejności klas."""
+    top = _top_classes(votes, k)
+    key = subset_keys(top, votes.shape[1])
+    table = np.full(len(votes), len(keys))
+    if len(keys):
+        idx = np.minimum(np.searchsorted(keys, key), len(keys) - 1)
+        table = np.where(keys[idx] == key, idx, table)
+    c, top_v, rest = _leader(votes[np.arange(len(votes))[:, None], top])
+    return top_v >= threshold[(table, c, *rest.T)]
 
 
 class Hyper(SequentialPruning):
     """Instance-based pruning z a priori rozkładu głosów szacowanym z głosów out-of-bag
     (calib="val": z głosów na zbiorze walidacyjnym).
-    multiclass="pair": tablice binarne dla lidera i drugiej klasy, bez limitu liczby klas.
-    smooth_mode (smooth_valid) i prior_balance (leader_weights): warianty a priori."""
+    multiclass=k ("pair" = 2): tablice dla lidera i k - 1 najsilniejszych rywali, bez limitu
+    liczby klas lasu; rivals: rywale anonimowi (topk_prior) albo z tożsamością klas
+    (subset_priors, liczy się długo). smooth_mode (smooth_valid) i prior_balance
+    (leader_weights): warianty a priori."""
 
     pi: float
     prior: FloatArray
     threshold: IntArray
+    k: int                      # liczba klas tablicy (l dla multiclass="full")
+    subsets: IntArray           # rivals="identified": podzbiory klas kolejnych tablic (m, k)
+    keys: IntArray              # ich klucze subset_keys, rosnąco
 
     def __init__(self, pi: float = 0.99, n_prior: int | None = 20000, smooth: int = 5,
                  name: str | None = None, order: Order = "fixed", seed: int | None = None,
                  multiclass: Multiclass = "full", calib: Calib = "oob",
-                 smooth_mode: SmoothMode = "mean", prior_balance: PriorBalance = "none") -> None:
+                 smooth_mode: SmoothMode = "mean", prior_balance: PriorBalance = "none",
+                 rivals: Rivals = "anonymous") -> None:
         owner = type(self).__name__
         check_pi(owner, pi)
         check_choice(owner, "prior_balance", prior_balance, PRIOR_BALANCES)
-        check_choice(owner, "multiclass", multiclass, MULTICLASS)
+        check_multiclass(owner, multiclass)
+        check_choice(owner, "rivals", rivals, RIVALS)
+        if multiclass == "full" and rivals != "anonymous":
+            raise ValueError(f'{owner}: rivals applies to multiclass = k or "pair"; '
+                             f'multiclass = "full" already keeps every class')
         check_choice(owner, "calib", calib, CALIBS)
         check_choice(owner, "smooth_mode", smooth_mode, SMOOTH_MODES)
         self.pi, self.n_prior, self.smooth, self.multiclass = pi, n_prior, smooth, multiclass
         self.calib, self.smooth_mode, self.prior_balance = calib, smooth_mode, prior_balance
+        self.rivals = rivals
         super().__init__(name, order=order, seed=seed)
 
     def _default_name(self) -> str:
@@ -241,7 +338,13 @@ class Hyper(SequentialPruning):
 
     def _variant_suffix(self) -> str:
         """Przyrostki nazwy wspólne z Own."""
-        return self._suffix("multiclass", "smooth_mode", "prior_balance", "calib", "order")
+        return self._suffix("multiclass", "rivals", "smooth_mode", "prior_balance", "calib",
+                            "order")
+
+    @property
+    def _mode(self) -> Literal["full", "anonymous", "identified"]:
+        """Rodzaj a priori i tablicy: pełna urna, top-k z anonimowymi rywalami, podzbiory."""
+        return "full" if self.multiclass == "full" else self.rivals
 
     def _adjust_prior(self, prior: FloatArray) -> FloatArray:
         """A priori użyte do tablicy progów; podklasa może zmienić oszacowanie z głosów."""
@@ -261,35 +364,57 @@ class Hyper(SequentialPruning):
         if self.calib == "oob" and X_train is None:
             raise ValueError(f"{self.name}: fit(rf, X_train) needs the forest's training data "
                              f"(out-of-bag votes)")
-        pair = self.multiclass == "pair"
-        if not pair and (self.T + 1) ** (self.l - 1) > MAX_CELLS:
-            raise ValueError(f"{self.name}: T={self.T}, l={self.l} gives too many states "
-                             f"((T+1)^(l-1) > {MAX_CELLS}); reduce n_trees or set "
-                             f'multiclass = "pair"')
+        k = top_k(self.multiclass, self.l)
+        self.k = self.l if k is None else k
+        if (self.T + 1) ** (self.k - 1) > MAX_CELLS:
+            what = "l" if k is None else "k"
+            raise ValueError(f"{self.name}: T={self.T}, {what}={self.k} gives too many states "
+                             f"((T+1)^({what}-1) > {MAX_CELLS}); reduce n_trees or set a "
+                             f"smaller multiclass (e.g. 2)")
         if self.calib == "val":
             votes = val_votes(rf, X_val, self.n_prior)
         else:
             votes = oob_votes(rf, X_train, self.n_prior)
-        estimate, table = (pair_prior, pair_table) if pair else (prior_from_votes, hyper_table)
-        self.prior = self._adjust_prior(estimate(votes, self.T, self.smooth, self.smooth_mode,
-                                                 self.prior_balance))
-        self.threshold = self._adjust_threshold(table(self.prior, self.pi))
+        args = (self.smooth, self.smooth_mode, self.prior_balance)
+        mode = self._mode
+        if mode == "full":
+            prior = prior_from_votes(votes, self.T, *args)
+        elif mode == "anonymous":
+            prior = topk_prior(votes, self.T, self.k, *args)
+        else:
+            self.subsets, prior = subset_priors(votes, self.T, self.k, *args)
+            self.keys = subset_keys(self.subsets, self.l)
+        self.prior = self._adjust_prior(prior)
+        if mode == "full":
+            table = hyper_table(self.prior, self.pi)
+        elif mode == "anonymous":
+            table = topk_table(self.prior, self.pi)
+        else:
+            table = subset_tables(self.prior, self.pi, self.T, self.k)
+        self.threshold = self._adjust_threshold(table)
         return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
-        if self.multiclass == "pair":
-            return stop_hyper_pair(votes, self.threshold)
+        mode = self._mode
+        if mode == "anonymous":
+            return stop_hyper_top(votes, self.threshold, self.k)
+        if mode == "identified":
+            return stop_hyper_subsets(votes, self.threshold, self.keys, self.k)
         return stop_hyper(votes, self.threshold)
 
     def _stop_one(self, votes: IntArray) -> bool:
+        mode = self._mode
+        if mode == "identified":
+            return bool(stop_hyper_subsets(votes[None, :], self.threshold, self.keys, self.k)[0])
         c = int(votes.argmax())
-        if self.multiclass == "pair":
-            return bool(votes[c] >= self.threshold[c, np.partition(votes, -2)[-2]])
+        if mode == "anonymous":
+            rivals = np.sort(votes)[::-1][1:self.k]
+            return bool(votes[c] >= self.threshold[(c, *rivals)])
         return bool(votes[c] >= self.threshold[(c, *np.delete(votes, c))])
 
     def expected_trees(self, n_sim: int = 2000, seed: int = 0) -> float:
         """Oczekiwana liczba odpytanych drzew na próbkę, Monte Carlo z samego a priori."""
-        if self.multiclass == "pair":
+        if self.multiclass != "full":
             raise ValueError(f"{self.name}: expected_trees needs the full urn prior "
                              f'(multiclass = "full")')
         rng = np.random.default_rng(seed)

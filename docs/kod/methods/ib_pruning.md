@@ -23,6 +23,33 @@ def table_path(T, l, pi) -> Path
 ```
 `TABLE_DIR / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"` (patrz [[base#pi_tag]]).
 
+### table_shape
+```python
+def table_shape(T, l) -> tuple[int, ...]
+```
+Kształt tablicy progów: `(T//2 + 1, T//3 + 1, …, T//l + 1)` (patrz
+[[#Kształt tablicy: t_i ≤ T/i]]).
+
+### sorted_states
+```python
+def sorted_states(T, l) -> Iterator[tuple[int, ...]]
+```
+Krotki rywali `(t_2 ≥ … ≥ t_l)`, dla których istnieje lider `t_1 ≥ t_2` z sumą `≤ T`,
+czyli `2·t_2 + t_3 + … + t_l ≤ T`. To dokładnie komórki, które odczyt kiedykolwiek czyta.
+Generowane rekurencyjnie: `t_2 ≤ T // 2`, każde następne `t_k ≤ min(t_{k-1}, pozostały budżet)`.
+
+### fit_table
+```python
+def fit_table(threshold, T, l) -> IntArray
+```
+Przycina tablicę do `table_shape(T, l)`. Przyjmuje kształt pudełka albo gęsty
+`(T+1,)^(l-1)` (starsze pliki, gotowa tablica w `IBPruning(threshold=...)`); inny kształt
+→ `ValueError`.
+
+### IBTable
+NamedTuple `(threshold, pi, T, l)` zwracany przez [[#load_table]]; `threshold` już w
+kształcie pudełka.
+
 ### win_probability
 ```python
 @lru_cache
@@ -51,10 +78,10 @@ Sortuje `t` malejąco (lider na pozycji 0, rywale malejąco, jak zakłada rekure
 def generate_table(T, l, pi) -> Path
 ```
 Liczy tablicę progów i zapisuje `.npz`:
-1. `threshold` o kształcie `(T+1,)^(l-1)`, wypełniona `T + 1` („nigdy nie przerywaj”).
-2. Dla każdej malejącej krotki pozostałych klas `rest = (t_2 ≥ … ≥ t_l)`
-   (`combinations_with_replacement`) szuka najmniejszego `t_1 ≥ t_2`, dla którego
-   `p_same((t_1,)+rest, T) >= pi`, i zapisuje je w `threshold[rest]`.
+1. `threshold` o kształcie [[#table_shape]]`(T, l)`, wypełniona `T + 1` („nigdy nie przerywaj”).
+2. Dla każdej krotki rywali `rest = (t_2 ≥ … ≥ t_l)` z [[#sorted_states]] szuka
+   najmniejszego `t_1 ≥ t_2`, dla którego `p_same((t_1,)+rest, T) >= pi`, i zapisuje je
+   w `threshold[rest]`.
 3. Czyści cache [[#win_probability]] (pamięć).
 4. Zapisuje `prog` (nazwa klucza dla zgodności ze starymi plikami), `T`, `l`, `pi`, czas.
 
@@ -67,11 +94,12 @@ def stop_ib_one(votes, threshold) -> bool
 Sortuje głosy malejąco; stop, gdy `t[0] >= threshold[tuple(t[1:])]`.
 
 ### _load_npz
-`lru_cache` na wczytanie pliku `.npz` → `(prog, pi)`. Każdy plik czytany raz na proces.
+`lru_cache` na wczytanie pliku `.npz` → [[#IBTable]] (`prog` przycięty przez
+[[#fit_table]], `T`, `l`, `pi` z pliku). Każdy plik czytany raz na proces.
 
 ### load_table
 ```python
-def load_table(table, hint="") -> (threshold, pi)
+def load_table(table, hint="") -> IBTable
 ```
 Ścieżka względna liczona od `data/tablice/` (bezwzględna zostaje). Brak pliku →
 `FileNotFoundError` ze ścieżką względną do repo i podpowiedzią `hint`
@@ -86,7 +114,7 @@ Wersja wsadowa: `-np.sort(-votes)` sortuje każdy wiersz malejąco, indeks zaawa
 
 ## IBPruning
 `SequentialPruning` ([[base#SequentialPruning]]) z regułą IB. Nazwa domyślna:
-`IB_pi{pi}` + `_pair` + przyrostek kolejności.
+`IB_pi{pi}` + `_top{k}` + przyrostek kolejności.
 
 ### IBPruning — konstruktor
 ```python
@@ -94,19 +122,24 @@ IBPruning(threshold=None, pi=None, table=None, name=None, order="fixed", seed=No
 ```
 Trzy źródła tablicy (przynajmniej jedno wymagane):
 - `threshold` — tablica podana wprost,
-- `table` — plik `.npz` ([[#load_table]]), z niego też `pi`,
+- `table` — plik `.npz` ([[#load_table]]), z niego też `pi` oraz `T`, `l` do sprawdzenia w `fit`,
 - `pi` — tablica dobierana w `fit` do `T` i `l` lasu.
 
 ### IBPruning.fit
 1. `super().fit(rf)`.
-2. `l` tablicy = `2` dla `multiclass="pair"`, inaczej `self.l`.
+2. `l` tablicy = `self.k` = `min(k, l)` dla `multiclass = k` ([[base#top_k]], `"pair"` = 2),
+   inaczej `self.l`.
 3. Bez gotowej tablicy: [[#load_table]]`(table_path(T, l, pi))`; błąd podpowiada
-   `generate_table(...)` i ewentualnie `multiclass = "pair"`.
-4. Sprawdza, że rozmiar tablicy (`shape[0]-1`, `ndim+1`) zgadza się z lasem.
+   `generate_table(...)` i ewentualnie mniejsze `multiclass`.
+4. Tablica z pliku: `T`, `l` zapisane w pliku muszą zgadzać się z lasem
+   (`table is for T=…, l=…`). Z kształtu pudełka nie da się odczytać `T` (`T = 100` i `101`
+   dają ten sam kształt dla `l = 2, 3`).
+5. [[#fit_table]]`(threshold, T, l)`: przycięcie do pudełka; dla tablicy podanej wprost to
+   jedyne sprawdzenie (kształt).
 
 ### IBPruning._stop_batch / _stop_one
-`pair` → [[base#stop_pair]] / [[base#stop_pair_one]], inaczej [[#stop_ib]] /
-[[#stop_ib_one]].
+[[base#stop_top]] / [[base#stop_top_one]] z `self.k` (dla `"full"` `k = l`, czyli to samo
+co [[#stop_ib]] / [[#stop_ib_one]]).
 
 ## Szczegóły implementacji
 
@@ -163,13 +196,34 @@ threshold[t_2, ..., t_l] = najmniejsze t_1, dla którego P(t, T) >= pi
 ```
 
 gdzie `t_1 >= t_2 >= ... >= t_l` to głosy **posortowane malejąco**. `generate_table`
-wypełnia tylko komórki o indeksach posortowanych malejąco; pozostałe zostają na `T + 1`
-i nigdy nie są czytane. Dlatego przed odczytem głosy trzeba posortować:
+wypełnia tylko komórki z [[#sorted_states]]; pozostałe zostają na `T + 1` i nigdy nie są
+czytane. Dlatego przed odczytem głosy trzeba posortować:
 
 - `stop_ib_one(votes, threshold)`: jedna próbka, zwykłe `sorted`,
 - `stop_ib(votes, threshold)`: wiele próbek naraz, `votes` o kształcie `(n, l)`.
 
 Typ tablicy to najmniejszy typ całkowity mieszczący `T + 1` (`np.min_scalar_type`).
+
+### Kształt tablicy: t_i ≤ T/i
+
+Odczyt zawsze indeksuje posortowanymi głosami rywali `t_2 ≥ … ≥ t_l`, a suma wszystkich
+głosów nie przekracza `T`. Lider i `k − 1` rywali przed `k`-tym mają każdy co najmniej
+`t_k` głosów, więc `k · t_k ≤ T`, czyli `t_k ≤ T // k` (ograniczenie z artykułu). Tablica
+ma więc kształt `(T//2+1, T//3+1, …, T//l+1)` zamiast `(T+1)^(l-1)`, a odczyt działa bez
+zmian. Wcześniej tablica była gęsta i większość komórek zostawała na `T + 1`:
+
+| | gęsta `(T+1)^(l-1)` | pudełko | osiągalne komórki ([[#sorted_states]]) |
+|---|---|---|---|
+| `T = 101`, `l = 4` | 1,06 mln | 45 tys. | 8,3 tys. |
+| `T = 101`, `l = 6` | 11 mld | 16 mln | 198 tys. |
+| `T = 501`, `l = 3` | 252 tys. | 42 tys. | 21 tys. |
+| `T = 501`, `l = 4` | 127 mln | 5,3 mln | 900 tys. |
+
+Czas generowania się nie zmienia (decyduje rekurencja `win_probability`), zmienia się
+pamięć tablicy. Pełne zwarte przechowywanie samych osiągalnych komórek (tablica
+jednowymiarowa i kombinatoryczny system liczbowy) dałoby jeszcze 2–80 razy mniej, ale
+odczyt byłby obliczeniem zamiast zwykłego indeksowania; przy obecnych `T` i `l` nie jest
+potrzebne. Pliki zapisane przed tą zmianą są gęste i [[#load_table]] je przycina.
 
 ### Skąd IBPruning bierze tablicę
 
@@ -181,8 +235,8 @@ IBPruning(threshold, pi=0.98)              # gotowa tablica
 
 W pierwszym wariancie `T` i `l` są znane dopiero w `fit()`, więc tam jest szukany plik;
 gdy go nie ma, komunikat błędu podaje gotowe wywołanie `generate_table`. `fit()` zawsze
-sprawdza, że tablica pasuje do lasu (`T` z rozmiaru pierwszego wymiaru, `l` z liczby
-wymiarów).
+sprawdza, że tablica pasuje do lasu: dla pliku przez zapisane w nim `T` i `l`, dla
+gotowej tablicy tylko przez kształt ([[#fit_table]]).
 
 Pliki są wczytywane raz (`_load_npz` z `lru_cache`), więc kolejne lasy o tym samym
 rozmiarze dzielą tę samą tablicę w pamięci. Nie należy jej modyfikować.
@@ -190,10 +244,17 @@ rozmiarze dzielą tę samą tablicę w pamięci. Nie należy jej modyfikować.
 `pi_tag(pi)` zamienia poziom ufności na tekst do nazw plików i metod: `0.98 -> "98"`,
 `0.995 -> "99.5"`. Używają go też HYPER i GLEE do domyślnych nazw.
 
-### multiclass = "pair"
+### multiclass = k
 
-`IBPruning(pi=0.98, multiclass="pair")` przy każdej liczbie klas wczytuje tablicę binarną
-`T{T}_L2_pi98.npz` i stosuje regułę pary ([[base#Reguła dla pary lider – druga klasa]]). Tablica binarna ma już potrzebny
-format (`threshold[t_2]` = najmniejsze `t_1`), więc nie trzeba liczyć nic nowego, a metoda
-działa dla zbiorów, dla których tablica `l`-klasowa jest niewykonalna (4 i więcej klas
-przy 501 drzewach). Dla dwóch klas `"pair"` i `"full"` dają to samo.
+`IBPruning(pi=0.98, multiclass=k)` przy każdej liczbie klas wczytuje tablicę
+`T{T}_L{k}_pi98.npz` (przy `l < k`: `L{l}`) i stosuje regułę lidera i `k − 1`
+najsilniejszych rywali ([[base#Reguła dla lidera i k − 1 rywali|base: Reguła dla lidera i k − 1 rywali]]).
+Tablica `k`-klasowa ma już potrzebny format (`threshold[t_2, …, t_k]` = najmniejsze `t_1`,
+rywale malejąco), a jej pudełko `table_shape(T, k)` wystarcza, bo `j`-ty z `k` najsilniejszych
+ma najwyżej `T // j` głosów. Metoda działa więc dla zbiorów, dla których tablica `l`-klasowa
+jest niewykonalna (4 i więcej klas przy 501 drzewach). `"pair"` to `k = 2` (tablica binarna
+`L2`, nazwa `_top2`). Dla `k >= l` wynik jest taki sam jak `"full"`.
+
+W repozytorium są tablice `T501_L2_pi98` i `T501_L3_pi98`; `k >= 4` przy 501 drzewach
+wymaga [[#generate_table]], który liczy rekurencyjnie w czystym Pythonie i **trwa bardzo
+długo** ([[Ograniczenia]]).

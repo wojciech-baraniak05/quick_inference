@@ -60,12 +60,15 @@ Plik `data/tablice/T{T}_L{l}_pi{pi·100}.npz` ([[Metoda IB pruning]]):
 
 | Klucz | Kształt / typ | Znaczenie |
 |---|---|---|
-| `prog` | `(T+1,) * (l-1)`, `uint8`/`uint16` | tablica progów; `T+1` = „nie da się przerwać” |
+| `prog` | `(T//2+1, T//3+1, …, T//l+1)`, `uint8`/`uint16` | tablica progów; `T+1` = „nie da się przerwać” |
 | `T`, `l`, `pi` | skalary | parametry, z którymi ją policzono |
 | `time` | float | czas generowania w sekundach |
 
-Ważne są tylko komórki o indeksach posortowanych malejąco (`t_2 ≥ t_3 ≥ …`); pozostałe
-mają `T+1` i nigdy nie są czytane, bo głosy zawsze się sortuje przed odczytem. Typ to
+Indeksem są głosy rywali posortowane malejąco (`t_2 ≥ t_3 ≥ …`), więc `k`-ty rywal ma
+najwyżej `T // k` głosów i stąd kształt. Komórki w tym pudełku, które nie są posortowane
+albo mają za dużą sumę, mają `T+1` i nigdy nie są czytane, bo głosy zawsze się sortuje
+przed odczytem. Starsze pliki mają gęsty kształt `(T+1,) * (l-1)`; `load_table` przycina je
+do pudełka, więc działają bez przeliczania. Typ to
 najmniejszy typ całkowity mieszczący `T+1`. Klucz `prog` (a nie `threshold`) został ze
 starszej wersji, żeby pasowały istniejące pliki.
 

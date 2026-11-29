@@ -98,7 +98,15 @@ max_depth = "none"
 # ib_pruning, hyper i own mają multiclass:
 #   "full" (domyślnie) - tablica dla wszystkich klas naraz (IB: plik T{T}_L{l}; HYPER i own:
 #                        do 3 klas przy 501 drzewach)
-#   "pair"             - lider kontra druga klasa na tablicach binarnych, dowolna liczba klas
+#   k (liczba >= 2)    - lider i k - 1 najsilniejszych rywali, pozostałe klasy pomijane, dowolna
+#                        liczba klas lasu; przyrostek nazwy _top{k} (2 = dawne "pair", które
+#                        nadal działa jako alias 2). IB: plik T{T}_L{k}; HYPER i own: k <= 3
+#                        przy 501 drzewach ((T+1)^(k-1) <= MAX_CELLS)
+# hyper i own przy multiclass = k mają rivals:
+#   "anonymous" (domyślnie) - a priori per klasa lidera, rywale bez tożsamości (k = 2: dawne pair)
+#   "identified"            - osobne a priori i tablica dla każdego podzbioru k klas z danych
+#                             (przyrostek _id); LICZY SIĘ DŁUGO i zajmuje dużo pamięci: do
+#                             C(l, k) tablic hyper_table zamiast l
 # hyper, own, margin, margin_pi i margin_wc mają calib - na czym kalibrują się w fit():
 #   "oob" (domyślnie) - dane uczące oceniane out-of-bag (tylko drzewa, które próbki nie widziały)
 #   "val"             - zbiór walidacyjny z benchmark.val_size (głosują wszystkie drzewa);
@@ -125,9 +133,9 @@ seed = 0                            # seed permutacji; generator tworzony od now
 enabled = false
 
 [[methods]]
-type = "ib_pruning"                 # IB dla wielu klas na tablicy binarnej (nazwa: IB_pi98_pair)
+type = "ib_pruning"                 # IB dla wielu klas na tablicy binarnej (nazwa: IB_pi98_top2)
 pi = 0.98                           # tablica data/tablice/T{n_trees}_L2_pi98.npz przy każdej liczbie klas
-multiclass = "pair"
+multiclass = 2
 enabled = false
 
 [[methods]]
@@ -139,7 +147,8 @@ pi = 0.98                           # tablica liczona w fit() z danych uczących
 #                                   # artykułu (nazwa: HYPER_pi98_mass); domyślnie "mean" = kod autorów
 # prior_balance = "balanced"        # każda klasa prowadząca waży w a priori tyle samo: SUGESTIA WŁASNA
 #                                   # (nazwa: HYPER_pi98_bal); chroni klasę rzadką (agree_full_minclass)
-# multiclass = "pair"               # tablice binarne lider - druga klasa (nazwa: HYPER_pi98_pair)
+# multiclass = 2                    # lider i k - 1 = 1 rywal, tablice binarne (nazwa: HYPER_pi98_top2)
+# rivals = "identified"             # przy multiclass = k: a priori dla podzbiorów klas (_id, długo)
 # calib = "val"                     # a priori z głosów na zbiorze walidacyjnym (nazwa: HYPER_pi98_val)
 
 [[methods]]

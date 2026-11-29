@@ -92,9 +92,10 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 - `benchmark.task = "classification" | "regression"` wybiera `RandomForestClassifier`
   albo `RandomForestRegressor` — `train_forest` w `src/benchmarking/data.py`;
 - wieloklasowa: pełne tablice (`multiclass = "full"`, do 3 klas przy 501 drzewach) oraz reguła
-  parami lider–druga klasa (`multiclass = "pair"`, dowolna liczba klas) dla IB, HYPER i `own`;
+  dla lidera i `k − 1` najsilniejszych rywali (`multiclass = k`, `"pair"` = 2, dowolna liczba
+  klas) dla IB, HYPER i `own`;
   GLEE i MARGIN działają dla dowolnej liczby klas — [[ib_pruning]], [[hyper]], [[glee]],
-  [[margin]], [[base]] (`stop_pair`);
+  [[margin]], [[base]] (`stop_top`, `stop_pair`);
 - regresja: kryterium stabilizacji średniej w tolerancji `delta` / `delta_std` z ufnością `pi`
   (`ib_reg`, `glee_reg`, `own_reg`) — [[regression]], [[calibration]], [[own_regression]];
 - format predykcji zgodny z pełnym zespołem (etykiety klas / wartości `float`), sprawdzane
@@ -103,10 +104,10 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 ### WF-03 — Metody wczesnego zatrzymania z literatury ✅
 | Metoda | Publikacja | Klasa | Rozszerzenie |
 |---|---|---|---|
-| IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/methods/ib_pruning.py`) | regresja: `ib_reg` (`IBRegression`, `regression.py`), wiele klas: `pair` |
-| HYPER | Soto i in., NIPS 2016 | `Hyper` (`src/methods/hyper.py`) | wiele klas: `pair`, kalibracja `calib = "val"` |
-| GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/methods/glee.py`) | regresja: `glee_reg` (`GleeRegression`, `regression.py`) |
-| MARGIN | Barbareschi, Emmanuele, DSN-W 2025 | `MarginEarlyStop` (`src/methods/margin.py`) | kalibracja `calib = "val"`; warianty własne `MarginPi` (`margin_pi`) i `MarginWorstCase` (`margin_wc`) |
+| IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/methods/ib_pruning.py:98`) | regresja: `ib_reg` (`IBRegression`, `regression.py:289`), wiele klas: `multiclass = k` |
+| HYPER | Soto i in., NIPS 2016 | `Hyper` (`src/methods/hyper.py:207`) | wiele klas: `multiclass = k` (`rivals`), kalibracja `calib = "val"` |
+| GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/methods/glee.py:49`) | regresja: `glee_reg` (`GleeRegression`, `regression.py:302`) |
+| MARGIN | Barbareschi, Emmanuele, DSN-W 2025 | `MarginEarlyStop` (`src/methods/margin.py:102`) | kalibracja `calib = "val"`; warianty własne `MarginPi` (`margin_pi`) i `MarginWorstCase` (`margin_wc`) |
 
 - sekwencyjna ewaluacja drzew i zatrzymanie: `SequentialPruning` (`src/methods/base.py`),
   `FixedVoting` (`base.py`, MARGIN i jego warianty — stała liczba drzew);
@@ -121,8 +122,8 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
 ### WF-04 — Własna metoda wczesnego zatrzymania ✅
 - klasyfikacja: `Own` (`src/methods/own.py`) — HYPER z a priori
   `lam · P_OOB + (1 − lam) · P_jednostajny`, wariant z regułą GLEE (`glee = true`)
-  i parami (`multiclass = "pair"`);
-- regresja: `OwnRegression` (`own_regression.py`) — IB z a priori wariancji (empiryczny Bayes, `nu0`);
+  i dla `k` klas (`multiclass = k`);
+- regresja: `OwnRegression` (`own_regression.py:58`) — IB z a priori wariancji (empiryczny Bayes, `nu0`);
 - próg ufności `pi`; kilka coraz bardziej restrykcyjnych progów = kilka bloków `[[methods]]`
   z różnym `pi`, a krzywą koszt–zgodność czyta [[tradeoff]] (`at_agreement`,
   `analysis/tradeoff.py`);
@@ -198,8 +199,8 @@ Ponad wymaganie: test dwumianowy `agree_full ≥ pi` (9.1 w `binary.py`) i TOST 
 accuracy / balanced accuracy.
 
 ### WF-08 — Klasyfikacja wieloetykietowa ➖
-Poza MVP; nie zaimplementowano (`FastTree` odrzuca drzewa wielowyjściowe, `base.py`).
-Reguła `multiclass = "pair"` dotyczy wielu klas, nie wielu etykiet.
+Poza MVP; nie zaimplementowano (`FastTree` odrzuca drzewa wielowyjściowe, `base.py:44`).
+Reguła `multiclass = k` dotyczy wielu klas, nie wielu etykiet.
 
 ---
 

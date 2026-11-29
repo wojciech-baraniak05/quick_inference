@@ -51,9 +51,16 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   wynik; `pair` = `full` dla 2 klas.
 - **[[hyper]]**: wygładzanie nie daje ujemnych wartości, `mass` zachowuje masę; jednostajne
   a priori → tablica IB; `hyper_table` = brute force dla 3 klas (`hyper_brute_force_stop`);
-  `pair_table` wymaga ścisłej przewagi; walidacja danych kalibracyjnych; za dużo stanów →
-  błąd, `pair` działa; 3 klasy: tablica poprawna i stopuje wcześnie; `pair` = `full`
+  `topk_table` wymaga ścisłej przewagi (k = 2, 3); walidacja danych kalibracyjnych; za dużo
+  stanów → błąd, `pair` działa; 3 klasy: tablica poprawna i stopuje wcześnie; `pair` = `full`
   dla 2 klas.
+- **`multiclass = k`**: walidacja wartości i nazwy `_top{k}` / `_id`; `stop_top` = reguła IB
+  na `k` największych głosach (k = 2: dawna reguła pary, k = l: `stop_ib`); IB `k = l` =
+  `full`, IB `k = 3` na 5 klasach batch = online; `topk_prior` policzony ręcznie i symetryczny
+  względem rywali; `topk_table` = brute force dla 3 klas; `identified` przy `k = l` = `full`,
+  nieobecny podzbiór = IB; klucze podzbiorów rosnące; HYPER `k = 3` na 5 klasach (oba
+  `rivals`): batch = online, `Own(lam=1)` = HYPER, `Own(lam=0)` = IB `k = 3`; za duże `k` →
+  błąd.
 - **[[glee]]**: `alpha_from_pi` i `default_min_votes`; `glee_table` = wzór (`glee_stop`);
   brak stopu przed `min_votes`; minimum liczy wszystkie odpytane drzewa (3 klasy);
   `interval = "exact"` = test dwumianowy, minimum 6 drzew przy `pi = 0.98`, nazwa `_cp`;

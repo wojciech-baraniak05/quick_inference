@@ -1,18 +1,19 @@
 ---
 tags: [metoda, konfiguracja]
-aliases: [order, multiclass, calib]
+aliases: [order, multiclass, rivals, calib]
 ---
 
 # Opcje wspólne dla wielu metod
 
-Trzy ustawienia działają tak samo w kilku metodach: kolejność drzew (`order`), reguła dla
-wielu klas (`multiclass`) i źródło danych kalibracyjnych (`calib`). Pochodzą z dokumentu
+Te ustawienia działają tak samo w kilku metodach: kolejność drzew (`order`), reguła dla
+wielu klas (`multiclass`, w HYPER / OWN z `rivals`) i źródło danych kalibracyjnych (`calib`). Pochodzą z dokumentu
 projektu, nie z artykułów metod.
 
 | Opcja | IB | HYPER | GLEE | MARGIN, MARGINPI, MARGINWC | OWN | `*_reg` |
 |---|---|---|---|---|---|---|
 | `order`, `seed` | ✓ | ✓ | ✓ (domyślnie `random`) | — | ✓ | ✓ |
-| `multiclass` | ✓ | ✓ | zawsze „pair” | — (dowolne `l`) | ✓ | — |
+| `multiclass` | ✓ | ✓ | zawsze `k = 2` | — (dowolne `l`) | ✓ | — |
+| `rivals` | — | ✓ | — | — | ✓ | — |
 | `calib` | — (bez danych) | ✓ | — (bez danych) | ✓ | ✓ | — (`own_reg`: zawsze OOB) |
 | `name`, `enabled` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
@@ -48,18 +49,40 @@ Jak metoda radzi sobie z więcej niż dwiema klasami.
 - `"full"` (domyślnie): tablica progów dla wszystkich klas naraz. Dokładna, ale ma rzędu
   `(T+1)^(l−1)` komórek: przy 501 drzewach wykonalna tylko dla 2–3 klas. Dla 4+ klas
   metoda jest pomijana z ostrzeżeniem.
-- `"pair"`: warunek stopu tylko dla **lidera i drugiej klasy** `(t_1, t_2)`, na tablicach
-  binarnych, tak jakby wszystkie pozostałe głosy miały trafić do tej pary. Działa dla
-  dowolnej liczby klas.
-  - IB: tablica binarna `T{T}_L2_pi….npz` (jest w repozytorium dla 501 drzew),
-  - HYPER i OWN: binarne a priori dla każdej klasy prowadzącej z próbek OOB, w których ta
-    klasa była w pierwszej dwójce (założenie projektu — artykuł HYPER tego nie definiuje),
-  - GLEE działa tak zawsze.
+- `k` (liczba `>= 2`): warunek stopu tylko dla **lidera i `k − 1` najsilniejszych rywali**
+  `(t_1, …, t_k)`, na tablicach dla `k` klas, tak jakby wszystkie pozostałe głosy miały
+  trafić do tych `k` klas. Działa dla dowolnej liczby klas lasu; przy `l <= k` tablica jest
+  dla `l` klas. Przyrostek `_top{k}` (ustalone `k` z configu, nie zależy od zbioru).
+  - IB: tablica `T{T}_L{k}_pi….npz` (w repozytorium dla 501 drzew: `L2` i `L3`;
+    `k >= 4` trzeba wygenerować `generate_table`, co trwa bardzo długo),
+  - HYPER i OWN: a priori dla każdej klasy prowadzącej z próbek kalibracyjnych, w których ta
+    klasa była w pierwszej `k` (założenie projektu — artykuł HYPER tego nie definiuje).
+    Rywali opisuje opcja `rivals` (niżej). Limit `MAX_CELLS` dotyczy `(T+1)^(k−1)`, więc przy
+    501 drzewach `k <= 3`,
+  - GLEE działa zawsze z `k = 2`.
+- `"pair"`: dawna nazwa `k = 2` (lider i druga klasa), nadal przyjmowana; przyrostek `_top2`.
 
-**Koszt przybliżenia.** `"pair"` nie uwzględnia, że wygrać może klasa dalsza niż druga, więc
+**Koszt przybliżenia.** `k < l` nie uwzględnia, że wygrać może klasa dalsza niż `k`-ta, więc
 `agree_full` może spaść poniżej `pi` na zbiorach z wieloma klasami o podobnej liczbie
-głosów — trzeba to sprawdzać w wynikach. Dla 2 klas i nieparzystego `T` daje to samo co
-`"full"`. Przyrostek `_pair`.
+głosów — trzeba to sprawdzać w wynikach. Większe `k` jest ostrożniejsze (zwykle więcej
+drzew, `agree_full` bliżej `pi`). Dla 2 klas i nieparzystego `T` `k = 2` daje to samo co
+`"full"`; w IB `k = l` daje zawsze to samo co `"full"`.
+
+### rivals (HYPER, OWN)
+
+Jak a priori traktuje `k − 1` rywali lidera przy `multiclass = k` (przy `"full"` opcja nie
+ma sensu i daje błąd).
+
+| Wartość | A priori i tablice | Koszt | Przyrostek |
+|---|---|---|---|
+| `"anonymous"` (domyślnie) | jedno a priori na klasę lidera, rywale bez tożsamości (rozkład symetryczny względem rywali); dla `k = 2` dokładnie dawne `pair` | `l` tablic `(T+1)^(k−1)` | brak |
+| `"identified"` | osobne a priori i tablica dla każdego podzbioru `k` klas, który był pierwszą `k` którejś próbki kalibracyjnej; podzbiory bez próbek dostają tablicę z jednostajnego a priori (reguła IB) | do `C(l, k)` tablic `k · (T+1)^(k−1)` | `_id` |
+
+**`rivals = "identified"` liczy się długo.** Każdy podzbiór to osobne wywołanie
+`hyper_table`, więc przy wielu klasach `fit` trwa wielokrotnie dłużej niż przy
+`"anonymous"` (np. 20 klas, `k = 3`: do 1140 tablic zamiast 20) i zajmuje odpowiednio więcej
+pamięci. Próbki, w których pierwsza `k` zawiera klasę bez głosów, nie trafiają do a priori
+(przynależność takiej klasy jest przypadkowa).
 
 ## calib
 
@@ -83,11 +106,12 @@ las bez zbioru walidacyjnego (`"shared"`).
 - `enabled = false`: wyłącza blok bez kasowania.
 
 Domyślna nazwa składa się z przedrostka metody, poziomu i przyrostków opcji, np.
-`HYPER_pi98_pair_mass_val_rand`.
+`HYPER_pi98_top2_mass_val_rand`, `HYPER_pi98_top3_id`.
 
 ## W kodzie
 
 - [[base#TreeOrder]] — walidacja `order`, generator, permutacje, grupowanie próbek po drzewie
-- [[base#stop_pair]] — reguła pary
+- [[base#stop_top]] — reguła lidera i `k − 1` rywali (IB, GLEE: [[base#stop_pair]])
+- [[hyper#topk_prior]], [[hyper#subset_priors]] — a priori HYPER / OWN dla `multiclass = k`
 - [[oob]], [[validation]] — dane kalibracyjne
 - [[registry#methods_for_forest]] — podział metod między lasy

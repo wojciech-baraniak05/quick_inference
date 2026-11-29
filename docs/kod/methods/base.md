@@ -16,10 +16,10 @@ dziedziczą stąd, regresyjne przez [[regression#RegressionMethod]].
 
 | Nazwa | Wartość / rola |
 |---|---|
-| `NAME_SUFFIX` | przyrostki domyślnych nazw metod: parametr → {wartość: przyrostek}, np. `order`: `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}`; też `multiclass` (`_pair`), `smooth_mode` (`_mass`), `prior_balance` (`_bal`), `interval` (`_cp`), `calib` (`_val`), `ranking` (`_acc`, `_norank`), `rule` (`_norm`), `calibrate` (`_ncal`, `_nocal`) |
+| `NAME_SUFFIX` | przyrostki domyślnych nazw metod: parametr → {wartość: przyrostek}, np. `order`: `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}`; też `rivals` (`_id`), `smooth_mode` (`_mass`), `prior_balance` (`_bal`), `interval` (`_cp`), `calib` (`_val`), `ranking` (`_acc`, `_norank`), `rule` (`_norm`), `calibrate` (`_ncal`, `_nocal`) |
 | `ORDERS` | `("fixed", "shuffled", "random")` |
-| `MULTICLASS` | `("full", "pair")` |
 | `CALIBS` | `("oob", "val")` |
+| (multiclass) | przyrostek nie jest w `NAME_SUFFIX`, bo `k` jest dowolne: daje go [[#multiclass_suffix]] |
 | `_FAST_TREES` | `WeakKeyDictionary` las → `(estimators_, lista FastTree)`; cache [[#_fast_trees]] |
 
 ## Walidacja parametrów
@@ -86,20 +86,34 @@ def fast_reg_trees(rf: RandomForestRegressor) -> list[FastRegTree]
 ```
 To samo dla lasu regresyjnego.
 
-### stop_pair
-```python
-def stop_pair(votes: IntArray, threshold: IntArray) -> BoolArray
-```
-Reguła „lider kontra druga klasa” dla macierzy `(n, l)`: `np.partition(votes, -2)`
-ustawia w dwóch ostatnich kolumnach `t_2` i `t_1` (bez pełnego sortowania); stop, gdy
-`t_1 >= threshold[t_2]`. Używana przez [[glee#Glee]] i [[ib_pruning#IBPruning]] z
-`multiclass="pair"`.
+### check_multiclass / multiclass_k / top_k / multiclass_suffix
+- `check_multiclass(owner, value)`: `"full"`, `"pair"` albo liczba całkowita `k >= 2`
+  (`bool`, `0`, `1`, inne napisy → `ValueError`),
+- `multiclass_k(multiclass)`: `k` z ustawienia (`"pair"` → 2, `"full"` → `None`),
+- `top_k(multiclass, l)`: liczba klas tablicy dla lasu o `l` klasach: `None` dla `"full"`,
+  inaczej `min(k, l)`,
+- `multiclass_suffix(multiclass)`: `""` dla `"full"`, inaczej `_top{k}` z ustawionym `k`
+  (także `"pair"` → `_top2`); nie zależy od `l`, więc metoda ma tę samą nazwę na każdym zbiorze.
 
-### stop_pair_one
+### top_votes
+`top_votes(votes, k)`: `k` największych liczb głosów każdego wiersza, malejąco `(n, k)`;
+przy `k < l` najpierw `np.partition`, potem sortowanie tylko `k` kolumn.
+
+### stop_top
 ```python
-def stop_pair_one(votes: IntArray, threshold: IntArray) -> bool
+def stop_top(votes: IntArray, threshold: IntArray, k: int) -> BoolArray
 ```
-[[#stop_pair]] dla jednej próbki `(l,)` — przez `np.sort`, szybsze dla małych wektorów.
+Reguła „lider i `k − 1` najsilniejszych rywali” dla macierzy `(n, l)`: stop, gdy
+`t_1 >= threshold[t_2, …, t_k]` (rywale malejąco, pozostałe klasy pominięte). Dla `k = 2`
+szybka ścieżka `np.partition(votes, -2)` (bez sortowania); dla `k = l` to pełna reguła IB.
+Używana przez [[ib_pruning#IBPruning]].
+
+### stop_top_one
+[[#stop_top]] dla jednej próbki `(l,)` — przez `np.sort`, szybsze dla małych wektorów.
+
+### stop_pair / stop_pair_one
+[[#stop_top]] / [[#stop_top_one]] z `k = 2`: reguła „lider kontra druga klasa” dla
+[[glee#Glee]] i reguły GLEE w [[own#Own]].
 
 ## Klasy
 
@@ -130,7 +144,7 @@ parametry **przed** `super().__init__`, bo domyślna nazwa jest z nich składana
 #### _default_name
 Domyślnie atrybut klasy `name` (np. `full_voting`). Metody z parametrami nadpisują ją
 i składają nazwę z przedrostka, `pi_tag` i przyrostków [[#_suffix]], np. [[hyper#Hyper]]
-→ `HYPER_pi99_pair_rand`.
+→ `HYPER_pi99_top2_rand`.
 
 #### _suffix
 `_suffix(*params) -> str`: przyrostki z `NAME_SUFFIX` dla wartości podanych atrybutów,
@@ -268,7 +282,7 @@ Aliasy typów zdefiniowane na górze `base.py` i używane w całym kodzie:
 | `Labels` | etykiety klas w typie `rf.classes_` (dowolny dtype) |
 | `Prediction` | `(y_pred, n_used)`: etykiety i liczba odpytanych drzew dla każdej próbki |
 | `Order` | `"fixed"`, `"shuffled"` albo `"random"` ([[#Pętle wczesnego stopu (SequentialPruning)|Pętle wczesnego stopu (SequentialPruning)]]) |
-| `Multiclass` | `"full"` albo `"pair"`: tablica dla wszystkich klas albo dla pary lider – druga klasa |
+| `Multiclass` | `"full"`, `"pair"` albo liczba `k >= 2`: tablica dla wszystkich klas albo dla lidera i `k − 1` najsilniejszych rywali (`"pair"` = 2) |
 | `Calib` | `"oob"` albo `"val"`: na czym kalibrują się HYPER, metody własne i MARGIN ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]) |
 | `Task` | `"classification"` albo `"regression"` |
 | `Forest` | `RandomForestClassifier` albo `RandomForestRegressor` |
@@ -412,15 +426,19 @@ wspólny dla `SequentialPruning` i `SequentialRegression`. Domyślne nazwy dosta
 przyrostek `_shuf` albo `_rand` (`NAME_SUFFIX`). Domyślnie jest to `fixed` z `seed = None`; wyjątkiem jest klasyfikacyjny
 GLEE (`random`, `seed = 0`, [[glee#Reguła|glee: Reguła]]).
 
-#### Reguła dla pary lider – druga klasa
+#### Reguła dla lidera i k − 1 rywali
 
 Dokument projektu rozszerza metody na wiele klas przez porównanie klasy prowadzącej
-z drugą w kolejności na **tablicach binarnych**: warunek sprawdza parę `(t_1, t_2)`
-dwóch największych liczb głosów, a tablica zakłada, że pozostałe `T - t_1 - t_2` głosów
-trafi do tej pary (nie mniej, niż zostało naprawdę). `stop_pair(votes, threshold)` w
-`base.py` czyta `threshold[t_2]` = najmniejsze `t_1`, przy którym wolno przerwać. To
-przybliżenie: nie uwzględnia, że wygrać może jeszcze klasa dalsza niż druga.
+z drugą w kolejności na **tablicach binarnych**; `multiclass = k` uogólnia to na `k`
+klas: warunek sprawdza `(t_1, …, t_k)` — `k` największych liczb głosów, a tablica dla `k`
+klas zakłada, że pozostałe `T - t_1 - … - t_k` głosów trafi do tych klas (nie mniej, niż
+zostało naprawdę). `stop_top(votes, threshold, k)` w `base.py` czyta
+`threshold[t_2, …, t_k]` = najmniejsze `t_1`, przy którym wolno przerwać. To przybliżenie:
+nie uwzględnia, że wygrać może jeszcze klasa dalsza niż `k`-ta; większe `k` jest
+ostrożniejsze, `k = l` to reguła pełna.
 
-- GLEE działa tak od początku ([[glee#Reguła|glee: Reguła]]),
+- GLEE działa tak od początku z `k = 2` ([[glee#Reguła|glee: Reguła]]),
 - IB pruning i HYPER (oraz metoda własna) mają parametr `multiclass`: `"full"` (domyślnie)
-  to dotychczasowa tablica dla wszystkich klas naraz, `"pair"` to reguła pary ([[ib_pruning#multiclass = "pair"|ib_pruning: multiclass = "pair"]] i [[hyper#multiclass = "pair" — tablice binarne dla każdej klasy prowadzącej|hyper: multiclass = "pair" — tablice binarne dla każdej klasy prowadzącej]]). Domyślne nazwy dostają przyrostek `_pair`.
+  to dotychczasowa tablica dla wszystkich klas naraz, `k` to reguła `k` klas
+  (`"pair"` = 2; [[ib_pruning#multiclass = k|ib_pruning: multiclass = k]] i [[hyper#multiclass = k — lider i k − 1 najsilniejszych rywali|hyper: multiclass = k — lider i k − 1 najsilniejszych rywali]]).
+  Domyślne nazwy dostają przyrostek `_top{k}`.

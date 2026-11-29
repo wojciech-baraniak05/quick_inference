@@ -19,7 +19,8 @@ Przy jednostajnym a priori HYPER daje tę samą tablicę co [[ib_pruning]].
 ## Stałe
 | Nazwa | Rola |
 |---|---|
-| `MAX_CELLS = 2_000_000` | limit komórek `(T+1)^(l-1)` a priori w trybie `full` |
+| `MAX_CELLS = 2_000_000` | limit komórek jednej tablicy a priori: `(T+1)^(l-1)` w trybie `full`, `(T+1)^(k-1)` przy `multiclass = k` |
+| `Rivals`, `RIVALS` | `"anonymous"` (domyślnie, uogólnienie dawnego `pair`) / `"identified"` (a priori dla podzbiorów klas) |
 | `SmoothMode`, `SMOOTH_MODES` | `"mean"` (jak kod autorów) / `"mass"` (sugestia własna) |
 | `PriorBalance`, `PRIOR_BALANCES` | `"none"` (artykuł) / `"balanced"` (sugestia własna) |
 
@@ -61,33 +62,57 @@ lasy bliskie jednomyślności, najważniejsze dla wczesnego stopu.
 - Na końcu `clip(0)`, bo filtr potrafi dać `-1e-20`, a ujemne „prawdopodobieństwo” psuje
   całą tablicę (`nan`).
 
+### composition_prior
+```python
+def composition_prior(comp, weight, T, smooth=5, smooth_mode="mean") -> FloatArray
+```
+Wspólny krok [[#prior_from_votes]] i [[#subset_priors]]: składy `comp (n, l)` o sumie `T`
+→ histogram `(T+1,)^(l-1)` indeksowany głosami klas `1..l-1` (ostatnia klasa wynika
+z sumy, `np.add.at` z wagami), `valid` = komórki o sumie ≤ `T`, wygładzanie
+[[#smooth_valid]] przy `smooth > 1`, zerowanie niemożliwych komórek, normalizacja do 1.
+
 ### prior_from_votes
 ```python
 def prior_from_votes(votes, T, smooth=5, smooth_mode="mean", balance="none") -> FloatArray
 ```
-A priori dla `multiclass="full"`:
-1. [[#urn_composition]] → składy `(n, l)` o sumie `T`.
-2. Histogram `(T+1,)^(l-1)` indeksowany głosami klas `1..l-1` (ostatnia klasa wynika
-   z sumy), przez `np.add.at` z wagami [[#leader_weights]].
-3. `valid` = komórki o sumie ≤ `T`; wygładzanie [[#smooth_valid]] przy `smooth > 1`.
-4. Zeruje niemożliwe komórki i normalizuje do sumy 1.
+A priori dla `multiclass="full"`: [[#urn_composition]] → [[#composition_prior]] z wagami
+[[#leader_weights]].
 
-### pair_prior
+### _top_classes
+Indeksy `k` klas o największej liczbie głosów `(n, k)`, w kolejności klas
+(`argsort(-votes, kind="stable")`: przy remisie niższy indeks, więc lider jest zawsze wśród nich).
+
+### topk_prior
 ```python
-def pair_prior(votes, T, smooth=5, smooth_mode="mean", balance="none") -> FloatArray
+def topk_prior(votes, T, k=2, smooth=5, smooth_mode="mean", balance="none") -> FloatArray
 ```
-A priori dla `multiclass="pair"`: `prior[c, T_c]` = rozkład głosów klasy `c` w pojedynku
-z jej rywalem (para lider–druga klasa każdej próbki, przeskalowana do `T`). Druga klasa
-bez głosów przy `l > 2` jest wybrana przypadkowo, więc nie trafia do histogramu. Każdy
-wiersz wygładzany osobno (okno `(1, smooth)`), normalizowany; klasa bez próbek dostaje
-rozkład jednostajny. Wagi próbek: [[#leader_weights]] (obie klasy pary dostają wagę próbki).
+A priori dla `multiclass = k`, `rivals = "anonymous"` (dla `k = 2` dawne `pair_prior`
+z odwróconą osią): tablica `(l, *(T+1,)*(k-1))`, `prior[c, T_r1, …]` = rozkład głosów
+`k − 1` rywali klasy `c` w urnie złożonej z niej i rywali (`c` niejawna, ostatnia).
+Pierwsza `k` każdej próbki ([[#_top_classes]]) skalowana do `T`; próbka trafia do histogramu
+każdej klasy z pierwszej `k`, z rywalami w pozostałych osiach. Klasa bez głosów przy `l > k`
+jest w pierwszej `k` przypadkiem, więc nie trafia do własnego histogramu. Przy `k > 2` średnia
+po permutacjach osi rywali (rywale anonimowi, rozkład symetryczny). Każda klasa wygładzana
+osobno (okno `(1, smooth, …)`, maska sympleksu), normalizowana; klasa bez próbek dostaje
+rozkład jednostajny.
+
+### subset_priors
+```python
+def subset_priors(votes, T, k, smooth=5, smooth_mode="mean", balance="none") -> (subsets, priors)
+```
+A priori dla `rivals = "identified"`: `subsets (m, k)` — podzbiory klas (w kolejności klas,
+posortowane leksykograficznie), które były pierwszą `k` którejś próbki; `priors (m, *(T+1,)*(k-1))`
+— dla każdego [[#composition_prior]] w formacie `prior_from_votes` dla `k` klas. Próbki, w
+których pierwsza `k` ma klasę bez głosów (przy `l > k`), są pomijane. Wagi
+[[#leader_weights]] z wszystkich próbek.
 
 ### uniform_prior
 ```python
-def uniform_prior(T, l, pair=False) -> FloatArray
+def uniform_prior(T, l, k=None) -> FloatArray
 ```
 Jednostajne a priori w formacie [[#prior_from_votes]] (wszystkie składy o sumie `T`
-równo) albo [[#pair_prior]]. Używane przez [[own#Own]] do mieszania.
+równo) albo, z `k`, [[#topk_prior]] (`l` kopii `uniform_prior(T, k)`). Używane przez
+[[own#Own]] do mieszania.
 
 ## Tablica progów
 
@@ -123,33 +148,49 @@ Algorytm (programowanie dynamiczne „wstecz” po liczbie odpytanych drzew `s`)
 `G` to zwykłe prawdopodobieństwa (suma `h` w warstwie = 1), więc nie ma problemu
 z przepełnieniem jak przy liczbach kombinacji.
 
-### pair_table
+### topk_table
 ```python
-def pair_table(prior, pi) -> IntArray
+def topk_table(prior, pi) -> IntArray
 ```
-Dla [[#pair_prior]]: dla każdej klasy `c` wywołuje [[#hyper_table]] na urnie binarnej
-(odwrócony wiersz `p[::-1]`, żeby `c` była klasą drugą — przy remisie liderem jest
-w `hyper_table` klasa pierwsza) i bierze tablicę `[1]`. Na końcu wymusza `t_1 > t_2`
-(`np.maximum` z `arange(1, T+2)`): przy remisie lider nie jest wyznaczony.
+Dla [[#topk_prior]]: dla każdej klasy `c` [[#hyper_table]] na urnie `k` klas z `c` jako
+**ostatnią** (przy remisie liderem jest w `hyper_table` niższy indeks, więc tablica `[k-1]`
+obejmuje tylko stany ze ścisłą przewagą `c`). Na końcu wymusza `t_1 > max(rywale)`: przy
+remisie lider nie jest wyznaczony. Kształt `(l, *(T+1,)*(k-1))`.
+
+### subset_tables
+```python
+def subset_tables(priors, pi, T, k) -> IntArray
+```
+Dla [[#subset_priors]]: `hyper_table` każdego podzbioru, kształt `(m + 1, k, *(T+1,)*(k-1))`;
+ostatnia tablica, z jednostajnego a priori (reguła IB), jest dla podzbiorów nieobecnych w
+danych kalibracji.
 
 ### stop_hyper
 Stop, gdy `top >= threshold[(c, *rest.T)]` (wsadowo, przez [[#_leader]]).
 
-### stop_hyper_pair
-`np.partition` → `t_1`, `t_2`; stop, gdy `t_1 >= threshold[argmax, t_2]`.
+### stop_hyper_top
+[[base#top_votes]] → `t_1 ≥ … ≥ t_k`; stop, gdy `t_1 >= threshold[argmax, t_2, …, t_k]`.
+
+### subset_keys / stop_hyper_subsets
+Klucz podzbioru = indeksy klas jako cyfry w systemie o podstawie `l` (rosnące dla podzbiorów
+posortowanych leksykograficznie). Odczyt: pierwsza `k` próbki → klucz → `np.searchsorted`
+w `Hyper.keys` (brak → tablica jednostajna), dalej jak [[#stop_hyper]] na głosach tych `k`
+klas w kolejności klas.
 
 ## Hyper
-[[base#SequentialPruning]] z tablicą z a priori. Nazwa: `HYPER_pi{pi}` + `_pair` +
+[[base#SequentialPruning]] z tablicą z a priori. Nazwa: `HYPER_pi{pi}` + `_top{k}` + `_id` +
 `_mass` + `_bal` + `_val` + przyrostek kolejności. Przyrostki składa `_variant_suffix()`, wspólna
 z [[own#Own]], która nadpisuje `_default_name` innym przedrostkiem.
 
 ### Hyper — konstruktor
 ```python
 Hyper(pi=0.99, n_prior=20000, smooth=5, name=None, order="fixed", seed=None,
-      multiclass="full", calib="oob", smooth_mode="mean", prior_balance="none")
+      multiclass="full", calib="oob", smooth_mode="mean", prior_balance="none",
+      rivals="anonymous")
 ```
-Waliduje `pi ∈ (0, 1]` ([[base#check_pi]]), `multiclass`, `calib`, `smooth_mode`
-i `prior_balance` ([[base#check_choice]]). Nazwa dostaje `_bal` przy
+Waliduje `pi ∈ (0, 1]` ([[base#check_pi]]), `multiclass` ([[base#check_multiclass]]),
+`rivals`, `calib`, `smooth_mode` i `prior_balance` ([[base#check_choice]]);
+`rivals="identified"` przy `multiclass="full"` → `ValueError`. Nazwa dostaje `_bal` przy
 `prior_balance="balanced"`. `n_prior` — ile próbek użyć do szacowania a priori.
 
 ### _adjust_prior / _adjust_threshold
@@ -160,15 +201,17 @@ w `_stop_batch` / `_stop_one`, więc `_adjust_threshold` nie jest dziś nigdzie 
 ### Hyper.fit
 1. `super().fit(rf)`.
 2. Sprawdza dostępność danych: `calib="val"` wymaga `X_val`, `calib="oob"` — `X_train`.
-3. `full`: `(T+1)^(l-1) > MAX_CELLS` → `ValueError` z podpowiedzią `multiclass = "pair"`.
+3. `self.k` = `l` (`full`) albo `min(k, l)` ([[base#top_k]]); `(T+1)^(k-1) > MAX_CELLS` →
+   `ValueError` z podpowiedzią „mniejsze `multiclass`”.
 4. Głosy: [[validation#val_votes]] albo [[oob#oob_votes]] (`n_prior` próbek).
-5. `pair`: `prior = _adjust_prior(pair_prior(...))`,
-   `threshold = _adjust_threshold(pair_table(...))`; `full`: to samo z
-   [[#prior_from_votes]] i [[#hyper_table]].
+5. Według `_mode` (`full` / `anonymous` / `identified`):
+   `prior = _adjust_prior(…)` z [[#prior_from_votes]] / [[#topk_prior]] /
+   [[#subset_priors]] (ten ustawia też `subsets` i `keys`), potem
+   `threshold = _adjust_threshold(…)` z [[#hyper_table]] / [[#topk_table]] / [[#subset_tables]].
 
 ### Hyper._stop_batch / _stop_one
-[[#stop_hyper_pair]] albo [[#stop_hyper]]; wersja skalarna liczy lidera przez `argmax`
-i `np.delete`.
+[[#stop_hyper]], [[#stop_hyper_top]] albo [[#stop_hyper_subsets]]; wersja skalarna liczy
+lidera przez `argmax` i `np.delete` (`full`) albo sortuje głosy (`anonymous`).
 
 ### expected_trees
 ```python
@@ -239,8 +282,8 @@ po równo między składy możliwe w swoim oknie, suma histogramu się nie zmien
 próbek jednomyślnych i udział każdej klasy zostają takie jak w danych (0,50 w tym samym
 teście; przy trzech klasach 1/3 na klasę zamiast 0,331 / 0,331 / 0,339). Dalej niż 4 komórki
 od brzegu oba warianty dają to samo. Domyślne nazwy dostają przyrostek `_mass`
-(`HYPER_pi98_mass`, `HYPER_pi98_pair_mass_val`); parametr mają `Hyper` i `Own`, działa też
-z `multiclass = "pair"`.
+(`HYPER_pi98_mass`, `HYPER_pi98_top2_mass_val`); parametr mają `Hyper` i `Own`, działa też
+z `multiclass = k`.
 
 **`prior_balance = "balanced"`: sugestia własna, nie ma jej w artykule.** Gwarancja `pi`
 z tablicy progów jest średnią po rozkładzie a priori, czyli po próbkach, a nie osobno dla
@@ -256,7 +299,7 @@ klasa prowadząca ma tę samą masę i gwarancja jest średnią po klasach. Pró
 (`imbalanced` 0,13% → 1,0%, `hard_nonlinear` 1,9% → 2,6%, czyli ponad `1 - pi`). W `Own`
 (`lam = 0,5`) ta sama zmiana usuwa straty klasy rzadkiej (0,062 / 0,053 → 0 / 0,002)
 bez wzrostu ogólnej niezgodności. Przyrostek `_bal`; parametr mają `Hyper` i `Own`, działa
-też z `multiclass = "pair"`. Stratę klasy rzadkiej pokazuje metryka `agree_full_minclass`
+też z `multiclass = k`. Stratę klasy rzadkiej pokazuje metryka `agree_full_minclass`
 (najmniejsza po klasach pełnego lasu zgodność, `analysis/metrics.py`, `evaluation.py`).
 
 ### hyper_table(prior, pi) — tablica progów
@@ -319,48 +362,64 @@ niższym indeksem klasy, więc przy remisie w pełnym zespole reguła jest ostro
 - `_leader(votes)` zwraca dla każdej próbki indeks klasy prowadzącej (remis: niższy
   indeks), jej głosy i głosy pozostałych klas w kolejności klas. Te trzy rzeczy są
   indeksem do `threshold`.
-- `MAX_CELLS = 2 000 000` ogranicza rozmiar a priori `(T+1)^(l-1)`. Dla 501 drzew
-  przechodzą 2 i 3 klasy; przy większej liczbie `fit` zgłasza `ValueError`, a benchmark
-  pomija metodę dla tego zbioru.
+- `MAX_CELLS = 2 000 000` ogranicza rozmiar a priori `(T+1)^(l-1)` (przy `multiclass = k`:
+  `(T+1)^(k-1)`). Dla 501 drzew przechodzą 2 i 3 klasy; przy większej liczbie `fit` zgłasza
+  `ValueError`, a benchmark pomija metodę dla tego zbioru.
 - `Hyper(n_prior=...)`: ile losowych próbek uczących (z `calib="val"`: walidacyjnych)
   użyć do głosów (`None` = wszystkie).
 - `Hyper(calib="val")`: a priori z głosów na zbiorze walidacyjnym zamiast out-of-bag
   ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]). Nazwa dostaje przyrostek `_val` przed przyrostkiem kolejności, np.
-  `HYPER_pi98_pair_val_rand`.
+  `HYPER_pi98_top2_val_rand`.
 - `expected_trees(n_sim, seed)`: oczekiwana liczba odpytanych drzew, oszacowana metodą
   Monte Carlo bez danych testowych. Losuje skład urny z `prior`, ustawia głosy w losowej
   kolejności i liczy je do pierwszego stopu. Tylko dla `multiclass = "full"`.
 - `Hyper._adjust_prior(prior)` i `Hyper._adjust_threshold(threshold)` to miejsca, w których podklasa zmienia
   a priori i tablicę (metoda własna, [[own#Szczegóły implementacji|own: Szczegóły implementacji]]). W `Hyper` nic nie robią; `Own` nadpisuje tylko `_adjust_prior`.
 
-### multiclass = "pair" — tablice binarne dla każdej klasy prowadzącej
+### multiclass = k — lider i k − 1 najsilniejszych rywali
 
-Reguła pary z [[base#Reguła dla pary lider – druga klasa|base: Reguła dla pary lider – druga klasa]] wymaga binarnego a priori. Artykuł go nie definiuje dla wielu
-klas, więc poniższe jest założeniem projektu.
+Reguła z [[base#Reguła dla lidera i k − 1 rywali|base: Reguła dla lidera i k − 1 rywali]]
+wymaga a priori dla `k` klas. Artykuł go nie definiuje dla wybranych klas, więc poniższe jest
+założeniem projektu. `k = 2` to dawne `multiclass = "pair"`: te same tablice i predykcje,
+nazwa `_top2` zamiast `_pair`.
 
-`pair_prior(votes, T, smooth)` zwraca tablicę `(l, T + 1)`: `prior[c, T_c]` to rozkład
-liczby głosów klasy `c` w urnie złożonej tylko z niej i jej rywala (`T_c + T_rywala = T`).
+**`rivals = "anonymous"` (domyślnie).** `topk_prior(votes, T, k)` zwraca tablicę
+`(l, *(T+1,)*(k-1))`: `prior[c, T_r1, …, T_r(k-1)]` to rozkład głosów rywali klasy `c` w urnie
+złożonej z niej i jej `k − 1` rywali (`T_c = T − suma`).
 
-1. Dla każdej próbki out-of-bag brane są dwie klasy o największej liczbie głosów,
-   a ich głosy są skalowane do `T` tą samą metodą największych reszt co w [[#prior_from_votes(votes, T, smooth) — a priori z głosów|prior_from_votes(votes, T, smooth) — a priori z głosów]]
+1. Dla każdej próbki brane jest `k` klas o największej liczbie głosów, a ich głosy są
+   skalowane do `T` tą samą metodą największych reszt co w [[#prior_from_votes(votes, T, smooth) — a priori z głosów|prior_from_votes(votes, T, smooth) — a priori z głosów]]
    (`urn_composition`).
-2. Próbka trafia do histogramu **obu** klas pary: lidera z jego `T_c` i drugiej klasy z jej
-   `T_c`. Przy więcej niż dwóch klasach druga klasa bez żadnego głosu jest wybrana
-   przypadkiem (remis zer), więc wtedy do histogramu trafia tylko lider.
-3. Każdy wiersz jest wygładzany oknem `smooth` i normalizowany. Klasa, która nigdy nie
-   była w pierwszej dwójce, dostaje rozkład jednostajny (czyli regułę IB).
+2. Próbka trafia do histogramu **każdej** klasy z pierwszej `k`, z głosami pozostałych
+   `k − 1` jako rywali. Przy `l > k` klasa bez żadnego głosu jest w pierwszej `k` przypadkiem
+   (remis zer), więc nie trafia do własnego histogramu (jako rywal z zerem głosów — tak).
+3. Rywale nie mają tożsamości: histogram jest uśredniany po permutacjach osi rywali
+   (`(k − 1)!` permutacji), więc tablica jest symetryczna i odczyt może brać rywali
+   posortowanych malejąco.
+4. Każda klasa jest wygładzana oknem `smooth` (tylko po osiach rywali, w obrębie składów o
+   sumie ≤ `T`) i normalizowana. Klasa, która nigdy nie była w pierwszej `k`, dostaje
+   rozkład jednostajny (czyli regułę IB).
 
-`pair_table(prior, pi)` liczy dla każdej klasy tablicę binarną przez `hyper_table`
-i zwraca `threshold[c, t_2]` = najmniejsza liczba głosów lidera `c` przy `t_2` głosach drugiej
-klasy. Dwa szczegóły:
+`topk_table(prior, pi)` liczy dla każdej klasy tablicę `hyper_table` urny `k` klas
+i zwraca `threshold[c, t_r1, …]`. Dwa szczegóły:
 
-- klasa `c` jest podawana do `hyper_table` jako **druga** klasa urny binarnej
-  (`p[::-1]`, potem `[1]`): przy remisie w głosach `hyper_table` uznaje za lidera klasę
-  pierwszą, więc tablica klasy drugiej obejmuje tylko stany z `t_1 > t_2`. Remis w pełnym
-  zespole to przegrana lidera niezależnie od pozycji klasy ([[#hyper_table(prior, pi) — tablica progów|hyper_table(prior, pi) — tablica progów]]),
-- próg jest podnoszony do co najmniej `t_2 + 1`: przy remisie w głosach lider nie jest
-  wyznaczony, więc stop wymaga ścisłej przewagi.
+- klasa `c` jest w urnie **ostatnia** (oś niejawna, tablica `[k − 1]`): przy remisie w głosach
+  `hyper_table` uznaje za lidera klasę o niższym indeksie, więc tablica `c` obejmuje tylko
+  stany ze ścisłą przewagą `c`. Remis w pełnym zespole to przegrana lidera niezależnie od
+  pozycji klasy ([[#hyper_table(prior, pi) — tablica progów|hyper_table(prior, pi) — tablica progów]]),
+- próg jest podnoszony do co najmniej `max(rywale) + 1`: przy remisie w głosach lider nie
+  jest wyznaczony, więc stop wymaga ścisłej przewagi.
 
-Odczyt (`stop_hyper_pair`): lider to `argmax` głosów, `t_2` to druga największa liczba
-głosów. Dla dwóch klas i nieparzystego `T` wynik jest identyczny z `multiclass = "full"`.
-Nie ma tu limitu `MAX_CELLS`: koszt to `l` tablic binarnych.
+Odczyt (`stop_hyper_top`): lider to `argmax` głosów, rywale to `k − 1` kolejnych
+największych liczb głosów. Dla dwóch klas i nieparzystego `T` `k = 2` daje to samo co
+`multiclass = "full"`. Koszt: `l` tablic `(T+1)^(k-1)` (limit `MAX_CELLS` na jedną).
+
+**`rivals = "identified"` — liczy się długo.** `subset_priors` szacuje osobne a priori
+(format [[#prior_from_votes]] dla `k` klas) dla każdego podzbioru `k` klas, który był pierwszą
+`k` którejś próbki; próbki z klasą bez głosów w pierwszej `k` są pomijane. `subset_tables`
+liczy dla każdego `hyper_table` (wszystkie klasy podzbioru jako liderzy) i dokłada tablicę z
+jednostajnego a priori dla podzbiorów nieobecnych w danych. Odczyt (`stop_hyper_subsets`):
+podzbiór pierwszej `k` próbki → jego tablica → jak `stop_hyper`. Przy `k = l` to dokładnie
+`multiclass = "full"`. Koszt: do `C(l, k)` wywołań `hyper_table` (20 klas, `k = 3`: do 1140)
+i tyle samo tablic `k · (T+1)^(k-1)` w pamięci, więc `fit` trwa wielokrotnie dłużej niż przy
+rywalach anonimowych.
