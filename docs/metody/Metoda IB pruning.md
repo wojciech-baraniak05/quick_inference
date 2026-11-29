@@ -46,7 +46,9 @@ threshold[t_2, …, t_l] = najmniejsze t_1, przy którym P(wygrana) ≥ pi
 
 Tablica ma `l − 1` wymiarów zamiast `l`, bo wynik nie zależy od tego, *która* klasa
 prowadzi (symetria), a przy ustalonych głosach rywali prawdopodobieństwo rośnie z `t_1`
-(monotoniczność).
+(monotoniczność). Rywale są posortowani, więc `i`-ta klasa ma najwyżej `T / i` głosów
+(ograniczenie z artykułu): tablica ma kształt `(T//2+1, …, T//l+1)` zamiast `(T+1)^(l−1)`,
+np. 16 mln zamiast 11 mld komórek dla `T = 101`, `l = 6`.
 
 **Przykład** (`T501_L2_pi98.npz`, 501 drzew, 2 klasy, `pi = 0.98`):
 `threshold[:6] = [5, 7, 9, 11, 13, 14]`. Pięć jednogłośnych drzew wystarcza; przy jednym
@@ -99,6 +101,6 @@ Nową tablicę generuje `generate_table(T, l, pi)` ([[ib_pruning#generate_table]
 
 ## W kodzie
 
-- [[ib_pruning]] — `win_probability`, `p_same`, `generate_table`, `IBPruning`, `stop_ib`
+- [[ib_pruning]] — `win_probability`, `p_same`, `sorted_states`, `generate_table`, `IBPruning`, `stop_ib`
 - [[base#SequentialPruning]] — wspólna pętla wczesnego stopu
 - Tablice w repozytorium: `T501_L2_pi98.npz`, `T501_L3_pi98.npz`, `T51_L2_pi95.npz`

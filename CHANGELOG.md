@@ -33,6 +33,17 @@ literature methods are unchanged, except where the old behaviour was a bug.
   it does not.
 
 ### Performance
+- **IB threshold tables have shape `(T//2+1, T//3+1, …, T//l+1)` instead of `(T+1)^(l-1)`**
+  (`ib_pruning.table_shape`). Lookups index with sorted rival votes whose sum is at most `T`,
+  so the k-th rival has at most `T // k` votes (the bound from the paper); the rest of the
+  dense table was never read. Cells: 1.06 M → 45 k for `T = 101, l = 4`, 11 bn → 16 M for
+  `T = 101, l = 6`, 127 M → 5.3 M for `T = 501, l = 4`. `generate_table` now loops only over
+  reachable rival tuples (`sorted_states`), not over all of `(T+1)^(l-1)`; generation time
+  is unchanged (the recursion dominates). Thresholds are identical cell by cell (checked
+  against the old generator for `T = 51, 101` with `l = 3, 4` and `T = 501, l = 3`).
+  `load_table` returns `IBTable(threshold, pi, T, l)` and crops old dense files, so the files
+  in `data/tablice/` stay valid; `IBPruning.fit` checks `T`, `l` stored in the file, because
+  the box shape does not determine `T` (100 and 101 give the same shape for `l = 2, 3`).
 - **IB table generation keeps rivals sorted in every recursion step**
   (`ib_pruning.win_probability`). With the uniform prior the result does not depend on the
   order of classes 1..l-1, so permutations of a state now share one cache entry. States:

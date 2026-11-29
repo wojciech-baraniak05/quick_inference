@@ -19,7 +19,8 @@ from methods.glee import alpha_from_pi, default_min_votes, glee_table
 from methods.hyper import (MAX_CELLS, hyper_table, leader_weights, pair_prior, pair_table,
                            prior_from_votes, smooth_valid, stop_hyper, stop_hyper_pair,
                            uniform_prior)
-from methods.ib_pruning import load_table, p_same, stop_ib, stop_ib_one
+from methods.ib_pruning import (fit_table, load_table, p_same, sorted_states, stop_ib,
+                                stop_ib_one, table_shape)
 from methods.margin import (calibration_predictions, margin_drop, n_trees_from_margin,
                             vote_margin, votes_from_predictions)
 from methods.oob import oob_votes, sample_rows
@@ -97,30 +98,76 @@ def test_ib_p_same_matches_beta_binomial(t0, t1, T_):
 def test_ib_stored_table_matches_regenerated(table_dir):
     """Plik z repozytorium jest tym, co liczy generate_table (zmiana rekurencji albo
     konwencji remisu rozjechałaby oba)."""
-    stored, pi = load_table(data_paths.TABLE_DIR / "T51_L2_pi95.npz")
-    fresh, pi_fresh = load_table(generate_table(51, 2, 0.95))
-    np.testing.assert_array_equal(fresh, stored)
-    assert pi == pi_fresh == 0.95
+    stored = load_table(data_paths.TABLE_DIR / "T51_L2_pi95.npz")   # plik gęsty, przycięty
+    fresh = load_table(generate_table(51, 2, 0.95))
+    np.testing.assert_array_equal(fresh.threshold, stored.threshold)
+    assert stored.pi == fresh.pi == 0.95
+    assert (stored.T, stored.l) == (fresh.T, fresh.l) == (51, 2)
 
 
 def test_ib_generated_table_is_minimal_threshold(table_dir):
     """threshold[rest] = najmniejsze t1 >= t2, przy którym p_same >= pi (T + 1: brak),
     a reguła jest monotoniczna w t1 (inaczej sam próg nie wystarczałby do decyzji)."""
     T_, pi = 13, 0.9
-    threshold, _ = load_table(generate_table(T_, 3, pi))
-    for t2 in range(T_ + 1):
-        for t3 in range(min(t2, T_ - t2) + 1):
+    threshold = load_table(generate_table(T_, 3, pi)).threshold
+    assert threshold.shape == table_shape(T_, 3) == (7, 5)
+    for t2 in range(T_ // 2 + 1):
+        for t3 in range(min(t2, T_ // 3) + 1):
             ok = [t1 for t1 in range(t2, T_ - t2 - t3 + 1) if p_same((t1, t2, t3), T_) >= pi]
             assert threshold[t2, t3] == (ok[0] if ok else T_ + 1)
             if ok:
                 assert ok == list(range(ok[0], T_ - t2 - t3 + 1))
 
 
-def test_ib_table_for_other_forest_rejected(binary, three):
+@pytest.mark.parametrize("T_, l", [(1, 2), (10, 2), (11, 3), (12, 3), (13, 4), (9, 5)])
+def test_ib_sorted_states_are_exactly_the_readable_cells(T_, l):
+    """sorted_states = posortowane krotki rywali z jakimkolwiek liderem t_1 >= t_2 i sumą <= T;
+    wszystkie mieszczą się w table_shape (t_k <= T // k)."""
+    states = list(sorted_states(T_, l))
+    expected = [rest for rest in product(range(T_ + 1), repeat=l - 1)
+                if list(rest) == sorted(rest, reverse=True) and rest[0] + sum(rest) <= T_]
+    assert sorted(states) == expected and len(states) == len(set(states))
+    box = table_shape(T_, l)
+    assert all(t < n for rest in states for t, n in zip(rest, box))
+    # każdy posortowany stan głosowania (także z liderem) indeksuje komórkę w pudełku
+    for votes in product(range(T_ + 1), repeat=l):
+        if sum(votes) <= T_:
+            rest = sorted(votes, reverse=True)[1:]
+            assert all(t < n for t, n in zip(rest, box))
+
+
+def test_ib_dense_table_cropped_to_box(three, table_dir):
+    """Stara gęsta tablica (T+1,)^(l-1) działa jak tablica w kształcie pudełka."""
+    T3 = 11
+    box = load_table(generate_table(T3, 3, 0.9)).threshold
+    dense = np.full((T3 + 1, T3 + 1), T3 + 1, dtype=box.dtype)
+    dense[: box.shape[0], : box.shape[1]] = box
+    np.testing.assert_array_equal(fit_table(dense, T3, 3), box)
+    np.testing.assert_array_equal(fit_table(box, T3, 3), box)
+    # las 3-klasowy: tablica gęsta podana wprost = tablica z pliku
+    path = generate_table(T, 3, 0.95)
+    from_file = IBPruning(table=path).fit(three.rf)
+    stored = load_table(path).threshold
+    dense = np.full((T + 1, T + 1), T + 1, dtype=stored.dtype)
+    dense[: stored.shape[0], : stored.shape[1]] = stored
+    direct = IBPruning(threshold=dense, pi=0.95).fit(three.rf)
+    assert direct.threshold.shape == table_shape(T, 3)
+    for a, b in zip(from_file.predict_batch(three.X_test), direct.predict_batch(three.X_test)):
+        np.testing.assert_array_equal(a, b)
+
+
+def test_ib_table_for_other_forest_rejected(binary, three, table_dir):
     with pytest.raises(ValueError, match="table is for T=501"):
-        IBPruning(table="T501_L2_pi98.npz").fit(binary.rf)
+        IBPruning(table=data_paths.TABLE_DIR / "T501_L2_pi98.npz").fit(binary.rf)
     with pytest.raises(ValueError, match="l=2"):        # tablica binarna, las 3-klasowy
-        IBPruning(table="T51_L2_pi95.npz").fit(three.rf)
+        IBPruning(table=data_paths.TABLE_DIR / "T51_L2_pi95.npz").fit(three.rf)
+    # T - 1 daje ten sam kształt pudełka co T: o odrzuceniu decyduje T zapisane w pliku
+    path = generate_table(T - 1, 2, 0.95)
+    assert table_shape(T - 1, 2) == table_shape(T, 2)
+    with pytest.raises(ValueError, match=f"table is for T={T - 1}"):
+        IBPruning(table=path).fit(binary.rf)
+    with pytest.raises(ValueError, match="does not fit"):    # zły kształt podany wprost
+        IBPruning(threshold=np.zeros(T), pi=0.95).fit(binary.rf)
 
 
 @pytest.mark.parametrize("order", ["fixed", "shuffled"])
@@ -200,7 +247,7 @@ def test_hyper_smoothing_keeps_prior_nonnegative_and_mass_mode_keeps_mass():
 
 def test_hyper_uniform_prior_table_equals_ib_table():
     """Jednostajne a priori = IB pruning: ta sama decyzja w każdym stanie głosowania."""
-    ib, pi = load_table("T51_L2_pi95.npz")
+    ib, pi, _, _ = load_table("T51_L2_pi95.npz")
     votes = all_vote_states(T, 2)
     assert len(votes) == 1325                       # liczba stanów z CHANGELOG.md
     np.testing.assert_array_equal(stop_hyper(votes, hyper_table(uniform_prior(T, 2), pi)),
