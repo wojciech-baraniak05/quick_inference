@@ -339,6 +339,8 @@ def test_method_family_strips_pi_and_k():
     assert method_family("IBREG_pi98_ds0.05_rand") == "IBREG_ds0.05_rand"
     assert method_family("OWN_lam0.5_pi99.5_glee") == "OWN_lam0.5_glee"
     assert method_family("MARGIN_k-0.5_val") == "MARGIN_val"
+    assert method_family("MARGINWC_k2_norm") == "MARGINWC_norm"
+    assert method_family("MARGINWC_pi98_val") == "MARGINWC_val"
     assert method_family("full_voting") is None
 
 

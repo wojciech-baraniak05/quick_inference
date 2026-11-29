@@ -29,7 +29,7 @@ Dokumentacja ma trzy poziomy:
 | [[Metoda IB pruning]] | `ib_pruning` | stop, gdy P(lider wygra) ≥ `pi` przy płaskim a priori |
 | [[Metoda HYPER]] | `hyper` | jak IB, a priori z danych |
 | [[Metoda GLEE]] | `glee` | przedział ufności dla odsetka głosów lidera |
-| [[Metoda MARGIN]] | `margin` | stała liczba najlepszych drzew z rankingu |
+| [[Metoda MARGIN]] | `margin`, `margin_pi`, `margin_wc` | stała liczba najlepszych drzew z rankingu (warianty własne: `margin_pi` — liczba dobrana pod zgodność `pi`, `margin_wc` — z pesymistycznego marginesu) |
 | [[Metoda własna OWN]] | `own` | HYPER zmieszany z IB, opcjonalnie + GLEE |
 | [[Metody regresyjne]] | `ib_reg`, `glee_reg`, `own_reg` | średnia pełnego lasu w tolerancji `delta` |
 | [[Opcje wspólne]] | — | `order`, `multiclass`, `calib` |
@@ -66,7 +66,7 @@ Dokumentacja ma trzy poziomy:
 | [[ib_pruning]] | `ib_pruning.py` | statystyczny IB pruning + generowanie tablic progów |
 | [[hyper]] | `hyper.py` | HYPER: IB pruning z a priori z danych |
 | [[glee]] | `glee.py` | GLEE: przedział ufności dla odsetka głosów lidera |
-| [[margin]] | `margin.py` | MARGIN: stała liczba drzew z rankingu |
+| [[margin]] | `margin.py` | MARGIN, MARGINPI, MARGINWC: stała liczba drzew z rankingu |
 | [[own]] | `own.py` | metoda własna dla klasyfikacji: `Own` |
 | [[regression]] | `regression.py` | regresja: odniesienia, mnożniki i wczesny stop |
 | [[calibration]] | `calibration.py` | regresja: kalibracja poziomu `pi_adj` (symulacja ścieżek) |

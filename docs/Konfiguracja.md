@@ -122,8 +122,8 @@ wartościami domyślnymi.
 
 | Plik | Co zawiera |
 |---|---|
-| `config.toml` | domyślny: `rf_sklearn`, `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `OWN_lam0.5_pi98` na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, seedy 1–3) + bloki regresyjne |
-| `configs/classification_all.toml` | pełny przebieg klasyfikacji: wszystkie metody i warianty (IB full / pair / random, HYPER full / pair / val, GLEE, MARGIN oob / val, OWN zwykły / GLEE / pair) na wszystkich binarnych i wieloklasowych zbiorach syntetycznych, 10 seedów, `val_size = 0.1`, drzewa bez limitu głębokości dla dwóch zbiorów `*_multi_features`. Warianty `full` są pomijane dla zbiorów z 4+ klasami; pokrywają je warianty `_pair` |
+| `config.toml` | domyślny: `rf_sklearn`, `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98` na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, seedy 1–3) + bloki regresyjne |
+| `configs/classification_all.toml` | pełny przebieg klasyfikacji: wszystkie metody i warianty (IB full / pair / random, HYPER full / pair / val, GLEE, MARGIN oob / val, MARGINPI oob / val, MARGINWC oob / val / normal, OWN zwykły / GLEE / pair) na wszystkich binarnych i wieloklasowych zbiorach syntetycznych, 10 seedów, `val_size = 0.1`, drzewa bez limitu głębokości dla dwóch zbiorów `*_multi_features`. Warianty `full` są pomijane dla zbiorów z 4+ klasami; pokrywają je warianty `_pair` |
 | `configs/classification_quick.toml` | te same metody co `classification_all.toml`, ale tylko trzy zbiory (binarny, wieloklasowy, wiele klas) i pięć seedów; wyniki w osobnym pliku |
 
 Zobacz też: [[config]] (kod), [[registry]] (bloki `[[methods]]` → obiekty).

@@ -178,7 +178,10 @@ classDiagram
   InferenceMethod <|-- SklearnRF
   InferenceMethod <|-- RegressionMethod
   FixedVoting <|-- FullVoting
-  FixedVoting <|-- MarginEarlyStop
+  FixedVoting <|-- RankedVoting
+  RankedVoting <|-- MarginEarlyStop
+  RankedVoting <|-- MarginPi
+  RankedVoting <|-- MarginWorstCase
   SequentialPruning <|-- IBPruning
   SequentialPruning <|-- Hyper
   SequentialPruning <|-- Glee

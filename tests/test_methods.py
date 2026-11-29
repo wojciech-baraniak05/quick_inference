@@ -12,16 +12,18 @@ from scipy.stats import betabinom, binom, norm
 from sklearn.ensemble import RandomForestClassifier
 
 import data_paths
-from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, Own, generate_table,
-                     ib_pruning)
+from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
+                     MarginWorstCase, Own, build_method, generate_table, ib_pruning)
 from methods.base import fast_trees
 from methods.glee import alpha_from_pi, default_min_votes, glee_table
 from methods.hyper import (MAX_CELLS, hyper_table, leader_weights, pair_prior, pair_table,
                            prior_from_votes, smooth_valid, stop_hyper, stop_hyper_pair,
                            uniform_prior)
 from methods.ib_pruning import load_table, p_same, stop_ib, stop_ib_one
-from methods.margin import (calibration_predictions, margin_drop, n_trees_from_margin,
-                            vote_margin, votes_from_predictions)
+from methods.margin import (agreement_curve, calibration_predictions, margin_drop,
+                            margin_stats, n_trees_for_agreement, n_trees_for_quantile,
+                            n_trees_from_margin, trees_needed, vote_margin,
+                            votes_from_predictions)
 from methods.oob import oob_votes, sample_rows
 
 
@@ -448,6 +450,142 @@ def test_margin_n_star_monotone_in_k_and_large_k_is_full_voting(three):
     assert m.n_star == T and m.name == name         # set_k nie zmienia nazwy
     y, _ = m.predict_batch(three.X_test)
     np.testing.assert_array_equal(y, full_vote(three.rf, three.X_test))
+
+
+# MarginPi (wariant własny): N* z krzywej zgodności z pełnym lasem
+
+@pytest.mark.parametrize("l", [2, 4])
+def test_agreement_curve_equals_brute_force(l):
+    rng = np.random.default_rng(10 + l)
+    pred = rng.integers(0, l, size=(25, 60))
+    pred[rng.random(pred.shape) < 0.6] = -1         # dużo braków: część próbek bez głosów
+    order = rng.permutation(len(pred))
+    full = votes_from_predictions(pred, l).argmax(axis=1)
+    result = agreement_curve(pred, order, l)
+    for n in range(1, len(pred) + 1):
+        votes = votes_from_predictions(pred[order[:n]], l)
+        agree = (votes.argmax(axis=1) == full) & (votes.sum(axis=1) > 0)
+        assert result[n - 1] == pytest.approx(agree.mean())
+    has_votes = (pred >= 0).any(axis=0)
+    assert result[-1] == pytest.approx(has_votes.mean())
+
+
+@pytest.mark.parametrize("agree, pi, expected", [
+    ([0.5, 0.99, 0.97, 0.99, 1.0], 0.98, 4),        # szczyt po 2 drzewach się nie liczy
+    ([0.99, 0.99, 1.0], 0.98, 1),
+    ([0.99, 0.99, 1.0], 1.0, 3),
+])
+def test_n_trees_for_agreement(agree, pi, expected):
+    assert n_trees_for_agreement(np.array(agree), pi) == expected
+
+
+def test_margin_pi_val_meets_pi_on_calibration_and_predicts_with_ranked_trees(five):
+    m = MarginPi(pi=0.95, calib="val").fit(five.rf, five.X_train, five.y_train,
+                                          five.X_val, five.y_val)
+    assert m.name == "MARGINPI_pi95_val" and m.pi == 0.95
+    # na zbiorze walidacyjnym głosują wszystkie drzewa: krzywa to zgodność wprost
+    full = full_vote(five.rf, five.X_val)
+    for n in (m.n_star, T):
+        agree = (full_vote(five.rf, five.X_val, m.ranking_order[:n]) == full).mean()
+        assert agree == pytest.approx(m.agreement[n - 1]) and agree >= 0.95
+    assert (m.agreement[m.n_star - 1:] >= 0.95).all()
+    if m.n_star > 1:
+        assert m.agreement[m.n_star - 2] < 0.95
+    y, n = check_batch_equals_online(m, five.X_test)
+    assert (n == m.n_star).all()
+    np.testing.assert_array_equal(y, full_vote(five.rf, five.X_test, m.ranking_order[: m.n_star]))
+
+
+def test_margin_pi_n_star_monotone_in_pi_and_built_from_config(three):
+    m = build_method({"type": "margin_pi", "pi": 0.9, "ranking": "none"})
+    assert isinstance(m, MarginPi) and m.name == "MARGINPI_pi90_norank"
+    m.fit(three.rf, three.X_train, three.y_train)
+    np.testing.assert_array_equal(m.ranking_order, np.arange(T))
+    n_stars = [m.set_pi(pi).n_star for pi in (0.5, 0.8, 0.9, 0.95, 0.99, 1.0)]
+    assert n_stars == sorted(n_stars) and 1 <= n_stars[0] and n_stars[-1] <= T
+    assert m.name == "MARGINPI_pi90_norank"         # set_pi nie zmienia nazwy
+    with pytest.raises(ValueError, match="pi"):
+        MarginPi(pi=0.0)
+
+
+# MarginWorstCase (wariant własny): N* z pesymistycznego marginesu
+
+@pytest.mark.parametrize("votes, T, expected", [
+    ([7, 3, 1], 11, 8),         # L = 4: usunięcie 3 głosów lidera zostawia przewagę 1
+    ([5, 5, 1], 11, 11),        # remis: cały las
+    ([11, 0], 11, 1),           # jednomyślnie: jedno drzewo
+    ([4, 0], 20, 5),            # OOB: 4 z 20 drzew, ułamek (4 - 4 + 1) / 4 przeskalowany na T
+])
+def test_trees_needed_cases(votes, T, expected):
+    assert trees_needed(np.array([votes]), T)[0] == expected
+
+
+@pytest.mark.parametrize("l", [2, 3, 5])
+def test_trees_needed_is_worst_case_subset_size(l):
+    """Bez braków głosów (m = T): decyzja przetrwa usunięcie T - n_x drzew lidera, a usunięcie
+    o jedno więcej już nie (o ile lider ma ścisłą przewagę)."""
+    T_ = 15
+    rng = np.random.default_rng(20 + l)
+    votes = votes_from_predictions(rng.integers(0, l, size=(T_, 300)), l)
+    need = trees_needed(votes, T_)
+    for v, n in zip(votes, need):
+        leader, lead = v.argmax(), np.sort(v)[-1] - np.sort(v)[-2]
+        removed = v.copy()
+        removed[leader] -= T_ - n                   # najgorszy przypadek: wszystkie od lidera
+        if lead > 0:
+            assert removed[leader] > np.delete(removed, leader).max()
+            if n > 1:
+                removed[leader] -= 1
+                assert removed[leader] <= np.delete(removed, leader).max()
+        else:
+            assert n == T_
+
+
+@pytest.mark.parametrize("pi", [0.5, 0.9, 0.98, 1.0])
+def test_n_trees_for_quantile(pi):
+    need = np.random.default_rng(1).integers(1, 52, 100)
+    n = n_trees_for_quantile(need, pi)
+    assert (need <= n).mean() >= pi - 1e-12
+    assert (need <= n - 1).mean() < pi
+    assert n_trees_for_quantile(np.arange(1, 101), 0.98) == 98    # bez błędu 0.98 * 100
+
+
+def test_margin_wc_quantile_val_is_at_least_margin_pi_and_meets_pi(five):
+    fit = dict(X_train=five.X_train, y_train=five.y_train, X_val=five.X_val, y_val=five.y_val)
+    wc = MarginWorstCase(pi=0.9, calib="val").fit(five.rf, **fit)
+    mp = MarginPi(pi=0.9, calib="val").fit(five.rf, **fit)
+    assert wc.name == "MARGINWC_pi90_val" and wc.pi == 0.9
+    np.testing.assert_array_equal(wc.ranking_order, mp.ranking_order)
+    full = full_vote(five.rf, five.X_val)
+    for pi in (0.5, 0.8, 0.9, 0.95, 0.99):
+        # gwarancja dla dowolnego podzbioru, więc i dla prefiksu rankingu: MARGINPI nie później
+        assert wc.set_pi(pi).n_star >= mp.set_pi(pi).n_star
+        for n in (wc.n_star, (wc.n_star + T) // 2, T):
+            assert (full_vote(five.rf, five.X_val, wc.ranking_order[:n]) == full).mean() >= pi
+    y, n = check_batch_equals_online(wc, five.X_test)
+    assert (n == wc.n_star).all()
+    np.testing.assert_array_equal(y, full_vote(five.rf, five.X_test, wc.ranking_order[: wc.n_star]))
+
+
+def test_margin_wc_normal_rule_and_parameter_checks(three):
+    m = build_method({"type": "margin_wc", "rule": "normal", "k": 2.0})
+    assert isinstance(m, MarginWorstCase) and m.name == "MARGINWC_k2_norm" and m.pi is None
+    m.fit(three.rf, three.X_train, three.y_train)
+    pred, y = calibration_predictions(three.rf, three.X_train, three.y_train, m.n_calib)
+    mu, sigma = margin_stats(votes_from_predictions(pred, 3), y)
+    assert (m.mu, m.sigma) == (mu, sigma)
+    assert m.n_star == int(np.clip(np.ceil(T * (1 - mu + 2.0 * sigma)), 1, T))
+    n_stars = [m.set_k(k).n_star for k in (-3, -1, 0, 1, 3)]
+    assert n_stars == sorted(n_stars) and m.name == "MARGINWC_k2_norm"
+    assert MarginWorstCase().name == "MARGINWC_pi98"
+    with pytest.raises(ValueError, match="rule='normal'"):
+        MarginWorstCase(k=1.0)
+    with pytest.raises(ValueError, match="rule='quantile'"):
+        MarginWorstCase(rule="normal", pi=0.98)
+    with pytest.raises(ValueError, match="set_pi"):
+        m.set_pi(0.9)
+    with pytest.raises(ValueError, match="rule"):
+        MarginWorstCase(rule="median")
 
 
 # ---------------------------------------------------------------------------------------

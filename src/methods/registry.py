@@ -6,7 +6,7 @@ from .base import InferenceMethod, Task
 from .glee import Glee
 from .hyper import Hyper
 from .ib_pruning import IBPruning
-from .margin import MarginEarlyStop
+from .margin import MarginEarlyStop, MarginPi, MarginWorstCase
 from .own import Own
 from .own_regression import OwnRegression
 from .regression import FullAveraging, GleeRegression, IBRegression, SklearnRFReg
@@ -27,6 +27,8 @@ METHOD_TYPES: dict[str, type[InferenceMethod]] = {
     "hyper": Hyper,
     "glee": Glee,
     "margin": MarginEarlyStop,
+    "margin_pi": MarginPi,
+    "margin_wc": MarginWorstCase,
     "own": Own,
     # regresja
     FullAveraging.name: FullAveraging,

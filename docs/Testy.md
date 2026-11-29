@@ -60,7 +60,15 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   kolejność losowa powtarzalna i zgodna z pełnym lasem.
 - **[[margin]]**: `margin_drop` = brute force; `n_trees_from_margin`; etykiety → indeksy
   w kalibracji; predykcja pierwszymi `N*` drzewami rankingu; `N*` monotoniczne w `k`,
-  duże `k` = `full_voting`.
+  duże `k` = `full_voting`. MarginPi: `agreement_curve` = brute force (z brakami głosów
+  OOB); `n_trees_for_agreement` pomija szczyt przed spadkiem poniżej `pi`; przy
+  `calib = "val"` krzywa = zgodność liczona wprost i `N*` spełnia `pi` od `N*` do `T`;
+  `N*` monotoniczne w `pi`; nazwa z configu (`MARGINPI_pi90_norank`). MarginWorstCase:
+  `trees_needed` na ręcznych przypadkach i jako rozmiar podzbioru w najgorszym przypadku
+  (brute force); `n_trees_for_quantile` = kwantyl „w górę” (bez błędu `0.98 · 100`);
+  przy `calib = "val"` `N*` ≥ `N*` MarginPi i zgodność ≥ `pi` dla prefiksów od `N*`;
+  `rule = "normal"` = `⌈T(1 − μ + kσ)⌉`, monotoniczne w `k`, bez `pi`; kontrola `pi`/`k`
+  względem reguły.
 - **[[own]]**: `lam = 1` → HYPER, `lam = 0` → IB pruning; wariant GLEE stopuje przy
   pierwszej z dwóch reguł.
 - **[[hyper]] `prior_balance`**: wagi klas prowadzących równe; na głosach 98/2 jeden głos

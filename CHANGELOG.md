@@ -1,4 +1,28 @@
-# Changes: correctness review (2026-11-28)
+# Changes: MARGINPI (2026-11-29)
+
+### New method (own suggestion, not from the paper)
+- **`margin_pi` (`MarginPi`, name `MARGINPI_pi98`)**: MARGIN's tree ranking, but `N*` is the
+  smallest number of ranked trees from which the agreement with the full forest on the
+  calibration set (out-of-bag or `calib = "val"`) stays `>= pi`, instead of
+  `N* = T (mu + k sigma)`. The paper's formula has no derivation and grows with the mean
+  margin, so it gives almost the whole forest on easy datasets and too few trees on hard
+  ones. On `make_classification` (201 trees, `pi = 0.98`): 11–17 trees instead of 178–185
+  on an easy binary dataset, 178–183 instead of 92–97 on a hard 4-class one (agreement
+  0.960–0.968 with `MARGIN_k0`, 0.989–0.991 with `MARGINPI_pi98`). Added to `config.toml`,
+  `classification_all`, `classification_quick` and `binary_config_full` (oob and val).
+- **`margin_wc` (`MarginWorstCase`, names `MARGINWC_pi98`, `MARGINWC_k2_norm`)**: `N*` from a
+  pessimistic margin. A sample with a lead of `L` out of `m` votes keeps its decision for any
+  subset of more than `m (1 - M)` trees, so `rule = "quantile"` takes the `pi`-quantile of
+  these per-sample tree counts (leader vs runner-up margin, all calibration samples), and
+  `rule = "normal"` uses `T (1 - mu + k sigma)` with MARGIN's `mu, sigma`. The worst-case
+  bound is very conservative: 139–178 trees on the easy binary dataset where `MARGINPI_pi98`
+  needs 3–17, and almost the whole forest (197–201 of 201) on the hard ones. With
+  `calib = "val"` its `N*` is never below MARGINPI's at the same `pi` (tested). Added to the
+  same configs (oob, val, normal).
+- `MarginEarlyStop`, `MarginPi` and `MarginWorstCase` share `RankedVoting` (calibration set
+  and ranking).
+  Non-default rankings now add a name suffix (`_acc`, `_norank`); default names are unchanged.
+
 
 A review of the methods against `classification_all.parquet` (21 datasets × 10 seeds) and
 new regression runs (8 datasets × 2 seeds, `max_depth` 5 and none). Defaults of the

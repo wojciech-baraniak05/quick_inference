@@ -172,7 +172,7 @@ co zapisane predykcje. (`predict_proba_batch` losuje permutacje inaczej, więc d
 
 ### FixedVoting
 Hard voting **stałej** listy drzew `self.voters` (ta sama dla każdej próbki).
-Baza dla [[voting#FullVoting]] i [[margin#MarginEarlyStop]].
+Baza dla [[voting#FullVoting]] i [[margin#RankedVoting]] (MARGIN, MARGINPI, MARGINWC).
 
 #### FixedVoting.fit
 `super().fit(rf)`, `voters = trees` (wszystkie drzewa).

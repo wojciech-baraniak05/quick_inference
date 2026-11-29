@@ -103,6 +103,29 @@ k = 0.0
 calib = "val"
 
 [[methods]]
+type = "margin_pi"                  # MARGINPI_pi98 (wariant własny)
+pi = 0.98
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98_val
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98 (wariant własny)
+pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98_val
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm
+rule = "normal"
+k = 2.0
+
+[[methods]]
 type = "own"                        # OWN_lam0.5_pi98
 pi = 0.98
 lam = 0.5

@@ -167,6 +167,23 @@ k = 0.0                             # N* = sufit z n_trees * (mu + k * sigma); k
 # calib = "val"                     # kalibracja na zbiorze walidacyjnym (nazwa: MARGIN_k0_val)
 
 [[methods]]
+type = "margin_pi"                  # MARGIN z N* dobranym pod zgodność pi: SUGESTIA WŁASNA (nazwa: MARGINPI_pi98)
+pi = 0.98                           # N* = najmniejsza liczba drzew rankingu, od której zgodność z pełnym
+#                                   # lasem na zbiorze kalibracyjnym jest >= pi (zamiast wzoru z k)
+# ranking = "none"                  # jak w margin; "none" (nazwa: MARGINPI_pi98_norank) celuje w agree_full
+# n_calib = 20000
+# calib = "val"                     # kalibracja na zbiorze walidacyjnym (nazwa: MARGINPI_pi98_val)
+
+[[methods]]
+type = "margin_wc"                  # MARGIN z N* z pesymistycznego marginesu: SUGESTIA WŁASNA (nazwa: MARGINWC_pi98)
+pi = 0.98                           # N* = kwantyl rzędu pi liczby drzew, przy której decyzja próbki przetrwa
+#                                   # dowolny podzbiór drzew (margines lider - druga klasa)
+# rule = "normal"                   # zamiast kwantyla wzór T * (1 - mu + k * sigma), mu i sigma jak w margin;
+# k = 2.0                           # wtedy bez pi (nazwa: MARGINWC_k2_norm)
+# ranking = "none"                  # jak w margin (nazwa: MARGINWC_pi98_norank)
+# calib = "val"                     # kalibracja na zbiorze walidacyjnym (nazwa: MARGINWC_pi98_val)
+
+[[methods]]
 type = "own"                        # metoda własna: HYPER z a priori lam * P_OOB + (1 - lam) * P_jednostajny
 pi = 0.98                           # (nazwa: OWN_lam0.5_pi98)
 lam = 0.5                           # 1 = HYPER, 0 = IB pruning

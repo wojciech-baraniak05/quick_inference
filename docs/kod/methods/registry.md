@@ -26,6 +26,8 @@ Zamienia bloki `[[methods]]` z `config.toml` na obiekty metod i dzieli je międz
 | `hyper` | [[hyper#Hyper]] | klasyfikacja |
 | `glee` | [[glee#Glee]] | klasyfikacja |
 | `margin` | [[margin#MarginEarlyStop]] | klasyfikacja |
+| `margin_pi` | [[margin#MarginPi]] | klasyfikacja |
+| `margin_wc` | [[margin#MarginWorstCase]] | klasyfikacja |
 | `own` | [[own#Own]] | klasyfikacja |
 | `full_averaging` | [[regression#FullAveraging]] | regresja |
 | `ib_reg` | [[regression#IBRegression]] | regresja |
@@ -87,6 +89,8 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 ```python
 {"type": "ib_pruning", "pi": 0.98}      # -> IBPruning(pi=0.98)
 {"type": "margin", "k": 0.0}            # -> MarginEarlyStop(k=0.0)
+{"type": "margin_pi", "pi": 0.98}       # -> MarginPi(pi=0.98)
+{"type": "margin_wc", "rule": "normal", "k": 2.0}  # -> MarginWorstCase(rule="normal", k=2.0)
 ```
 
 - `type` wybiera klasę z `METHOD_TYPES`, `enabled = false` wyłącza blok, a wszystkie
