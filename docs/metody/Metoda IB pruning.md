@@ -60,7 +60,7 @@ głosie przeciw trzeba 7 za itd.
 |---|---|---|---|---|---|
 | `pi` | — (trzeba podać `pi` albo `table`) | wymagane P(zgodność z pełnym lasem) w chwili stopu; wybiera plik tablicy | `pi` rośnie | `_pi98` | artykuł |
 | `table` | `None` | konkretny plik tablicy zamiast doboru po `T`, `l`, `pi` | — | — | kod |
-| `multiclass` | `"full"` | `"pair"`: reguła tylko dla lidera i drugiej klasy na tablicy binarnej; działa dla dowolnej liczby klas, ale jest przybliżeniem | — (`pair` zwykle mniej) | `_pair` | dokument projektu, [[Opcje wspólne#multiclass]] |
+| `multiclass` | `"full"` | `k` (`"pair"` = 2): reguła tylko dla lidera i `k − 1` najsilniejszych rywali na tablicy `T{T}_L{k}`; działa dla dowolnej liczby klas, ale przy `k < l` jest przybliżeniem | — (mniejsze `k` zwykle mniej) | `_top{k}` | dokument projektu, [[Opcje wspólne#multiclass]] |
 | `order` | `"fixed"` | kolejność odpytywania drzew (`fixed` / `shuffled` / `random`) | — | `_shuf`, `_rand` | [[Opcje wspólne#order]] |
 | `seed` | `None` | ziarno dla `shuffled` / `random` | — | — | kod |
 | `name` | auto | własna nazwa w wynikach | — | — | kod |
@@ -71,7 +71,7 @@ głosie przeciw trzeba 7 za itd.
 [[methods]]
 type = "ib_pruning"
 pi = 0.98                  # → data/tablice/T501_L2_pi98.npz dla lasu 501 drzew, 2 klasy
-# multiclass = "pair"      # zbiory z 4+ klasami
+# multiclass = 2           # zbiory z 4+ klasami (albo 3: tablica T501_L3)
 ```
 
 Brak tablicy dla danego `T` i `l` → metoda jest pomijana dla tego zbioru z ostrzeżeniem.
@@ -85,7 +85,7 @@ Nową tablicę generuje `generate_table(T, l, pi)` ([[ib_pruning#generate_table]
 | reguła stopu wyliczana z modelu urny | ta sama reguła, zapisana jako tablica progów `l − 1` wymiarów i czytana raz na głos | implementacja | brak (te same decyzje) |
 | klasyfikatory pytane w losowej kolejności | domyślnie kolejność `rf.estimators_` — drzewa lasu losowego są i tak wymienialne; `order = "random"` daje losową kolejność dla każdej próbki | zmiana domyślna | `fixed` jest dużo szybszy w batchu; zgodność podobna |
 | remis | remis po wszystkich `T` głosach liczy się jako **przegrana** lidera (ostrożnie: przy remisie nie przerywamy) | uzupełnienie | ważne tylko przy parzystym `T`; używaj nieparzystego |
-| tylko pełna reguła dla `l` klas | `multiclass = "pair"`: tablica binarna dla pary lider – druga klasa | rozszerzenie z dokumentu projektu | działa dla 4+ klas, ale `agree_full` może spaść poniżej `pi` |
+| tylko pełna reguła dla `l` klas | `multiclass = k`: tablica `k`-klasowa dla lidera i `k − 1` najsilniejszych rywali (`k = 2`: para lider – druga klasa) | rozszerzenie z dokumentu projektu | działa dla 4+ klas, ale `agree_full` może spaść poniżej `pi` |
 
 ## Czego się spodziewać
 
@@ -95,7 +95,8 @@ Nową tablicę generuje `generate_table(T, l, pi)` ([[ib_pruning#generate_table]
 - Na zbiorze `binary_check` mediana liczby drzew to **5**, średnia ok. 23 (ok. 4,7% lasu).
 - **Limit klas.** Rekurencja ma rzędu `C(T + l, l)` stanów: przy `T = 501` tablica dla
   3 klas liczy się ok. 1,5 min, dla 4 jest niewykonalna. Dla 4+ klas użyj
-  `multiclass = "pair"` albo mniejszego `T` ([[Ograniczenia]]).
+  `multiclass = 2` / `3` albo mniejszego `T` ([[Ograniczenia]]); `k >= 4` przy 501 drzewach
+  wymaga `generate_table`, które liczy się bardzo długo.
 - Przyspieszenie zależy od trybu: online prawie proporcjonalne do `trees_frac`, batch dużo
   mniejsze ([[Badania#Batch a online]]).
 

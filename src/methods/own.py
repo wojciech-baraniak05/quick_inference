@@ -9,7 +9,7 @@ from sklearn.ensemble import RandomForestClassifier
 from .base import (BoolArray, Calib, FloatArray, IntArray, Multiclass, Order, check_at_least,
                    check_choice, check_pi, pi_tag, stop_pair, stop_pair_one)
 from .glee import INTERVALS, Interval, alpha_from_pi, default_min_votes, glee_table
-from .hyper import Hyper, PriorBalance, SmoothMode, uniform_prior
+from .hyper import Hyper, PriorBalance, Rivals, SmoothMode, uniform_prior
 
 
 class Own(Hyper):
@@ -27,7 +27,7 @@ class Own(Hyper):
                  order: Order = "fixed", seed: int | None = None,
                  multiclass: Multiclass = "full", calib: Calib = "oob",
                  smooth_mode: SmoothMode = "mean", interval: Interval = "wald",
-                 prior_balance: PriorBalance = "none") -> None:
+                 prior_balance: PriorBalance = "none", rivals: Rivals = "anonymous") -> None:
         owner = type(self).__name__
         check_choice(owner, "interval", interval, INTERVALS)
         if not 0 <= lam <= 1:
@@ -41,15 +41,21 @@ class Own(Hyper):
         self.interval = interval
         super().__init__(pi=pi, n_prior=n_prior, smooth=smooth, name=name, order=order,
                          seed=seed, multiclass=multiclass, calib=calib, smooth_mode=smooth_mode,
-                         prior_balance=prior_balance)
+                         prior_balance=prior_balance, rivals=rivals)
 
     def _default_name(self) -> str:
         glee = "_glee" + self._suffix("interval") if self.glee else ""
         return f"OWN_lam{self.lam:g}_pi{pi_tag(self.pi)}{glee}{self._variant_suffix()}"
 
     def _adjust_prior(self, prior: FloatArray) -> FloatArray:
-        pair = self.multiclass == "pair"
-        return self.lam * prior + (1 - self.lam) * uniform_prior(self.T, self.l, pair)
+        mode = self._mode
+        if mode == "full":
+            uniform = uniform_prior(self.T, self.l)
+        elif mode == "anonymous":                   # format topk_prior: osobno każda klasa
+            uniform = uniform_prior(self.T, self.l, self.k)
+        else:                                       # subset_priors: każdy podzbiór k klas
+            uniform = uniform_prior(self.T, self.k)
+        return self.lam * prior + (1 - self.lam) * uniform
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,

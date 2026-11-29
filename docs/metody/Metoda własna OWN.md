@@ -52,7 +52,8 @@ P(T) = lam · P_OOB(T) + (1 − lam) · P_jednostajny(T)
 | `min_votes` | `None` (jak w GLEE: 15 / 30 / 45; `exact`: 1) | minimum drzew dla reguły GLEE (nie dotyczy reguły HYPER) | rośnie | — | jak GLEE |
 | `interval` | `"wald"` | przedział reguły GLEE (`"exact"`: Clopper-Pearson) | — | `_glee_cp` | **sugestia własna** (`exact`) |
 | `n_prior`, `smooth`, `smooth_mode`, `prior_balance` | jak w HYPER | a priori z danych | jak w HYPER | `_mass`, `_bal` | [[Metoda HYPER#Parametry]] |
-| `multiclass` | `"full"` | `"pair"`: binarne a priori, dowolna liczba klas | — | `_pair` | [[Opcje wspólne#multiclass]] |
+| `multiclass` | `"full"` | `k` (`"pair"` = 2): a priori dla lidera i `k − 1` rywali, dowolna liczba klas | — | `_top{k}` | [[Opcje wspólne#multiclass]] |
+| `rivals` | `"anonymous"` | `"identified"`: a priori dla każdego podzbioru `k` klas; liczy się długo | — | `_id` | [[Opcje wspólne#rivals (HYPER, OWN)]] |
 | `calib` | `"oob"` | `"val"`: a priori ze zbioru walidacyjnego | — | `_val` | [[Opcje wspólne#calib]] |
 | `order`, `seed` | `"fixed"`, `None` | kolejność drzew | — | `_shuf`, `_rand` | [[Opcje wspólne#order]] |
 | `name` | auto | własna nazwa | — | — | kod |

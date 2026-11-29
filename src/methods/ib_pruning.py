@@ -14,8 +14,8 @@ from sklearn.ensemble import RandomForestClassifier
 
 from data_paths import ROOT, TABLE_DIR
 
-from .base import (MULTICLASS, BoolArray, IntArray, Multiclass,
-                   Order, SequentialPruning, check_choice, pi_tag, stop_pair, stop_pair_one)
+from .base import (BoolArray, IntArray, Multiclass, Order, SequentialPruning, check_multiclass,
+                   pi_tag, stop_top, stop_top_one, top_k)
 
 Votes = tuple[int, ...]         # liczba głosów na każdą klasę
 
@@ -138,15 +138,17 @@ def stop_ib(votes: IntArray, threshold: IntArray) -> BoolArray:
 
 class IBPruning(SequentialPruning):
     """Stop, gdy klasa prowadząca wygra pełne głosowanie z prawdopodobieństwem >= pi.
-    multiclass="pair": przy wielu klasach tablica binarna dla lidera i drugiej klasy."""
+    multiclass=k ("pair" = 2): tablica dla k klas, czytana dla lidera i k - 1 najsilniejszych
+    rywali; pozostałe klasy są pomijane, więc liczba klas lasu nie jest ograniczona."""
 
     threshold: IntArray
+    k: int                      # liczba klas tablicy (l dla multiclass="full")
 
     def __init__(self, threshold: ArrayLike | None = None, pi: float | None = None,
                  table: str | Path | None = None, name: str | None = None,
                  order: Order = "fixed", seed: int | None = None,
                  multiclass: Multiclass = "full") -> None:
-        check_choice(type(self).__name__, "multiclass", multiclass, MULTICLASS)
+        check_multiclass(type(self).__name__, multiclass)
         self.multiclass = multiclass
         self._table_Tl: tuple[int, int] | None = None   # (T, l) zapisane w pliku tablicy
         if table is not None:
@@ -166,11 +168,13 @@ class IBPruning(SequentialPruning):
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
             y_val: ArrayLike | None = None) -> Self:
         super().fit(rf)
-        pair = self.multiclass == "pair"
-        l = 2 if pair else self.l                   # liczba klas, dla której jest tablica
+        k = top_k(self.multiclass, self.l)
+        self.k = l = self.l if k is None else k     # liczba klas, dla której jest tablica
+        # przy multiclass=k tablica jest dla min(k, l) klas
+        need = "" if k is None else f" (multiclass={self.multiclass!r} needs an l={l} table)"
         if self._threshold is None:                 # tablica dobierana do rozmiaru lasu
             assert self.pi is not None
-            hint = "" if l == 2 else ' or set multiclass = "pair" (binary table)'
+            hint = "" if l == 2 else " or set a smaller multiclass (e.g. 2)"
             loaded = load_table(
                 table_path(self.T, l, self.pi),
                 f"; create it with generate_table(T={self.T}, l={l}, pi={self.pi}) "
@@ -182,21 +186,17 @@ class IBPruning(SequentialPruning):
         # ten sam kształt), tablica podana wprost jest sprawdzana tylko przez kształt
         if table_Tl is not None and table_Tl != (self.T, l):
             raise ValueError(f"{self.name}: table is for T={table_Tl[0]}, l={table_Tl[1]}, "
-                             f"forest has T={self.T}, l={self.l}"
-                             + (' (multiclass="pair" needs an l=2 table)' if pair else ""))
+                             f"forest has T={self.T}, l={self.l}{need}")
         try:
+            # pudełko table_shape(T, k) wystarcza też dla k najsilniejszych z l klas: j-ty
+            # z nich ma najwyżej T // j głosów
             self.threshold = fit_table(threshold, self.T, l)
         except ValueError as e:
-            raise ValueError(f"{self.name}: {e}"
-                             + (' (multiclass="pair" needs an l=2 table)' if pair else "")) from None
+            raise ValueError(f"{self.name}: {e}{need}") from None
         return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
-        if self.multiclass == "pair":
-            return stop_pair(votes, self.threshold)
-        return stop_ib(votes, self.threshold)
+        return stop_top(votes, self.threshold, self.k)
 
     def _stop_one(self, votes: IntArray) -> bool:
-        if self.multiclass == "pair":
-            return stop_pair_one(votes, self.threshold)
-        return stop_ib_one(votes, self.threshold)
+        return stop_top_one(votes, self.threshold, self.k)

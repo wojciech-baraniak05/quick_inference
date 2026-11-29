@@ -1,3 +1,27 @@
+# Changes: multi-class rule for k classes (2026-11-29)
+
+- `ib_pruning`, `hyper`, `own`: `multiclass` accepts an integer `k >= 2` besides `"full"`.
+  The stopping rule looks at the leader and its `k - 1` strongest rivals and ignores the
+  other classes (`base.stop_top`); with `l <= k` the table is for `l` classes. `"pair"` is
+  still accepted as `k = 2` and gives the same predictions, tables and stopping times as
+  before, but the default name suffix is now `_top{k}` for every fixed `k`, so the old
+  `*_pair` methods are named `*_top2` (`IB_pi98_top2`, `HYPER_pi98_top2_val`, ...). Old
+  result files keep the `_pair` names.
+- IB: table `T{T}_L{k}`; `k = l` gives the same results as `"full"`. `T51_L3_pi95.npz`
+  added for the tests.
+- `hyper`, `own`: new option `rivals` for `multiclass = k`.
+  - `"anonymous"` (default): one prior per leading class, rivals without identity (the
+    histogram is averaged over rival permutations; `topk_prior`, `topk_table`). For `k = 2`
+    this is exactly the old `pair_prior` / `pair_table` (replaced).
+  - `"identified"` (suffix `_id`): a separate prior and `hyper_table` for every subset of
+    `k` classes seen in the calibration votes; unseen subsets use the uniform-prior (IB)
+    table (`subset_priors`, `subset_tables`). With `k = l` it equals `"full"`. Slow: up to
+    `C(l, k)` tables instead of `l`, with as much memory.
+  - `MAX_CELLS` applies to `(T+1)^(k-1)`, so with 501 trees `k <= 3`.
+- GLEE (and the GLEE rule of `own`) stays a leader vs runner-up rule.
+- Configs: `multiclass = "pair"` → `multiclass = 2`; `*_top3` variants added to the
+  multi-class configs (`HYPER_pi98_top3_id` only in `multiclass_config_full.toml`).
+
 # Changes: correctness review (2026-11-28)
 
 A review of the methods against `classification_all.parquet` (21 datasets × 10 seeds) and

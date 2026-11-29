@@ -49,8 +49,8 @@ max_depth = "none"
 # ---------------------------------------------------------------------------
 # metody. Warianty "full" IB / HYPER / OWN działają dla 2-3 klas (tablice IB T501_L2 i
 # T501_L3, a priori HYPER do 3 klas przy 501 drzewach) i są pomijane z komunikatem na
-# zbiorach z 4+ klasami; tam liczą się warianty _pair (lider kontra druga klasa).
-# Dla 2 klas _pair daje te same predykcje co "full".
+# zbiorach z 4+ klasami; tam liczą się warianty _top2 (lider kontra druga klasa).
+# Dla 2 klas _top2 daje te same predykcje co "full".
 # ---------------------------------------------------------------------------
 [[methods]]
 type = "full_voting"                # odniesienie dla agree_full
@@ -60,9 +60,9 @@ type = "ib_pruning"                 # IB_pi98
 pi = 0.98
 
 [[methods]]
-type = "ib_pruning"                 # IB_pi98_pair
+type = "ib_pruning"                 # IB_pi98_top2
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
 type = "ib_pruning"                 # IB_pi98_rand: losowa kolejność drzew dla każdej próbki
@@ -75,9 +75,9 @@ type = "hyper"                      # HYPER_pi98
 pi = 0.98
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair
+type = "hyper"                      # HYPER_pi98_top2
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
 type = "hyper"                      # HYPER_pi98_val: a priori z głosów na zbiorze walidacyjnym
@@ -109,14 +109,14 @@ lam = 0.5
 glee = true
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_pair
+type = "own"                        # OWN_lam0.5_pi98_top2
 pi = 0.98
 lam = 0.5
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_glee_pair
+type = "own"                        # OWN_lam0.5_pi98_glee_top2
 pi = 0.98
 lam = 0.5
 glee = true
-multiclass = "pair"
+multiclass = 2

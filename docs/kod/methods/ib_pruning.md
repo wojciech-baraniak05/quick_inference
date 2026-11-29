@@ -114,7 +114,7 @@ Wersja wsadowa: `-np.sort(-votes)` sortuje każdy wiersz malejąco, indeks zaawa
 
 ## IBPruning
 `SequentialPruning` ([[base#SequentialPruning]]) z regułą IB. Nazwa domyślna:
-`IB_pi{pi}` + `_pair` + przyrostek kolejności.
+`IB_pi{pi}` + `_top{k}` + przyrostek kolejności.
 
 ### IBPruning — konstruktor
 ```python
@@ -127,9 +127,10 @@ Trzy źródła tablicy (przynajmniej jedno wymagane):
 
 ### IBPruning.fit
 1. `super().fit(rf)`.
-2. `l` tablicy = `2` dla `multiclass="pair"`, inaczej `self.l`.
+2. `l` tablicy = `self.k` = `min(k, l)` dla `multiclass = k` ([[base#top_k]], `"pair"` = 2),
+   inaczej `self.l`.
 3. Bez gotowej tablicy: [[#load_table]]`(table_path(T, l, pi))`; błąd podpowiada
-   `generate_table(...)` i ewentualnie `multiclass = "pair"`.
+   `generate_table(...)` i ewentualnie mniejsze `multiclass`.
 4. Tablica z pliku: `T`, `l` zapisane w pliku muszą zgadzać się z lasem
    (`table is for T=…, l=…`). Z kształtu pudełka nie da się odczytać `T` (`T = 100` i `101`
    dają ten sam kształt dla `l = 2, 3`).
@@ -137,8 +138,8 @@ Trzy źródła tablicy (przynajmniej jedno wymagane):
    jedyne sprawdzenie (kształt).
 
 ### IBPruning._stop_batch / _stop_one
-`pair` → [[base#stop_pair]] / [[base#stop_pair_one]], inaczej [[#stop_ib]] /
-[[#stop_ib_one]].
+[[base#stop_top]] / [[base#stop_top_one]] z `self.k` (dla `"full"` `k = l`, czyli to samo
+co [[#stop_ib]] / [[#stop_ib_one]]).
 
 ## Szczegóły implementacji
 
@@ -243,10 +244,17 @@ rozmiarze dzielą tę samą tablicę w pamięci. Nie należy jej modyfikować.
 `pi_tag(pi)` zamienia poziom ufności na tekst do nazw plików i metod: `0.98 -> "98"`,
 `0.995 -> "99.5"`. Używają go też HYPER i GLEE do domyślnych nazw.
 
-### multiclass = "pair"
+### multiclass = k
 
-`IBPruning(pi=0.98, multiclass="pair")` przy każdej liczbie klas wczytuje tablicę binarną
-`T{T}_L2_pi98.npz` i stosuje regułę pary z rozdz. 3.6. Tablica binarna ma już potrzebny
-format (`threshold[t_2]` = najmniejsze `t_1`), więc nie trzeba liczyć nic nowego, a metoda
-działa dla zbiorów, dla których tablica `l`-klasowa jest niewykonalna (4 i więcej klas
-przy 501 drzewach). Dla dwóch klas `"pair"` i `"full"` dają to samo.
+`IBPruning(pi=0.98, multiclass=k)` przy każdej liczbie klas wczytuje tablicę
+`T{T}_L{k}_pi98.npz` (przy `l < k`: `L{l}`) i stosuje regułę lidera i `k − 1`
+najsilniejszych rywali ([[base#Reguła dla lidera i k − 1 rywali|base: Reguła dla lidera i k − 1 rywali]]).
+Tablica `k`-klasowa ma już potrzebny format (`threshold[t_2, …, t_k]` = najmniejsze `t_1`,
+rywale malejąco), a jej pudełko `table_shape(T, k)` wystarcza, bo `j`-ty z `k` najsilniejszych
+ma najwyżej `T // j` głosów. Metoda działa więc dla zbiorów, dla których tablica `l`-klasowa
+jest niewykonalna (4 i więcej klas przy 501 drzewach). `"pair"` to `k = 2` (tablica binarna
+`L2`, nazwa `_top2`). Dla `k >= l` wynik jest taki sam jak `"full"`.
+
+W repozytorium są tablice `T501_L2_pi98` i `T501_L3_pi98`; `k >= 4` przy 501 drzewach
+wymaga [[#generate_table]], który liczy rekurencyjnie w czystym Pythonie i **trwa bardzo
+długo** ([[Ograniczenia]]).
