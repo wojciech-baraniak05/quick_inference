@@ -1,6 +1,6 @@
 """Statystyczny instance-based pruning (Hernández-Lobato, Martínez-Muñoz, Suárez,
 IEEE TPAMI 31(2), 2009), razem z generowaniem tablic progów stopu.
-Model i format tablicy: implementacja.md, rozdz. 4."""
+Opis: docs/metody/Metoda IB pruning.md, kod: docs/kod/methods/ib_pruning.md."""
 import sys
 import time
 from collections.abc import Iterable
@@ -13,10 +13,10 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (MULTICLASS, ORDER_SUFFIX, BoolArray, IntArray, Multiclass, Order,
-                   SequentialPruning, pi_tag, stop_pair, stop_pair_one)
+from data_paths import ROOT, TABLE_DIR
 
-TABLE_DIR = Path(__file__).resolve().parents[2] / "data" / "tablice"
+from .base import (MULTICLASS, BoolArray, IntArray, Multiclass,
+                   Order, SequentialPruning, check_choice, pi_tag, stop_pair, stop_pair_one)
 
 Votes = tuple[int, ...]         # liczba głosów na każdą klasę
 
@@ -27,7 +27,9 @@ def table_path(T: int, l: int, pi: float) -> Path:
 
 @lru_cache(maxsize=None)
 def win_probability(t: Votes, T: int) -> float:
-    """P(klasa 0 ściśle wygra po T głosach | dotychczasowe głosy t) w modelu urny Polyi."""
+    """P(klasa 0 ściśle wygra po T głosach | dotychczasowe głosy t) w modelu urny Polyi.
+    Rywale (t[1:]) są zawsze posortowani malejąco: przy jednostajnym a priori wynik nie zależy
+    od ich kolejności, więc permutacje tego samego stanu dzielą jeden wpis w cache."""
     if sum(t) == T:
         return float(t[0] > max(t[1:]))
 
@@ -35,6 +37,7 @@ def win_probability(t: Votes, T: int) -> float:
     result = 0.0
     for i in range(len(t)):
         next_votes = t[:i] + (t[i] + 1,) + t[i + 1:]
+        next_votes = (next_votes[0],) + tuple(sorted(next_votes[1:], reverse=True))
         result += (t[i] + 1) / denominator * win_probability(next_votes, T)
     return result
 
@@ -43,7 +46,7 @@ def p_same(t: Iterable[int], T: int) -> float:
     """P(klasa prowadząca w t wygra też po wszystkich T głosach), wzór (8) z artykułu."""
     # głębokość rekurencji to ok. T, domyślny limit nie wystarcza dla dużych lasów
     sys.setrecursionlimit(max(sys.getrecursionlimit(), 3 * T + 100))
-    # klasa prowadząca na pozycji 0; sortowanie zmniejsza też liczbę stanów w cache
+    # klasa prowadząca na pozycji 0, rywale malejąco (taki stan zakłada win_probability)
     return win_probability(tuple(sorted(map(int, t), reverse=True)), T)
 
 
@@ -84,8 +87,8 @@ def load_table(table: str | Path, hint: str = "") -> tuple[IntArray, float]:
     """(threshold, pi) z pliku .npz; ścieżka względna jest liczona od data/tablice/."""
     path = TABLE_DIR / table                        # ścieżka bezwzględna zostaje bez zmian
     if not path.exists():
-        root = TABLE_DIR.parents[1]                 # w komunikacie ścieżka względem repozytorium
-        shown = path.relative_to(root).as_posix() if path.is_relative_to(root) else path
+        # w komunikacie ścieżka względem repozytorium
+        shown = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path
         raise FileNotFoundError(f"threshold table not found: {shown}{hint}")
     return _load_npz(str(path))
 
@@ -105,9 +108,7 @@ class IBPruning(SequentialPruning):
                  table: str | Path | None = None, name: str | None = None,
                  order: Order = "fixed", seed: int | None = None,
                  multiclass: Multiclass = "full") -> None:
-        if multiclass not in MULTICLASS:
-            raise ValueError(f"{type(self).__name__}: multiclass must be one of {MULTICLASS}, "
-                             f"got {multiclass!r}")
+        check_choice(type(self).__name__, "multiclass", multiclass, MULTICLASS)
         self.multiclass = multiclass
         if table is not None:
             threshold, pi = load_table(table)
@@ -115,10 +116,11 @@ class IBPruning(SequentialPruning):
             raise ValueError(f"{type(self).__name__}: give pi, table or threshold")
         self._threshold = None if threshold is None else np.asarray(threshold)
         self.pi = pi
-        if name is None:
-            name = f"IB_pi{pi_tag(pi)}" if pi is not None else "ib_pruning"
-            name += ("_pair" if multiclass == "pair" else "") + ORDER_SUFFIX.get(order, "")
         super().__init__(name, order=order, seed=seed)
+
+    def _default_name(self) -> str:
+        base = f"IB_pi{pi_tag(self.pi)}" if self.pi is not None else "ib_pruning"
+        return base + self._suffix("multiclass", "order")
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,

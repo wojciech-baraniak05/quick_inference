@@ -1,0 +1,297 @@
+---
+tags: [index, wymagania]
+źródło: dokument wymagań (Lab 1, wersja 1.0)
+aliases: [Spełnienie wymagań, Status wymagań]
+---
+
+# Spełnienie wymagań — stan na 24.11.2026
+
+Zestawienie wymagań z dokumentu wymagań (Lab 1, wersja 1.0) z kodem w repozytorium
+(gałąź `feat/parquet-results`). Dla każdego wymagania: status, miejsce w kodzie i czego
+brakuje.
+
+Legenda: ✅ spełnione · 🟡 częściowo · ❌ niespełnione · ⏳ poza bieżącym etapem
+(zaplanowane na późniejszy kamień milowy) · ➖ poza MVP
+
+Sprawdzone przy tej analizie:
+- `python -m pytest`: **99 testów, wszystkie przechodzą** (ok. 11 s), pokrycie 63%
+  całego kodu / 87% biblioteki (`python -m pytest --cov`),
+- zbiory w `data/generated/` i `data/real_data/`: **żaden nie zawiera braków danych**,
+- `data/results/classification_all.parquet` (21 zbiorów × 10 seedów): stosunek czasu
+  `full_voting` do `rf_sklearn` (NF-03).
+
+## Podsumowanie
+
+| ID | Wymaganie | Status |
+|---|---|---|
+| WF-01 | Uruchomienie porównania jednym poleceniem | 🟡 |
+| WF-02 | Binarna, wieloklasowa, regresja | ✅ |
+| WF-03 | Cztery metody z literatury | ✅ |
+| WF-04 | Metoda własna | ✅ |
+| WF-05 | Metryki jakości | ✅ ([[report]]; AP z rozkładu głosów `y_proba`) |
+| WF-06 | Metryki kosztu inferencji | 🟡 (analiza ✅ [[report]]; rozgrzewka i rozrzut po powtórzeniach w benchmarku ❌) |
+| WF-07 | Testy statystyczne | ✅ ([[report]], [[stat_tests]]) |
+| WF-08 | Wieloetykietowa | ➖ (brak, zgodnie z planem) |
+| NF-01 | Powtarzalność wyników | 🟡 |
+| NF-02 | Pokrycie testami ≥ 50% | ✅ (63% całości, 87% biblioteki) |
+| NF-03 | Narzut ≤ 1,2× względem `predict` | ✅ (online), 🟡 (batch) |
+| MVP | Katalog 20 zbiorów | 🟡 |
+| MVP | Publikacja w PyPI | ⏳ / ❌ |
+
+### Aktualizacja: `analysis/report.py` (24.11.2026)
+Raport [[report]] ([[evaluation]], [[stat_tests]]) zamyka po stronie analizy braki
+opisane niżej w WF-05–WF-07:
+- **WF-05**: balanced accuracy, average precision (binarna: klasa mniejszościowa,
+  wieloklasowa: makro), MSE / MAE / R² dla regresji — dla wszystkich grup zbiorów. AP
+  z rozkładu głosów odpytanych drzew: benchmark zapisuje go (`save_proba`, kolumna
+  `y_proba`) osobnym przebiegiem po pomiarze czasu, więc `time_s` obejmuje tylko twarde
+  predykcje; dla starszych plików AP z twardych predykcji;
+- **WF-06**: mediana i rozrzut (IQR, std, min, max po przebiegach i per zbiór po seedach)
+  czasu, ms na próbkę w trybie online, średnia liczba drzew, przyspieszenie vs pełny
+  zespół i vs `rf.predict`, odsetek zgodnych predykcji; w regresji zgodność w błędzie
+  względnym ≤ ε (`--eps`); NF-03 w `overhead.csv`;
+- **WF-07**: kalibracja progów do zgodności `--target` na części walidacyjnej zbioru
+  testowego; McNemar metoda vs pełny zespół na każdym zbiorze klasyfikacyjnym; Wilcoxon
+  dla wszystkich par metod; Friedman + Nemenyi dla wszystkich metod; osobno klasyfikacja
+  i regresja, na przyspieszeniu i zgodności; Holm dla porównań parami; statystyki,
+  p-wartości, decyzje; poziom istotności `--alpha`;
+- **tabele zbiorcze** (MVP 3.4, WF-01): `summary_*.{csv,md,tex}`, `tests_*.{csv,md,tex}`
+  i `report.md` w `data/results/report/`.
+
+Nadal po stronie benchmarku: rozgrzewka
+i czasy pojedynczych powtórzeń (WF-06), wywołanie raportu w tym samym poleceniu co
+benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów na rodzinę).
+
+---
+
+## Wymagania funkcjonalne
+
+### WF-01 — Uruchomienie porównania metod 🟡
+**Spełnione:**
+- jedno polecenie z plikiem konfiguracyjnym: `python testing.py ../configs/classification_all.toml`
+  (z `src/`), albo zmienna `QI_CONFIG` — [[testing]] (`src/testing.py`), [[config]]
+  (`src/config.py`);
+- konfiguracja obejmuje zbiory (`benchmark.datasets`), hiperparametry lasu (`[forest]`,
+  `[forest.per_dataset.*]`), metody i ich parametry (`[[methods]]`), ziarna (`benchmark.seeds`)
+  — `config.toml`, `configs/classification_all.toml`, `configs/classification_quick.toml`;
+- dla każdego zbioru i seeda trenowany jest las i uruchamiane wszystkie metody —
+  `src/testing.py:72`, [[benchmark]], [[forest_methods]];
+- surowe wyniki trafiają do jednego pliku Parquet (`benchmark.out_file`) i są dopisywane
+  po każdym przebiegu — [[storage]] (`store_runs`, `src/benchmarking/storage.py:29`), [[suite]].
+
+**Brakuje:**
+- tabele zbiorcze **nie** powstają w tym samym poleceniu: trzeba osobno uruchomić
+  `python analysis/summary.py <plik>` ([[summary]]) i `analysis/binary.py` ([[binary]]);
+  podsumowanie jest wypisywane do konsoli, a nie zapisywane w katalogu wyników;
+- metryki nie są wybierane w konfiguracji (scenariusz akceptacyjny wymienia „metryki”
+  w pliku konfiguracyjnym) — liczone są zawsze wszystkie.
+
+### WF-02 — Klasyfikacja binarna, wieloklasowa i regresja ✅
+- `benchmark.task = "classification" | "regression"` wybiera `RandomForestClassifier`
+  albo `RandomForestRegressor` — `train_forest`, `src/benchmarking/data.py:42`;
+- wieloklasowa: pełne tablice (`multiclass = "full"`, do 3 klas przy 501 drzewach) oraz reguła
+  parami lider–druga klasa (`multiclass = "pair"`, dowolna liczba klas) dla IB, HYPER i `own`;
+  GLEE i MARGIN działają dla dowolnej liczby klas — [[ib_pruning]], [[hyper]], [[glee]],
+  [[margin]], [[base]] (`stop_pair`);
+- regresja: kryterium stabilizacji średniej w tolerancji `delta` / `delta_std` z ufnością `pi`
+  (`ib_reg`, `glee_reg`, `own_reg`) — [[regression]], [[calibration]], [[own_regression]];
+- format predykcji zgodny z pełnym zespołem (etykiety klas / wartości `float`), sprawdzane
+  testami batch = online i „próbki z wszystkimi drzewami = full_voting” — [[Testy]].
+
+### WF-03 — Metody wczesnego zatrzymania z literatury ✅
+| Metoda | Publikacja | Klasa | Rozszerzenie |
+|---|---|---|---|
+| IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/methods/ib_pruning.py:98`) | regresja: `ib_reg` (`IBRegression`, `regression.py:289`), wiele klas: `pair` |
+| HYPER | Soto i in., NIPS 2016 | `Hyper` (`src/methods/hyper.py:207`) | wiele klas: `pair`, kalibracja `calib = "val"` |
+| GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/methods/glee.py:49`) | regresja: `glee_reg` (`GleeRegression`, `regression.py:302`) |
+| MARGIN | Barbareschi, Emmanuele, DSN-W 2025 | `MarginEarlyStop` (`src/methods/margin.py:102`) | kalibracja `calib = "val"` |
+
+- sekwencyjna ewaluacja drzew i zatrzymanie: `SequentialPruning` (`src/methods/base.py:279`),
+  `FixedVoting` (`base.py:198`, MARGIN — stała liczba drzew);
+- każda metoda zwraca `(y_pred, n_used)` — interfejs `InferenceMethod` (`base.py:128`);
+- rejestr metod do konfiguracji — `METHOD_TYPES`, [[registry]];
+- rozszerzenia są udokumentowane w notatkach metod ([[Przegląd metod]]) i w `docs/kod/`.
+
+Uwaga: HYPER i MARGIN nie mają wariantu regresyjnego (WF-02 × WF-03 dla regresji pokrywają
+IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania jako decyzję
+(margines i a priori złożeń głosów nie mają prostego odpowiednika w regresji).
+
+### WF-04 — Własna metoda wczesnego zatrzymania ✅
+- klasyfikacja: `Own` (`src/methods/own.py:24`) — HYPER z a priori
+  `lam · P_OOB + (1 − lam) · P_jednostajny`, wariant z regułą GLEE (`glee = true`)
+  i parami (`multiclass = "pair"`);
+- regresja: `OwnRegression` (`own_regression.py:58`) — IB z a priori wariancji (empiryczny Bayes, `nu0`);
+- próg ufności `pi`; kilka coraz bardziej restrykcyjnych progów = kilka bloków `[[methods]]`
+  z różnym `pi`, a krzywą koszt–zgodność czyta [[tradeoff]] (`at_agreement`,
+  `analysis/tradeoff.py:47`);
+- zwraca predykcję i liczbę drzew dla każdej próbki (kolumny `y_pred`, `n_used` w pliku wyników);
+- testy: `lam = 1` ≡ HYPER, `lam = 0` ≡ IB, wariant GLEE zatrzymuje się przy pierwszej
+  z reguł, `nu0 = 0` ≡ `ib_reg` — `tests/test_methods.py:400`, `tests/test_regression.py:224`.
+
+Brakuje: w `configs/classification_all.toml` metoda własna (i pozostałe) jest uruchamiana
+tylko dla `pi = 0.98` — do scenariusza „kilka progów” potrzebny jest config z siatką `pi`.
+
+### WF-05 — Metryki jakości predykcji 🟡
+| Metryka | Gdzie | Status |
+|---|---|---|
+| accuracy, precision, recall, F1 (makro) | `method_metrics`, `analysis/metrics.py:22` | ✅ |
+| balanced accuracy | tylko `analysis/binary.py` (`quality`, linia 95) | 🟡 brak w [[metrics]] i dla wieloklasowej |
+| average precision | — | ❌ |
+| MAE, R² | `metrics.py` | ✅ |
+| MSE | `metrics.py` liczy **RMSE** | 🟡 (MSE = RMSE², ale nazwa kolumny inna niż w wymaganiu) |
+
+Average precision wymaga rozkładu głosów (patrz „Wizja systemu”: metody mają zwracać też
+rozkład głosów ewaluowanych modeli). Obecnie `predict_batch` / `predict_one` zwracają tylko
+`(y_pred, n_used)`, a w pliku wyników nie ma tablicy głosów — to blokuje AP i inne metryki
+oparte na prawdopodobieństwach.
+
+Dodatkowo (ponad wymaganie) `analysis/binary.py` liczy MCC, F1 klasy rzadkiej i zgodność
+zbalansowaną.
+
+### WF-06 — Metryki kosztu inferencji 🟡
+**Spełnione:**
+- tryb predykcji pojedynczej próbki: scenariusz `online` — [[modes]],
+  `ForestMethods._run_method` (`src/benchmarking/forest_methods.py:59`);
+- wielokrotne powtórzenia i mediana czasu: `n_repeats`, `forest_methods.py:73–77`;
+- średnia / mediana / maksymalna liczba drzew i `trees_frac` — `metrics.py`;
+- przyspieszenie względem pełnego zespołu we własnej implementacji (`speedup_vs_full`)
+  i względem `rf.predict` (`speedup_vs_rf`, gdy `sklearn_soft_voting = true`) — `metrics.py`;
+- odsetek predykcji zgodnych z pełnym zespołem (`agree_full`, w regresji w tolerancji `delta`);
+- predykcja w jednym wątku (`rf.set_params(n_jobs=None)` po treningu, `data.py:42`).
+
+**Brakuje:**
+- **rozgrzewki** (warm-up) przed pomiarem — w `ForestMethods.run` pierwszy powtórzony pomiar
+  wchodzi do mediany;
+- **rozrzutu czasu** z powtórzeń: zapisywana jest tylko mediana (`time_s`), pojedyncze czasy
+  są odrzucane; `analysis/binary.py` podaje odchylenie po seedach, a nie po powtórzeniach;
+- czas w trybie `online` obejmuje pętlę Pythona po `n_online` próbkach jako całość
+  (czas na próbkę = `time_s / n`), bez rozkładu czasu pojedynczych predykcji.
+
+### WF-07 — Testy statystyczne 🟡
+Zaimplementowane w `analysis/binary.py` (rozdział 9, [[binary]]) — **tylko dla klasyfikacji
+binarnej**:
+
+| Test | Wymaganie | Stan w kodzie |
+|---|---|---|
+| McNemar | metoda vs pełny zespół, każdy zbiór | ✅ dokładny, per przebieg (seed × zbiór), Holm per metoda (`binary.py:644`) |
+| Friedman + Nemenyi | wszystkie metody, osobno klasyfikacja i regresja, na przyspieszeniu i zgodności | 🟡 jest (`binary.py:711`, diagram CD), ale na `bal_accuracy`, `trees_frac`, `ms_per_sample` — **brak zgodności**; brak regresji i wieloklasowej |
+| Wilcoxon | pary metod, przyspieszenie i zgodność | 🟡 tylko metoda vs `full_voting` (nie wszystkie pary), na Δ balanced accuracy i czasie — **brak zgodności** (`binary.py:734`) |
+| Korekta Holma | porównania parami | ✅ `holm`, `binary.py:122` |
+| statystyki, p-wartości, decyzja | — | 🟡 p-wartości i decyzje są; statystyki testowe wypisywane tylko dla Friedmana |
+
+**Brakuje:**
+- analizy statystycznej dla klasyfikacji wieloklasowej i regresji (odpowiedniki
+  `analysis/binary.py`);
+- **kalibracji progów** metod progowych na zbiorze walidacyjnym do zadanej zgodności przed
+  testami — [[tradeoff]] odczytuje koszt przy zadanej zgodności z krzywej na **zbiorze
+  testowym**, a `calib = "val"` dotyczy a priori HYPER / `own` / MARGIN, a nie doboru `pi`;
+- zadawanego poziomu istotności z konfiguracji (`ALPHA` jest stałą w skrypcie).
+
+Ponad wymaganie: test dwumianowy `agree_full ≥ pi` (`binary.py:623`) i TOST równoważności
+accuracy / balanced accuracy.
+
+### WF-08 — Klasyfikacja wieloetykietowa ➖
+Poza MVP; nie zaimplementowano (`FastTree` odrzuca drzewa wielowyjściowe, `base.py:44`).
+Reguła `multiclass = "pair"` dotyczy wielu klas, nie wielu etykiet.
+
+---
+
+## Wymagania niefunkcjonalne
+
+### NF-01 — Powtarzalność wyników 🟡
+- ziarna: podział danych, las (`random_state=seed`, `data.py:42`), permutacje drzew
+  (`seed` metody, generator tworzony od nowa w `fit`), generowanie zbiorów (`seed` w `config.toml`);
+- test powtarzalności losowej kolejności GLEE — `tests/test_methods.py:322`.
+
+Brakuje testu całego przebiegu (dwa uruchomienia benchmarku z tymi samymi ziarnami → te same
+predykcje). Uwaga: trening z `n_jobs=-1` jest deterministyczny w scikit-learn przy ustalonym
+`random_state`, ale nie zostało to sprawdzone w repozytorium.
+
+### NF-02 — Pokrycie kodu ≥ 50% ✅
+- 99 testów w `tests/` (`test_methods.py`, `test_pipeline.py`, `test_regression.py`),
+  opis w [[Testy]]; obejmują wszystkie metody, konfigurację, zapis wyników i metryki;
+- pomiar: `python -m pytest --cov` (konfiguracja `.coveragerc`, `pytest-cov==7.1.0`
+  w `requirements-dev.txt`), stan na 24.11.2026:
+
+| Zakres | Instrukcje | Pokrycie |
+|---|---|---|
+| cały kod (`src/`, `src/data_generate/`, `analysis/`) | 2223 | **63%** |
+| biblioteka (`src/methods`, `src/benchmarking`, `analysis/`, `src/config.py`) | 1609 | **87%** |
+| metody (`src/methods`) | 1164 | **91%** |
+
+Próg 50% jest spełniony także dla całego kodu. Pokrycie 0% mają tylko skrypty:
+`src/testing.py`, `analysis/binary.py`, `analysis/summary.py`,
+`src/data_generate/*.py`. W bibliotece najsłabiej pokryte są `benchmarking/data.py` (36%:
+`find_datasets`, `load_dataset`, `train_forest`) i `methods/validation.py` (62%).
+
+Przy pomiarze wyszedł błąd składni w niezacommitowanej zmianie `src/analysis/summary.py`
+(dosłowny znak nowej linii w f-stringu w `print_at_agreement`). Został poprawiony na `\n`.
+Brak testu `summary.py` sprawił, że `pytest` go nie wykrył.
+
+### NF-03 — Niski narzut implementacji ✅ (online) / 🟡 (batch)
+Stosunek czasu `full_voting` (wszystkie drzewa, własna implementacja) do `rf_sklearn`
+(`rf.predict`, `n_jobs=1`) w `data/results/classification_all.parquet` (210 przebiegów):
+
+| Scenariusz | mediana | min | max | przebiegi > 1,2× |
+|---|---|---|---|---|
+| online (pojedyncza próbka — tego dotyczy NF-03) | **0,07×** | 0,05× | 0,13× | 0 |
+| batch | 0,92× | 0,32× | 1,39× | 2 (`binary_large` seed 10: 1,26×, `binary_multi_features` seed 3: 1,39×) |
+
+Wymaganie dla pojedynczej próbki jest spełnione z dużym zapasem dzięki `FastTree`
+(`base.py:44`), który omija walidację wejścia `tree.predict`. Kompilacja (Numba / Cython)
+z założeń nie była potrzebna. Uwaga: `rf_sklearn` to soft voting, `full_voting` hard voting
+— porównanie dotyczy kosztu, a predykcje mogą się różnić (`agree_rf`).
+
+---
+
+## Zakres MVP i założenia
+
+### Katalog 20 zbiorów danych 🟡
+- zbiory syntetyczne: 10 binarnych, 11 wieloklasowych, 8 regresyjnych (w tym `*_check`)
+  — [[generate_datasets]]; rzeczywiste: SUSY, Shuttle, Gas Turbine — [[data_download_real]];
+  razem 32 pliki, więc liczba ≥ 20 jest spełniona;
+- pokrywane cechy: zbalansowane / niezbalansowane (`imbalanced`, `rare_event`,
+  `multi_rare_class`) ✅, cechy zależne (`collinear_unscaled`, `reg_collinear`) ✅,
+  dane rzeczywiste ✅ (po jednym na typ zadania);
+- **braki danych ❌**: żaden zbiór nie zawiera wartości `NaN`. Mechanizm jest gotowy
+  (`FastTree` używa `tree_.apply`, który stosuje kierunek braków z treningu scikit-learn),
+  ale nie ma zbioru ani testu, który by to sprawdzał (założenie o odtworzeniu reguły
+  scikit-learn dla braków danych);
+- dawne README podawało 11 binarnych / 12 wieloklasowych / 9 regresyjnych zbiorów, a w
+  `data/generated/` jest ich 10 / 11 / 8; [[Formaty danych#Dostępne zbiory]] nie podaje już liczb;
+- formalny katalog (specyfikacja z M2: który zbiór pokrywa którą kombinację cech) nie jest
+  zapisany w repozytorium poza tabelą w [[Formaty danych#Dostępne zbiory]].
+
+### Publikacja biblioteki w PyPI ⏳ / ❌
+Brak `pyproject.toml` (ani `setup.py`), więc kod nie jest pakietem instalowalnym; zależności
+są przypięte tylko w `requirements.txt` (brak zakresów wersji dla biblioteki). Termin: M5
+(17.12.2026).
+
+### Założenia
+| Założenie | Status |
+|---|---|
+| Python ≥ 3.12 | ✅ `README.md`, `requirements.txt` (testowane na 3.15) |
+| przypięte wersje (`pandas==3.0.6`, `scikit-learn==1.9.1`, NumPy, SciPy) | ✅ `requirements.txt` (brak osobnego pliku blokady i zakresów dla PyPI) |
+| obsługa braków danych jak w scikit-learn | 🟡 mechanizm przez `tree_.apply`, brak zbioru i testu |
+| pomiar na jednym wątku, w obrębie jednej maszyny | ✅ `data.py:42` (`n_jobs=None` po treningu) |
+| tylko CPU, < 8 GB RAM | ✅ CPU; zużycie pamięci niemierzone (SUSY: 5 mln wierszy) |
+
+### Harmonogram — artefakty M2 / M3 (stan na 24.11.2026)
+- M3 (moduły główne): rdzeń ewaluacji, 4 metody, metoda własna, wczytywanie zbiorów,
+  konfiguracja i runner — **zrobione**;
+- M2: repozytorium ✅, **CI ❌** (brak `.github/` ani innej konfiguracji CI);
+- M4 (03.12.2026) częściowo wyprzedzone: testy jednostkowe, metryki, testy statystyczne
+  dla klasyfikacji binarnej, pomiar pokrycia; brak kalibracji progów.
+
+## Do zrobienia (priorytet wg najbliższych terminów)
+1. ~~Pomiar pokrycia~~ (zrobione 24.11.2026: 63% / 87%); dodać test `analysis/summary.py`,
+   `benchmarking/data.py` i `methods/validation.py` — NF-02, M4.
+2. Kalibracja `pi` na zbiorze walidacyjnym do zadanej zgodności — WF-07, M4.
+3. Testy statystyczne dla wieloklasowej i regresji; Wilcoxon dla par metod; Friedman /
+   Wilcoxon na zgodności i przyspieszeniu — WF-07, M4.
+4. Balanced accuracy i MSE w [[metrics]]; zapis rozkładu głosów i average precision — WF-05.
+5. Rozgrzewka i zapis rozrzutu czasu z powtórzeń — WF-06.
+6. Zbiory z brakami danych + test zgodności z `rf.predict` na `NaN` — MVP, założenia.
+7. CI (np. GitHub Actions z `pytest`) — M2.
+8. `pyproject.toml` i publikacja w PyPI — M5.
+9. Zapis tabel zbiorczych do katalogu wyników w jednym poleceniu — WF-01.

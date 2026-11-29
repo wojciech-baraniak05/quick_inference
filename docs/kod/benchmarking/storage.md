@@ -1,0 +1,102 @@
+---
+tags: [moduł, benchmarking, zapis]
+źródło: src/benchmarking/storage.py
+aliases: [storage.py, plik wyników]
+---
+
+# storage — `src/benchmarking/storage.py`
+
+Format pliku wyników: **wszystkie przebiegi w jednym pliku Parquet** (kompresja `zstd`).
+Wiersz = (przebieg, scenariusz, metoda); tylko dane surowe.
+
+## Kolumny
+
+| Grupa | Kolumny |
+|---|---|
+| `ARRAY_COLS` | `y_true`, `y_pred`, `n_used` — tablice, wartość na próbkę |
+| `PROBA_COLS` | `y_proba`, `proba_classes` — opcjonalne: rozkład głosów (n · l, `float32`, tylko klasyfikacja / `save_proba`) i kolejność jego kolumn; tylko do metryk |
+| `ROW_COLS` | `mode`, `method`, `pi`, `delta`, `time_s`, `date` — zmieniają się w obrębie przebiegu |
+| `PROVENANCE_COLS` | `config`, `git_rev` — skąd pochodzi wiersz (plik konfiguracji, [[#code_version]]) |
+| kolumny przebiegu | wszystkie pozostałe: `dataset`, `dataset_path`, `seed`, `task`, `T`, `l`, `n_trees`, `max_depth`, `test_size`, `val_size`, `drop_columns`, `forest_data`, `n_train`, … |
+
+`date` należy do `ROW_COLS`, bo metoda może być doliczona w późniejszym uruchomieniu.
+`config` i `git_rev` nie należą do tożsamości przebiegu: ten sam przebieg z innego configu
+albo commita zastępuje zapisany.
+
+## run_columns
+```python
+def run_columns(df) -> list[str]
+```
+Kolumny przebiegu: wszystko spoza `ROW_COLS`, `ARRAY_COLS`, `PROBA_COLS` i `PROVENANCE_COLS`. Używana przez
+[[metrics#compute_metrics]], [[summary#group_columns]].
+
+## code_version
+```python
+def code_version(root) -> str | None
+```
+Skrócony (12 znaków) hash `HEAD` repozytorium `root`, z dopiskiem `-dirty`, gdy śledzone pliki
+mają niezacommitowane zmiany; `None` bez gita albo poza repozytorium. Zapisywany w kolumnie
+`git_rev` przez [[testing]].
+
+## proba_matrix
+```python
+def proba_matrix(row) -> ndarray (n, l) | None
+```
+Rozkład głosów wiersza jako macierz; `None`, gdy go nie ma (regresja,
+`save_proba = false`, starszy plik; w plikach sprzed 2026-11-28 także `online`). Używana przez [[evaluation]].
+
+## _row_ids
+```python
+def _row_ids(df, cols) -> list[tuple]
+```
+Tożsamość wiersza jako krotka wartości `cols`. `reindex` dodaje brakujące kolumny, a braki
+(`NaN`) zamieniane są na `None` — kolumna, której starsze przebiegi nie miały, liczy się
+jako `None`, a `NaN != NaN` nie psuje porównania.
+
+## store_runs
+```python
+def store_runs(path, frames) -> Path
+```
+Dopisuje przebiegi ([[benchmark#to_frame]]) do pliku:
+1. Wczytuje istniejący plik (jeśli jest).
+2. Dla każdej nowej ramki (po kolei, późniejsza wygrywa): klucz = wszystkie kolumny
+   przebiegu z obu tabel + `mode` + `method`. Stare wiersze o tym samym kluczu są
+   **zastępowane**, pozostałe zostają — także metody, których nowy przebieg nie liczył,
+   i przebiegi z innymi ustawieniami (np. inne `max_depth`).
+   Gdy nowa ramka ma kolumny przebiegu, których zapisane wiersze nie mają (plik ze starszej
+   wersji benchmarku), `UserWarning`: takie wiersze liczą się jako inne przebiegi i zostają
+   obok nowych, więc formaty lepiej trzymać w osobnych plikach (`out_file`).
+3. Brak czegokolwiek do zapisu → `ValueError`.
+4. Zapis do `<plik>.tmp` i atomowa podmiana (`replace`) — przerwany zapis nie psuje pliku.
+
+Wołane przez [[suite#save]].
+
+## Szczegóły implementacji
+
+Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
+
+### Plik wyników
+
+`store_runs(path, frames)` czyta plik (jeśli jest), dla każdej ramki z `to_frame()` usuwa
+wiersze o tej samej tożsamości i dopisuje nowe, a potem zapisuje całość przez plik
+tymczasowy i podmianę. Tożsamość wiersza to wartości wszystkich kolumn przebiegu (spoza
+`ROW_COLS` i `ARRAY_COLS`, czyli `dataset`, `seed` i ustawienia) oraz `mode` i `method`;
+brak kolumny (starszy przebieg) liczy się jako `None`. Do kolumn przebiegu należą m.in.
+`dataset_path` (ścieżka zbioru względem `data/`), `test_size` i `drop_columns`, więc zmiana
+podziału albo pominiętych kolumn nie nadpisuje wyników. `config` i `git_rev`
+(`PROVENANCE_COLS`) opisują pochodzenie wiersza i do tożsamości nie należą. Stąd:
+
+- powtórzenie z tymi samymi ustawieniami zastępuje wiersze metod, które policzyło,
+  a wiersze innych metod tego przebiegu zostają,
+- przebieg z innymi ustawieniami (np. `max_depth`, `val_size`) dopisuje się obok,
+- nowe kolumny przebiegu w pliku starszego formatu: wiersze bez nich zostają obok nowych
+  (`UserWarning`); lepiej zacząć nowy `out_file`,
+- `date` nie należy do tożsamości: w jednym przebiegu mogą być wiersze z różnych
+  uruchomień. Las i podział zależą tylko od seeda i ustawień, więc predykcje są
+  porównywalne; czasy już mniej.
+
+`run_columns(df)` zwraca kolumny przebiegu (wszystkie spoza `ROW_COLS`, `ARRAY_COLS`,
+`PROBA_COLS` i `PROVENANCE_COLS`);
+korzysta z niej też analiza.
+
+Formaty plików wynikowych: [[Formaty danych#Plik wyników]].

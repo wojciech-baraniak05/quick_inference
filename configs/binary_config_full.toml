@@ -1,0 +1,152 @@
+# Pełne sprawdzenie metod na klasyfikacji binarnej: wszystkie 10 syntetycznych zbiorów
+# binarnych, 10 seedów i wszystkie warianty metod sensowne dla 2 klas (kolejność drzew,
+# kalibracja OOB / walidacja, opcje własne HYPER / GLEE / OWN). Liczy się długo.
+# Uruchomienie z src/:
+#   python testing.py ../configs/binary_config_full.toml
+# podsumowanie z katalogu głównego:
+#   python analysis/summary.py data/results/binary_full.parquet
+# Szybkie sprawdzenie: configs/binary_config_simple.toml.
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+# 10 zbiorów binarnych; SUSY (5 mln wierszy, liczy się bardzo długo) po dopisaniu
+# "real_data/binary"
+datasets = ["generated/binary"]
+out_file = "results/binary_full.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch", "online"]
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+test_size = 0.3
+# zbiór walidacyjny dla wariantów _val: 10% całego zbioru. Przy val_forest = "separate"
+# (domyślnie) metody z calib = "val" dostają las uczony na 60% danych, a pozostałe las
+# uczony na 70% (kolumna forest_data)
+val_size = 0.1
+n_online = 500
+n_repeats = 4
+
+# rf_sklearn (rf.predict, soft voting) też w wynikach: kolumny agree_rf i speedup_vs_rf
+sklearn_soft_voting = true
+
+
+[forest]
+n_trees = 501
+max_depth = 5
+
+# zbiór ze 100 cechami (50 informatywnych): drzewa bez limitu głębokości. Przy max_depth = 5
+# drzewa są słabe, głosy bliskie remisu i las traci dokładność (seed 1: accuracy 0.82 -> 0.94)
+[forest.per_dataset.binary_multi_features]
+max_depth = "none"
+
+
+# ---------------------------------------------------------------------------
+# metody. Warianty _pair pominięte: dla 2 klas dają te same predykcje co "full".
+# IB tylko z pi = 0.98: w data/tablice/ jest tablica T501_L2 tylko dla pi98.
+# ---------------------------------------------------------------------------
+[[methods]]
+type = "full_voting"                # odniesienie dla agree_full
+
+# --- IB pruning --------------------------------------------------------------
+[[methods]]
+type = "ib_pruning"                 # IB_pi98
+pi = 0.98
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_shuf: jedna losowa permutacja lasu
+pi = 0.98
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_rand: losowa kolejność drzew dla każdej próbki
+pi = 0.98                           # (batch wyraźnie wolniejszy)
+order = "random"
+seed = 0
+
+# --- HYPER -------------------------------------------------------------------
+[[methods]]
+type = "hyper"                      # HYPER_pi98
+pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_val: a priori z głosów na zbiorze walidacyjnym
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_mass: wygładzanie zachowujące masę (sugestia własna)
+pi = 0.98
+smooth_mode = "mass"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_bal: zrównoważone a priori, chroni klasę rzadką
+pi = 0.98                           # (imbalanced, rare_event; agree_full_minclass)
+prior_balance = "balanced"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_rand
+pi = 0.98
+order = "random"
+seed = 0
+
+# --- GLEE --------------------------------------------------------------------
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand: domyślnie losowa kolejność, seed = 0
+pi = 0.98
+
+[[methods]]
+type = "glee"                       # GLEE_pi98: stała kolejność rf.estimators_
+pi = 0.98
+order = "fixed"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_cp_rand: przedział Cloppera-Pearsona (sugestia własna)
+pi = 0.98
+interval = "exact"
+
+# --- MARGIN ------------------------------------------------------------------
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k0_val
+k = 0.0
+calib = "val"
+
+# --- OWN ---------------------------------------------------------------------
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98
+pi = 0.98
+lam = 0.5
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_val
+pi = 0.98
+lam = 0.5
+calib = "val"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee
+pi = 0.98
+lam = 0.5
+glee = true
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_cp: reguła GLEE z przedziałem dokładnym
+pi = 0.98
+lam = 0.5
+glee = true
+interval = "exact"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_val
+pi = 0.98
+lam = 0.5
+glee = true
+calib = "val"

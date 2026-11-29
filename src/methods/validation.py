@@ -1,6 +1,6 @@
 """Predykcje lasu na zbiorze walidacyjnym: zamiennik predykcji out-of-bag (oob.py) dla metod
 z calib="val" (HYPER, metody własne, MARGIN). Zbioru walidacyjnego las nie widział przy
-uczeniu, więc na każdą próbkę głosują wszystkie drzewa. Opis: implementacja.md, rozdz. 8."""
+uczeniu, więc na każdą próbkę głosują wszystkie drzewa. Opis: docs/kod/methods/validation.md."""
 from typing import Any
 
 import numpy as np

@@ -1,4 +1,6 @@
-"""Zbiór metod inferencji dopasowanych do jednego lasu (opis: implementacja.md, rozdz. 9)."""
+"""Zbiór metod inferencji dopasowanych do jednego lasu (opis:
+docs/kod/benchmarking/forest_methods.md)."""
+import copy
 import time
 from collections.abc import Iterable
 from typing import Any, Self
@@ -41,6 +43,7 @@ class ForestMethods:
         self.Y_pred: dict[Mode, Labels] = {}
         self.N_used: dict[Mode, IntArray] = {}
         self.times: dict[Mode, FloatArray] = {}
+        self.proba: dict[Mode, NDArray[np.float32]] = {}   # run(proba=True): (metody, n, l)
 
     @property
     def names(self) -> list[str]:
@@ -56,6 +59,11 @@ class ForestMethods:
     def index(self, name: str) -> int:
         return self.names.index(name)
 
+    def _proba_method(self, method: InferenceMethod, X: NDArray[Any], mode: Mode) -> FloatArray:
+        if mode == "batch":
+            return method.predict_proba_batch(X)
+        return np.stack([method.predict_proba_one(x[None, :]) for x in X])
+
     def _run_method(self, method: InferenceMethod, X: NDArray[Any], mode: Mode) -> Prediction:
         if mode == "batch":
             return method.predict_batch(X)
@@ -63,17 +71,44 @@ class ForestMethods:
         y, n = zip(*preds)
         return np.array(y), np.array(n)
 
-    def run(self, X: NDArray[Any], mode: Mode = "batch", n_repeats: int = 1) -> RunResult:
+    def run(self, X: NDArray[Any], mode: Mode = "batch", n_repeats: int = 1,
+            proba: bool = False) -> RunResult:
+        """Predykcje, liczby drzew i mediana czasu z n_repeats pomiarów każdej metody.
+
+        proba=True (klasyfikacja): po pomiarach, poza mierzonym czasem, dla każdej metody
+        liczony jest też rozkład głosów odpytanych drzew (self.proba[mode], kształt
+        (metody, n, l)) - tylko do metryk. Batch: predict_proba_batch; online: drugi
+        przebieg próbka po próbce (predict_proba_one), który odtwarza pierwszy. Czas obejmuje
+        wyłącznie twarde predykcje. Metody z generatorem (losowa kolejność drzew) dostają
+        przed tym stan generatora sprzed ostatniego pomiaru, więc rozkład dotyczy tych samych
+        drzew co zapisane predykcje (sprawdzane: argmax = y_pred)."""
         check_modes([mode])
+        with_proba = proba and self.task == "classification"
         Y = np.empty((len(self.methods), len(X)), dtype=self.classes.dtype)  # regresja: float64
         N = np.empty((len(self.methods), len(X)), dtype=int)
+        P = np.empty((len(self.methods), len(X), self.l), dtype=np.float32) if with_proba else None
         times = np.empty(len(self.methods))
         for i, method in enumerate(self.methods):
             timings = []
+            rng: np.random.Generator | None = getattr(method, "rng", None)
+            state = None
             for _ in range(n_repeats):
+                if with_proba and rng is not None:      # poza pomiarem czasu
+                    state = copy.deepcopy(rng.bit_generator.state)
                 start = time.perf_counter()
                 y, n = self._run_method(method, X, mode)
                 timings.append(time.perf_counter() - start)
             Y[i], N[i], times[i] = y, n, np.median(timings)
+            if P is not None:
+                if state is not None:
+                    rng.bit_generator.state = state     # type: ignore[union-attr]
+                P[i] = self._proba_method(method, X, mode)
+                if not np.array_equal(self.classes[P[i].argmax(axis=1)], Y[i]):
+                    raise RuntimeError(f"{method.name}: vote distribution does not match the "
+                                       f"{mode} predictions (argmax of the votes != y_pred)")
         self.Y_pred[mode], self.N_used[mode], self.times[mode] = Y, N, times
+        if P is not None:
+            self.proba[mode] = P
+        else:
+            self.proba.pop(mode, None)
         return Y, N, times

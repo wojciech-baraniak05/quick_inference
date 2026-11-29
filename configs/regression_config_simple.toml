@@ -1,0 +1,56 @@
+# Szybkie sprawdzenie regresji: jeden zbiór (reg_check), jeden seed, każda metoda regresyjna
+# w wariancie podstawowym. Do sprawdzenia, czy wszystko się liczy po zmianach w kodzie, nie do
+# wniosków. Wyniki w osobnym pliku. Uruchomienie z src/:
+#   python testing.py ../configs/regression_config_simple.toml
+# podsumowanie z katalogu głównego:
+#   python analysis/summary.py data/results/regression_simple.parquet
+# Pełne sprawdzenie metod: configs/regression_config_full.toml.
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "regression"
+
+datasets = ["generated/regression/reg_check.parquet"]
+out_file = "results/regression_simple.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch", "online"]
+seeds = [1]
+test_size = 0.3
+val_size = 0.0                      # metody regresyjne nie mają calib = "val"
+n_online = 200
+n_repeats = 2
+
+# rf_sklearn (rf.predict lasu regresyjnego, średnia wyjść drzew) też w wynikach
+sklearn_soft_voting = true
+
+
+[forest]
+n_trees = 501
+max_depth = 5
+
+
+# ---------------------------------------------------------------------------
+# metody: stop, gdy przedział dla średniej pełnego lasu mieści się w +-delta z ufnością pi;
+# delta_std = 0.05 to 5% odchylenia standardowego y_train
+# ---------------------------------------------------------------------------
+[[methods]]
+type = "full_averaging"             # odniesienie dla agree_full
+
+[[methods]]
+type = "ib_reg"                     # IBREG_pi98_ds0.05
+pi = 0.98
+delta_std = 0.05
+
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi98_ds0.05
+pi = 0.98
+delta_std = 0.05
+
+[[methods]]
+type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05
+pi = 0.98
+delta_std = 0.05

@@ -1,0 +1,87 @@
+---
+tags: [rozszerzanie, methods]
+aliases: [Nowa metoda, Własna metoda]
+---
+
+# Dodawanie własnej metody
+
+## 1. Klasa metody
+
+Utwórz moduł w `src/methods/`, np. `moja.py`, z podklasą [[base#InferenceMethod]]:
+
+```python
+import numpy as np
+from .base import InferenceMethod
+
+class FirstK(InferenceMethod):
+    """Głosowanie tylko k pierwszych drzew (prosty baseline)."""
+
+    def __init__(self, k: int = 50, name: str | None = None) -> None:
+        self.k = k                                 # parametry przed super().__init__,
+        super().__init__(name)                     # bo name=None woła _default_name()
+
+    def _default_name(self) -> str:
+        return f"FIRST_k{self.k}"
+
+    def predict_batch(self, X):
+        X = self._X32(X)                           # float32 + kontrola kształtu, raz
+        votes = np.zeros((len(X), self.l), dtype=int)
+        rows = np.arange(len(X))
+        for tree in self.trees[: self.k]:          # self.trees to lista FastTree
+            votes[rows, tree.predict(X)] += 1      # indeks klasy, nie etykieta!
+        return self.classes[votes.argmax(axis=1)], np.full(len(X), min(self.k, self.T))
+
+    def predict_one(self, x):
+        y, n = self.predict_batch(x)
+        return y[0], n[0]
+```
+
+**Kontrakt.** `predict_batch(X) -> (y_pred, n_used)` i `predict_one(x) -> (y, n_used)`,
+gdzie `n_used` to liczba odpytanych drzew. `fit(rf, X_train=None, y_train=None, X_val=None,
+y_val=None)` z klasy bazowej ustawia `self.trees` (lista [[base#FastTree]] — **nie**
+estymatory scikit-learn; `tree.predict` zwraca indeksy klas), `self.classes`, `self.T`,
+`self.l`. Nadpisz `fit` (wołając `super().fit(rf)`), jeśli metoda potrzebuje
+przygotowania pod konkretny las; benchmark przekazuje dane uczące i zbiór walidacyjny
+(`None` przy `val_size = 0`).
+
+**Skróty.**
+- Metoda z wczesnym stopem: dziedzicz po [[base#SequentialPruning]] i podaj tylko
+  `_stop_batch(votes) -> maska (n,)` (opcjonalnie szybsze `_stop_one`). Pętle batch /
+  online i kolejność drzew (`order`, `seed`) są gotowe.
+- Metoda głosująca stałą listą drzew (jak przykład wyżej): dziedzicz po
+  [[base#FixedVoting]] i w `fit` ustaw `self.voters`.
+- Metoda z poziomem ufności: ustaw atrybut `pi`, wtedy podsumowanie sprawdza
+  `agree_full ≥ pi`.
+
+## 2. Rejestracja
+
+W [[registry]] (`src/methods/registry.py`):
+
+```python
+from .moja import FirstK
+METHOD_TYPES = {..., "first_k": FirstK}
+```
+
+## 3. Config
+
+```toml
+[[methods]]
+type = "first_k"
+k = 25            # → FirstK(k=25)
+```
+
+## Bez configu
+
+```python
+from benchmarking import ForestMethods
+m = ForestMethods(rf)              # dodaje rf_sklearn i full_voting
+                                   # X_train=..., y_train=... dla metod, które ich potrzebują
+                                   # (hyper: X_train, margin: oba), X_val=..., y_val=... dla calib="val"
+m.add_method(FirstK())
+```
+
+## 4. Dokumentacja
+
+Dodaj notatkę w `docs/metody/` według szablonu z [[Przegląd metod]] (W skrócie → Jak
+działa → Parametry → Różnice względem oryginału → Czego się spodziewać → W kodzie)
+i notatkę modułu w `docs/kod/methods/`. Testy: [[Testy]].

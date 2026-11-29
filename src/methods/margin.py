@@ -1,13 +1,13 @@
 """Wczesny stop oparty na marginesie lasu: Barbareschi, Emmanuele, "A Margin Based
 Early-Stopping Approach for Random Forest Classifiers" (DSN-W 2025).
-Opis: implementacja.md, rozdz. 7."""
+Opis: docs/metody/Metoda MARGIN.md, kod: docs/kod/methods/margin.md."""
 from typing import Literal, Self, get_args
 
 import numpy as np
 from numpy.typing import ArrayLike
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import CALIB_SUFFIX, Calib, FixedVoting, FloatArray, IntArray, check_calib
+from .base import CALIBS, Calib, FixedVoting, FloatArray, IntArray, check_choice
 from .oob import oob_predictions, sample_rows
 from .validation import val_predictions
 
@@ -103,7 +103,7 @@ class MarginEarlyStop(FixedVoting):
     """Głosuje N* = T * (mu + k * sigma) pierwszych drzew rankingu, tyle samo dla każdej próbki.
     mu, sigma i ranking z predykcji out-of-bag albo (calib="val") na zbiorze walidacyjnym."""
 
-    order: IntArray             # ranking drzew
+    ranking_order: IntArray     # indeksy drzew od najważniejszego (rank_trees)
     mu: float
     sigma: float
     n_star: int
@@ -111,12 +111,13 @@ class MarginEarlyStop(FixedVoting):
     def __init__(self, k: float = 0.0, ranking: Ranking = "mean_d_m",
                  n_calib: int | None = 20000, name: str | None = None,
                  calib: Calib = "oob") -> None:
-        if ranking not in RANKINGS:
-            raise ValueError(f"{type(self).__name__}: unknown ranking {ranking!r}, "
-                             f"expected one of {RANKINGS}")
-        check_calib(type(self).__name__, calib)
+        check_choice(type(self).__name__, "ranking", ranking, RANKINGS)
+        check_choice(type(self).__name__, "calib", calib, CALIBS)
         self.k, self.ranking, self.n_calib, self.calib = k, ranking, n_calib, calib
-        super().__init__(name or f"MARGIN_k{k:g}{CALIB_SUFFIX[calib]}")
+        super().__init__(name)
+
+    def _default_name(self) -> str:
+        return f"MARGIN_k{self.k:g}{self._suffix('calib')}"
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
@@ -133,7 +134,7 @@ class MarginEarlyStop(FixedVoting):
                 raise ValueError(f"{self.name}: fit(rf, X_train, y_train) needs the forest's "
                                  f"labelled training data (margin calibration)")
             pred, y = calibration_predictions(rf, X_train, y_train, self.n_calib)
-        self.order = rank_trees(pred, y, self.l, self.ranking)
+        self.ranking_order = rank_trees(pred, y, self.l, self.ranking)
         self.mu, self.sigma = margin_stats(votes_from_predictions(pred, self.l), y)
         return self.set_k(self.k)
 
@@ -141,5 +142,5 @@ class MarginEarlyStop(FixedVoting):
         """Zmienia k i liczbę głosujących drzew bez ponownej kalibracji (nazwa zostaje)."""
         self.k = k
         self.n_star = n_trees_from_margin(self.T, self.mu, self.sigma, k)
-        self.voters = [self.trees[i] for i in self.order[:self.n_star]]
+        self.voters = [self.trees[i] for i in self.ranking_order[:self.n_star]]
         return self

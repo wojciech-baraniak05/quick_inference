@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+from data_paths import ROOT
 
 
 def _config_path() -> Path:
@@ -44,9 +44,20 @@ TEST_SIZE: float = float(_bench["test_size"])
 # część całego zbioru odkładana z danych uczących na zbiór walidacyjny (metody z calib = "val");
 # 0 = bez zbioru walidacyjnego
 VAL_SIZE: float = float(_bench.get("val_size", 0.0))
+# przy val_size > 0: "separate" (domyślnie) - metody out-of-bag i bez kalibracji dostają las
+# uczony na całej części uczącej, a metody z calib = "val" osobny las uczony na niej bez zbioru
+# walidacyjnego (uczciwe porównanie OOB z walidacją przy tym samym budżecie danych);
+# "shared" - jeden las bez zbioru walidacyjnego dla wszystkich metod
+VAL_FORESTS = ("separate", "shared")
+VAL_FOREST: str = _bench.get("val_forest", "separate")
+if VAL_FOREST not in VAL_FORESTS:
+    raise ValueError(f"[benchmark] val_forest must be one of {VAL_FORESTS}, got {VAL_FOREST!r}")
 N_ONLINE: int = int(_bench["n_online"])
 N_REPEATS: int = int(_bench["n_repeats"])
 SKLEARN_SOFT_VOTING: bool = bool(_bench["sklearn_soft_voting"])
+# klasyfikacja: rozkład głosów odpytanych drzew w pliku wyników (batch i online), tylko do
+# metryk opartych na prawdopodobieństwach; liczony poza pomiarem czasu
+SAVE_PROBA: bool = bool(_bench.get("save_proba", True))
 
 # [forest]
 FOREST_KEYS = ("n_trees", "max_depth")      # parametry lasu, które można nadpisać per zbiór

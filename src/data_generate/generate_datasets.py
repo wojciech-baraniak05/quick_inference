@@ -10,8 +10,7 @@ from sklearn.datasets import make_classification, make_friedman1, make_regressio
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import SEED  # noqa: E402
-
-DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "generated"
+from data_paths import GENERATED_DIR as DATA_DIR  # noqa: E402
 
 Params = dict[str, Any]         # argumenty generatora scikit-learn dla jednego zbioru
 

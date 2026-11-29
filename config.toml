@@ -22,7 +22,7 @@ datasets = ["generated/binary"]
 # plik wyników (względem data/): wiersz na (przebieg, scenariusz, metoda) z ustawieniami
 # i surowymi predykcjami. Przebieg z tymi samymi ustawieniami zastępuje zapisany, z innymi
 # (np. inne max_depth, val_size) dopisuje się obok. Metryk w pliku nie ma: liczy je
-# src/analysis, podsumowanie z src/: python -m analysis.summary
+# analysis/, podsumowanie z katalogu głównego: python analysis/summary.py
 out_file = "results/binary.parquet"
 # kolumny zbiorów, które nie są cechami (pomijane, jeśli są w pliku); w gas_turbine
 # to rok pomiaru i drugi cel
@@ -36,10 +36,18 @@ test_size = 0.3
 # zbiór walidacyjny dla metod z calib = "val" (hyper, own, margin): część CAŁEGO zbioru
 # odkładana z danych uczących przed treningiem lasu, więc las jej nie widzi; test_size się
 # nie zmienia, np. test_size = 0.3, val_size = 0.1 -> las uczy się na 60% danych.
-# Las jest wspólny dla wszystkich metod, więc przy val_size > 0 metody out-of-bag też
-# dostają las uczony na mniejszych danych. 0 = bez zbioru walidacyjnego (calib = "val"
-# jest wtedy pomijane z komunikatem)
+# 0 = bez zbioru walidacyjnego (calib = "val" jest wtedy pomijane z komunikatem)
 val_size = 0.0
+# lasy przy val_size > 0 (kolumna forest_data w wynikach):
+#   "separate" (domyślnie) - dwa lasy na seed: metody out-of-bag i bez kalibracji dostają las
+#              uczony na całej części uczącej (forest_data = "train", np. 70%), metody
+#              z calib = "val" las uczony na niej bez zbioru walidacyjnego ("train_no_val",
+#              np. 60%) i kalibrują się na odłożonej części. Ten sam budżet danych i ten sam
+#              zbiór testowy: koszt odłożenia danych jest częścią porównania OOB z walidacją.
+#              Odniesienia (full_voting, rf_sklearn) są przy obu lasach.
+#   "shared" - jeden las "train_no_val" dla wszystkich metod (porównanie samych kalibracji
+#              na tym samym lesie)
+val_forest = "separate"
 n_online = 500                      # liczba próbek w scenariuszu online
 n_repeats = 4                       # ile razy mierzyć czas każdej metody (mediana)
 
@@ -48,6 +56,14 @@ n_repeats = 4                       # ile razy mierzyć czas każdej metody (med
 # false - badamy tylko metody, które odpytują pojedyncze drzewa (hard voting)
 # w regresji rf_sklearn to rf.predict lasu regresyjnego (średnia wyjść drzew)
 sklearn_soft_voting = false
+
+# klasyfikacja: zapis rozkładu głosów drzew odpytanych przez każdą metodę (kolumny y_proba,
+# proba_classes; batch i online). Służy wyłącznie do metryk opartych na
+# prawdopodobieństwach (average precision w analysis/report.py) i jest liczony osobnym
+# przebiegiem PO pomiarze czasu: time_s obejmuje tylko twarde predykcje. W online drugi
+# przebieg odtwarza pierwszy próbka po próbce (te same drzewa, także przy losowej
+# kolejności). false = mniejszy plik i krótszy przebieg online
+save_proba = true
 
 
 [forest]
@@ -59,8 +75,7 @@ max_depth = 5                       # "none" (albo brak klucza) = drzewa bez lim
 # wymaga tablic IB dla nowego T (inaczej ib_pruning jest pomijane dla tego zbioru).
 # max_depth = 5 jest za płytkie dla zbiorów ze 100 cechami (50 informatywnych): drzewa są
 # słabe, głosy bliskie remisu, więc las traci dokładność, a metody z wczesnym stopem
-# potrzebują więcej drzew (binary_multi_features, seed 1: accuracy 0.82 -> 0.94,
-# IB_pi98 trees_frac 0.12 -> 0.09 po zdjęciu limitu)
+# potrzebują więcej drzew
 [forest.per_dataset.binary_multi_features]
 max_depth = "none"
 
@@ -121,6 +136,8 @@ pi = 0.98                           # tablica liczona w fit() z danych uczących
 # smooth = 5                        # okno wygładzania a priori (0 = bez wygładzania)
 # smooth_mode = "mass"              # wygładzanie zachowujące masę przy brzegu: SUGESTIA WŁASNA, nie z
 #                                   # artykułu (nazwa: HYPER_pi98_mass); domyślnie "mean" = kod autorów
+# prior_balance = "balanced"        # każda klasa prowadząca waży w a priori tyle samo: SUGESTIA WŁASNA
+#                                   # (nazwa: HYPER_pi98_bal); chroni klasę rzadką (agree_full_minclass)
 # multiclass = "pair"               # tablice binarne lider - druga klasa (nazwa: HYPER_pi98_pair)
 # calib = "val"                     # a priori z głosów na zbiorze walidacyjnym (nazwa: HYPER_pi98_val)
 
@@ -135,7 +152,10 @@ type = "glee"                       # gaussowski przedział ufności (GLEE z COM
 pi = 0.98                           # alfa = 1 - pi; tablica liczona w fit(), bez pliku i bez danych
 # order = "random"                  # glee domyślnie losuje kolejność drzew dla każdej próbki, seed = 0
 #                                   # (algorytm 2 artykułu; nazwa: GLEE_pi98_rand); "fixed" = GLEE_pi98
-# min_votes = 15                    # min. liczba głosów przed stopem (domyślnie wg artykułu: 15/30/45)
+# min_votes = 15                    # min. liczba odpytanych drzew przed stopem (domyślnie wg artykułu:
+#                                   # 15/30/45; przy interval = "exact": 1)
+# interval = "exact"               # przedział dokładny Cloppera-Pearsona zamiast Walda: SUGESTIA WŁASNA
+#                                   # (nazwa: GLEE_pi98_cp_rand); jednomyślne głosy kończą się po 6 drzewach
 # fpc = true                        # poprawka na populację skończoną
 # one_sided = true                  # przedział jednostronny (false = dwustronny, ostrożniejszy)
 
@@ -153,7 +173,8 @@ lam = 0.5                           # 1 = HYPER, 0 = IB pruning
 # glee = true                       # wariant rozszerzony: stop, gdy pozwala HYPER lub GLEE (nazwa: ..._glee)
 # pi_glee = 0.99                    # poziom ufności reguły GLEE (domyślnie pi)
 # min_votes = 15                    # jak w glee
-# n_prior, smooth, smooth_mode, multiclass, calib  # jak w hyper
+# interval = "exact"               # jak w glee (nazwa: ..._glee_cp)
+# n_prior, smooth, smooth_mode, prior_balance, multiclass, calib  # jak w hyper
 
 [[methods]]
 type = "own"                        # wariant rozszerzony (nazwa: OWN_lam0.5_pi98_glee)
@@ -167,6 +188,16 @@ glee = true
 #   delta     - bezwzględna, w jednostkach zmiennej celu
 #   delta_std - w odchyleniach standardowych y_train (przeliczana na delta w fit())
 # stop, gdy przedział dla średniej pełnego lasu mieści się w +-delta z ufnością pi
+#   calibrate - poziom przedziału podnoszony w fit() tak, żeby błąd w chwili stopu był
+#               <= 1 - pi (warunek sprawdzany po każdym drzewie), w symulacji na ścieżkach
+#               wyjść drzew:
+#               "oob" (domyślnie, = true) - losowanych z wyjść out-of-bag próbek uczących
+#                                            (prawdziwa skośność i ogony wyjść),
+#               "normal" - normalnych, bez danych (nazwa z przyrostkiem _ncal),
+#               "none" (= false) - przedział wprost dla pi (przyrostek _nocal)
+#   n_calib   - ile próbek uczących daje wyjścia out-of-bag dla "oob" (domyślnie 5000)
+# porównanie przy tej samej zgodności (python analysis/summary.py): kilka bloków tej samej
+# metody z różnym pi (albo k w margin) daje krzywą koszt - zgodność
 [[methods]]
 type = "full_averaging"             # średnia wszystkich drzew (odniesienie dla agree_full)
 
@@ -174,7 +205,8 @@ type = "full_averaging"             # średnia wszystkich drzew (odniesienie dla
 type = "ib_reg"                     # regresyjny IB pruning: przedział predykcyjny t-Studenta
 pi = 0.98                           # (nazwa: IBREG_pi98_ds0.05)
 delta_std = 0.05
-# t_min = 2                         # minimalna liczba drzew przed stopem (co najmniej 2)
+# t_min = 10                        # minimalna liczba drzew przed stopem (co najmniej 2); z 2 głębokie
+#                                   # drzewa o identycznych wyjściach zatrzymują próbkę po 2 drzewach
 
 [[methods]]
 type = "glee_reg"                   # regresyjny GLEE: przedział normalny z poprawką na populację skończoną
@@ -185,8 +217,10 @@ delta_std = 0.05
 
 [[methods]]
 type = "own_reg"                    # metoda własna: IB z a priori wariancji wyjść z danych out-of-bag
-pi = 0.98                           # (nazwa: OWNREG_nu5_pi98_ds0.05)
+pi = 0.98                           # (nazwa: OWNREG_nuEB_pi98_ds0.05)
 delta_std = 0.05
-nu0 = 5.0                           # siła a priori w pseudoobserwacjach; 0 = ib_reg
-# t_min = 1                         # a priori pozwala na stop już po pierwszym drzewie
+# nu0 = "auto"                      # siła a priori w pseudoobserwacjach: "auto" (domyślnie) -
+                                    # z danych (empiryczny Bayes, nazwa nuEB); liczba - stała,
+                                    # skala a priori = mediana wariancji OOB; 0 = ib_reg
+# t_min = 2                         # minimalna liczba drzew przed stopem
 # n_prior = 20000                   # ile próbek uczących do wariancji OOB

@@ -1,17 +1,21 @@
-"""Metody inferencji dla lasu losowego, każda w osobnym module (opis: implementacja.md)."""
+"""Metody inferencji dla lasu losowego, każda w osobnym module (opis: docs/metody/, kod:
+docs/kod/methods/)."""
 from .base import FastRegTree, FastTree, FixedVoting, InferenceMethod, SequentialPruning
 from .glee import Glee
 from .hyper import Hyper
 from .ib_pruning import IBPruning, generate_table, stop_ib
 from .margin import MarginEarlyStop
-from .own import Own, OwnRegression
+from .own import Own
+from .own_regression import OwnRegression
 from .regression import (FullAveraging, GleeRegression, IBRegression, RegressionMethod,
                          SequentialRegression, SklearnRFReg)
-from .registry import METHOD_TYPES, build_method, build_methods
+from .registry import (FOREST_DATA, METHOD_TYPES, ForestData, build_method, build_methods,
+                       methods_for_forest, uses_val)
 from .voting import FullVoting, SklearnRF
 
 __all__ = ["InferenceMethod", "FastTree", "FastRegTree", "FixedVoting", "SequentialPruning",
            "SklearnRF", "FullVoting", "IBPruning", "Hyper", "Glee", "MarginEarlyStop", "Own",
            "RegressionMethod", "SequentialRegression", "SklearnRFReg", "FullAveraging",
            "IBRegression", "GleeRegression", "OwnRegression", "stop_ib", "generate_table",
-           "METHOD_TYPES", "build_method", "build_methods"]
+           "METHOD_TYPES", "build_method", "build_methods", "FOREST_DATA", "ForestData",
+           "methods_for_forest", "uses_val"]
