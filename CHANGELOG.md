@@ -1,3 +1,27 @@
+# Changes: multi-class rule for k classes (2026-11-29)
+
+- `ib_pruning`, `hyper`, `own`: `multiclass` accepts an integer `k >= 2` besides `"full"`.
+  The stopping rule looks at the leader and its `k - 1` strongest rivals and ignores the
+  other classes (`base.stop_top`); with `l <= k` the table is for `l` classes. `"pair"` is
+  still accepted as `k = 2` and gives the same predictions, tables and stopping times as
+  before, but the default name suffix is now `_top{k}` for every fixed `k`, so the old
+  `*_pair` methods are named `*_top2` (`IB_pi98_top2`, `HYPER_pi98_top2_val`, ...). Old
+  result files keep the `_pair` names.
+- IB: table `T{T}_L{k}`; `k = l` gives the same results as `"full"`. `T51_L3_pi95.npz`
+  added for the tests.
+- `hyper`, `own`: new option `rivals` for `multiclass = k`.
+  - `"anonymous"` (default): one prior per leading class, rivals without identity (the
+    histogram is averaged over rival permutations; `topk_prior`, `topk_table`). For `k = 2`
+    this is exactly the old `pair_prior` / `pair_table` (replaced).
+  - `"identified"` (suffix `_id`): a separate prior and `hyper_table` for every subset of
+    `k` classes seen in the calibration votes; unseen subsets use the uniform-prior (IB)
+    table (`subset_priors`, `subset_tables`). With `k = l` it equals `"full"`. Slow: up to
+    `C(l, k)` tables instead of `l`, with as much memory.
+  - `MAX_CELLS` applies to `(T+1)^(k-1)`, so with 501 trees `k <= 3`.
+- GLEE (and the GLEE rule of `own`) stays a leader vs runner-up rule.
+- Configs: `multiclass = "pair"` → `multiclass = 2`; `*_top3` variants added to the
+  multi-class configs (`HYPER_pi98_top3_id` only in `multiclass_config_full.toml`).
+
 # Changes: correctness review (2026-11-28)
 
 A review of the methods against `classification_all.parquet` (21 datasets × 10 seeds) and
@@ -33,6 +57,17 @@ literature methods are unchanged, except where the old behaviour was a bug.
   it does not.
 
 ### Performance
+- **IB threshold tables have shape `(T//2+1, T//3+1, …, T//l+1)` instead of `(T+1)^(l-1)`**
+  (`ib_pruning.table_shape`). Lookups index with sorted rival votes whose sum is at most `T`,
+  so the k-th rival has at most `T // k` votes (the bound from the paper); the rest of the
+  dense table was never read. Cells: 1.06 M → 45 k for `T = 101, l = 4`, 11 bn → 16 M for
+  `T = 101, l = 6`, 127 M → 5.3 M for `T = 501, l = 4`. `generate_table` now loops only over
+  reachable rival tuples (`sorted_states`), not over all of `(T+1)^(l-1)`; generation time
+  is unchanged (the recursion dominates). Thresholds are identical cell by cell (checked
+  against the old generator for `T = 51, 101` with `l = 3, 4` and `T = 501, l = 3`).
+  `load_table` returns `IBTable(threshold, pi, T, l)` and crops old dense files, so the files
+  in `data/tablice/` stay valid; `IBPruning.fit` checks `T`, `l` stored in the file, because
+  the box shape does not determine `T` (100 and 101 give the same shape for `l = 2, 3`).
 - **IB table generation keeps rivals sorted in every recursion step**
   (`ib_pruning.win_probability`). With the uniform prior the result does not depend on the
   order of classes 1..l-1, so permutations of a state now share one cache entry. States:

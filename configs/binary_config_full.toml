@@ -45,7 +45,7 @@ max_depth = "none"
 
 
 # ---------------------------------------------------------------------------
-# metody. Warianty _pair pominięte: dla 2 klas dają te same predykcje co "full".
+# metody. Warianty _top2 pominięte: dla 2 klas dają te same predykcje co "full".
 # IB tylko z pi = 0.98: w data/tablice/ jest tablica T501_L2 tylko dla pi98.
 # ---------------------------------------------------------------------------
 [[methods]]

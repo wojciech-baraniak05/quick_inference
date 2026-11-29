@@ -34,7 +34,7 @@ Zdefiniowane w [[base]].
 | `Labels` | etykiety w typie `rf.classes_` |
 | `Prediction` | `(y_pred, n_used)` |
 | `Order` | `"fixed"` / `"shuffled"` / `"random"` |
-| `Multiclass` | `"full"` / `"pair"` |
+| `Multiclass` | `"full"` / `"pair"` / liczba `k >= 2` (`"pair"` = 2) |
 | `Calib` | `"oob"` / `"val"` |
 | `Task` | `"classification"` / `"regression"` |
 
@@ -48,8 +48,12 @@ Zdefiniowane w [[base]].
   - `shuffled` — jedna losowa permutacja lasu dla wszystkich próbek (w `fit`),
   - `random` — każda próbka ma własną permutację (przy predykcji).
   Przyrostki nazw: `""`, `_shuf`, `_rand` (`NAME_SUFFIX` w [[base]]).
-- **`multiclass = "pair"`** — zamiast tablicy dla wszystkich `l` klas: tablica binarna
-  „lider kontra druga klasa”. Działa przy dowolnej liczbie klas.
+- **`multiclass = k`** — zamiast tablicy dla wszystkich `l` klas: tablica dla lidera
+  i `k − 1` najsilniejszych rywali, pozostałe klasy pomijane. Działa przy dowolnej liczbie
+  klas; przyrostek `_top{k}`. `k = 2` (dawniej `"pair"`) to „lider kontra druga klasa”.
+- **`rivals`** (HYPER, OWN przy `multiclass = k`) — `"anonymous"`: a priori per klasa
+  lidera, rywale bez tożsamości; `"identified"`: a priori dla każdego podzbioru `k` klas
+  (przyrostek `_id`, liczy się długo).
 - **Kalibracja (`calib`)** — skąd metoda bierze dane do oszacowań:
   - `oob` — głosy drzew, które nie widziały próbki uczącej ([[oob]]),
   - `val` — osobny zbiór walidacyjny, którego las nie widział ([[validation]]); wymaga

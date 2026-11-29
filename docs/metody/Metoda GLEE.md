@@ -92,5 +92,5 @@ pi = 0.98                 # GLEE_pi98_rand
 ## W kodzie
 
 - [[glee]] — `glee_table`, `default_min_votes`, `alpha_from_pi`, `Glee`
-- [[base#stop_pair]] — odczyt pary lider – druga klasa
+- [[base#stop_pair]] — odczyt pary lider – druga klasa ([[base#stop_top]] z `k = 2`)
 - Wykorzystywany też w [[Metoda własna OWN|OWN]] (`glee = true`) i [[Metody regresyjne|glee_reg]]

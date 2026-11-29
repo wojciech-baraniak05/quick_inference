@@ -60,7 +60,8 @@ tablice są wtedy identyczne.
 | `smooth` | `5` | szerokość okna wygładzania a priori; `0` lub `1` = bez | — (większe okno = gładsze a priori, mniej wrażliwe na szum małego zbioru) | — | artykuł (okno 5) |
 | `smooth_mode` | `"mean"` | `"mean"`: jak w kodzie autorów, przy brzegu gubi część masy składów jednomyślnych; `"mass"`: zachowuje całą masę | `"mean"` (zaniża udział jednomyślnych próbek) | `_mass` | **sugestia własna** (`mass`) |
 | `prior_balance` | `"none"` | `"balanced"`: każda klasa prowadząca ma w a priori tę samą masę, więc `pi` jest średnią po klasach, nie po próbkach | `"balanced"` na danych niezbalansowanych | `_bal` | **sugestia własna** |
-| `multiclass` | `"full"` | `"pair"`: binarne a priori i tablica dla pary lider – druga klasa; dowolna liczba klas | — | `_pair` | dokument projektu, [[Opcje wspólne#multiclass]] |
+| `multiclass` | `"full"` | `k` (`"pair"` = 2): a priori i tablice dla lidera i `k − 1` najsilniejszych rywali; dowolna liczba klas, `k <= 3` przy 501 drzewach | — | `_top{k}` | dokument projektu, [[Opcje wspólne#multiclass]] |
+| `rivals` | `"anonymous"` | `"identified"`: osobne a priori dla każdego podzbioru `k` klas zamiast anonimowych rywali; **liczy się długo** (do `C(l, k)` tablic) | — | `_id` | założenie projektu, [[Opcje wspólne#rivals (HYPER, OWN)]] |
 | `calib` | `"oob"` | `"val"`: a priori z głosów na zbiorze walidacyjnym (wymaga `val_size > 0`) | — | `_val` | dokument projektu, [[Opcje wspólne#calib]] |
 | `order`, `seed` | `"fixed"`, `None` | kolejność drzew | — | `_shuf`, `_rand` | [[Opcje wspólne#order]] |
 | `name` | auto | własna nazwa | — | — | kod |
@@ -84,10 +85,10 @@ pi = 0.98
 | stop przy `P* > pi`                                                  | `P* ≥ pi`, jak w IB                                                                                                                                                                | drobna zmiana       | pomijalny                                                                                                 |
 | remis w pełnym zespole                                               | przegrana lidera (jak w IB, kodzie autorów i dokumencie projektu)                                                                                                                  | uzupełnienie        | przy jednostajnym a priori HYPER = IB dla każdego `T`                                                     |
 | `P*` traktowane jak monotoniczne                                     | próg za **ostatnim** stanem z `P* < pi` (wygładzone a priori nie musi dawać monotoniczności); stany niemożliwe według a priori nie przerywają, chyba że wynik jest już przesądzony | zabezpieczenie      | każdy stop spełnia `P* ≥ pi`                                                                              |
-| brak limitu rozmiaru                                                 | a priori ma `(T+1)^(l−1)` komórek, limit 2 mln (`MAX_CELLS`); przy 501 drzewach 2–3 klasy, więcej → metoda pominięta                                                               | ograniczenie        | dla 4+ klas użyj `multiclass = "pair"`                                                                    |
+| brak limitu rozmiaru                                                 | a priori ma `(T+1)^(l−1)` komórek, limit 2 mln (`MAX_CELLS`); przy 501 drzewach 2–3 klasy, więcej → metoda pominięta                                                               | ograniczenie        | dla 4+ klas użyj `multiclass = 2` albo `3`                                                                    |
 | —                                                                    | `smooth_mode = "mass"`                                                                                                                                                             | **sugestia własna** | udział jednomyślnych próbek w a priori jak w danych (0,50 zamiast 0,44 w teście)                          |
 | —                                                                    | `prior_balance = "balanced"`                                                                                                                                                       | **sugestia własna** | znika strata klasy rzadkiej, ale rośnie ogólna niezgodność                                                |
-| tylko pełna reguła                                                   | `multiclass = "pair"` z binarnym a priori na klasę prowadzącą                                                                                                                      | założenie projektu  | przybliżenie, `agree_full` trzeba sprawdzać                                                               |
+| tylko pełna reguła                                                   | `multiclass = k` z a priori `k` klas na klasę prowadzącą (`rivals`)                                                                                                                      | założenie projektu  | przybliżenie, `agree_full` trzeba sprawdzać                                                               |
 | a priori z danych uczących                                           | dodatkowo `calib = "val"`                                                                                                                                                          | rozszerzenie        | wymaga odłożenia danych z treningu lasu                                                                   |
 
 ## Czego się spodziewać
@@ -110,6 +111,6 @@ pi = 0.98
 ## W kodzie
 
 - [[hyper]] — `prior_from_votes`, `smooth_valid`, `leader_weights`, `hyper_table`,
-  `pair_prior`, `pair_table`, `Hyper`
+  `topk_prior`, `topk_table`, `subset_priors`, `subset_tables`, `Hyper`
 - [[oob]], [[validation]] — głosy kalibracyjne
 - [[own]] — podklasa `Own`

@@ -1,5 +1,5 @@
 # Pełne sprawdzenie metod na klasyfikacji wieloklasowej: wszystkie 11 syntetycznych zbiorów
-# wieloklasowych (3-20 klas), 10 seedów i wszystkie warianty metod (multiclass full / pair,
+# wieloklasowych (3-20 klas), 10 seedów i wszystkie warianty metod (multiclass full / 2 / 3,
 # kolejność drzew, kalibracja OOB / walidacja, opcje własne HYPER / GLEE / OWN). Liczy się
 # długo. Uruchomienie z src/:
 #   python testing.py ../configs/multiclass_config_full.toml
@@ -46,8 +46,11 @@ max_depth = "none"
 # ---------------------------------------------------------------------------
 # metody. Warianty "full" IB / HYPER / OWN działają dla 2-3 klas (tablica IB T501_L3,
 # a priori HYPER do 3 klas przy 501 drzewach) i są pomijane z komunikatem na zbiorach
-# z 4+ klasami; tam liczą się warianty _pair (lider kontra druga klasa). Z 3 klasami są
-# multi_check i multi_rare_class, więc tylko na nich widać różnicę full / pair.
+# z 4+ klasami; tam liczą się warianty _top2 (lider kontra druga klasa) i _top3 (lider i dwaj
+# najsilniejsi rywale: tablica IB T501_L3, a priori HYPER / OWN dla 3 klas). Z 3 klasami są
+# multi_check i multi_rare_class, więc tylko na nich widać różnicę full / top2; tam _top3 IB
+# daje to samo co full. HYPER_pi98_top3_id (rivals = "identified") liczy osobne a priori
+# dla każdego podzbioru 3 klas: przy 20 klasach do 1140 tablic, liczy się bardzo długo.
 # IB tylko z pi = 0.98: w data/tablice/ są tablice T501 tylko dla pi98.
 # ---------------------------------------------------------------------------
 [[methods]]
@@ -59,21 +62,26 @@ type = "ib_pruning"                 # IB_pi98
 pi = 0.98
 
 [[methods]]
-type = "ib_pruning"                 # IB_pi98_pair
+type = "ib_pruning"                 # IB_pi98_top2
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "ib_pruning"                 # IB_pi98_pair_shuf: jedna losowa permutacja lasu
+type = "ib_pruning"                 # IB_pi98_top3: lider i dwaj najsilniejsi rywale
 pi = 0.98
-multiclass = "pair"
+multiclass = 3
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_top2_shuf: jedna losowa permutacja lasu
+pi = 0.98
+multiclass = 2
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "ib_pruning"                 # IB_pi98_pair_rand: losowa kolejność drzew dla każdej
+type = "ib_pruning"                 # IB_pi98_top2_rand: losowa kolejność drzew dla każdej
 pi = 0.98                           # próbki (batch wyraźnie wolniejszy)
-multiclass = "pair"
+multiclass = 2
 order = "random"
 seed = 0
 
@@ -83,9 +91,20 @@ type = "hyper"                      # HYPER_pi98
 pi = 0.98
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair
+type = "hyper"                      # HYPER_pi98_top2
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top3: rywale anonimowi (rivals = "anonymous")
+pi = 0.98
+multiclass = 3
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top3_id: a priori dla każdego podzbioru 3 klas
+pi = 0.98                           # (liczy się długo)
+multiclass = 3
+rivals = "identified"
 
 [[methods]]
 type = "hyper"                      # HYPER_pi98_val: a priori z głosów na zbiorze walidacyjnym
@@ -93,27 +112,27 @@ pi = 0.98
 calib = "val"
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_val
+type = "hyper"                      # HYPER_pi98_top2_val
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 calib = "val"
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_mass: wygładzanie zachowujące masę
+type = "hyper"                      # HYPER_pi98_top2_mass: wygładzanie zachowujące masę
 pi = 0.98                           # (sugestia własna)
-multiclass = "pair"
+multiclass = 2
 smooth_mode = "mass"
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_bal: zrównoważone a priori, chroni klasę
+type = "hyper"                      # HYPER_pi98_top2_bal: zrównoważone a priori, chroni klasę
 pi = 0.98                           # rzadką (multi_imbalanced, multi_rare_class;
-multiclass = "pair"                 # agree_full_minclass)
+multiclass = 2                      # agree_full_minclass)
 prior_balance = "balanced"
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_rand
+type = "hyper"                      # HYPER_pi98_top2_rand
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 order = "random"
 seed = 0
 
@@ -149,16 +168,22 @@ pi = 0.98
 lam = 0.5
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_pair
+type = "own"                        # OWN_lam0.5_pi98_top2
 pi = 0.98
 lam = 0.5
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_pair_val
+type = "own"                        # OWN_lam0.5_pi98_top3
 pi = 0.98
 lam = 0.5
-multiclass = "pair"
+multiclass = 3
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2_val
+pi = 0.98
+lam = 0.5
+multiclass = 2
 calib = "val"
 
 [[methods]]
@@ -168,24 +193,24 @@ lam = 0.5
 glee = true
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_glee_pair
+type = "own"                        # OWN_lam0.5_pi98_glee_top2
 pi = 0.98
 lam = 0.5
 glee = true
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_glee_cp_pair: reguła GLEE z przedziałem
+type = "own"                        # OWN_lam0.5_pi98_glee_cp_top2: reguła GLEE z przedziałem
 pi = 0.98                           # dokładnym
 lam = 0.5
 glee = true
 interval = "exact"
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_glee_pair_val
+type = "own"                        # OWN_lam0.5_pi98_glee_top2_val
 pi = 0.98
 lam = 0.5
 glee = true
-multiclass = "pair"
+multiclass = 2
 calib = "val"

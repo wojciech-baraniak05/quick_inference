@@ -13,7 +13,7 @@ opcjonalnie z regułą GLEE. Metoda własna dla regresji: [[own_regression]].
 
 ## Own
 Dziedziczy po [[hyper#Hyper]]. Nazwa: `OWN_lam{lam}_pi{pi}` + `_glee` (`_glee_cp` dla
-`interval="exact"`) + `_pair` + `_mass` + `_bal` + `_val` + przyrostek kolejności.
+`interval="exact"`) + `_top{k}` + `_id` + `_mass` + `_bal` + `_val` + przyrostek kolejności.
 
 A priori: `lam * P_OOB + (1 - lam) * P_jednostajny`
 - `lam = 1` → zwykły HYPER,
@@ -23,14 +23,15 @@ A priori: `lam * P_OOB + (1 - lam) * P_jednostajny`
 ```python
 Own(pi=0.99, lam=0.5, glee=False, pi_glee=None, min_votes=None, n_prior=20000,
     smooth=5, name=None, order="fixed", seed=None, multiclass="full", calib="oob",
-    smooth_mode="mean", interval="wald", prior_balance="none")
+    smooth_mode="mean", interval="wald", prior_balance="none", rivals="anonymous")
 ```
 Waliduje `lam ∈ [0, 1]`, `pi_glee ∈ (0.5, 1]` (gdy `glee=True`; domyślnie `pi_glee = pi`),
 `min_votes ≥ 1`, `interval` ([[glee#Interval]]). Reszta parametrów jak w `Hyper`.
 
 ### Own._adjust_prior
-Nadpisuje hak z `Hyper`: miesza a priori z danych z [[hyper#uniform_prior]] (w formacie
-`full` albo `pair`).
+Nadpisuje hak z `Hyper`: miesza a priori z danych z [[hyper#uniform_prior]] w formacie
+trybu: `full` (`uniform_prior(T, l)`), `anonymous` (`uniform_prior(T, l, k)`, osobno każda
+klasa) albo `identified` (`uniform_prior(T, k)` dla każdego podzbioru).
 
 ### Own.fit
 `Hyper.fit`, a przy `glee=True` dodatkowo `glee_threshold` = [[glee#glee_table]] dla
@@ -57,8 +58,10 @@ rekurencja i odczyt tablicy zostają bez zmian.
 P_lam(T) = lam * P_OOB(T) + (1 - lam) * P_jednostajny(T)
 ```
 
-`uniform_prior(T, l, pair)` daje rozkład jednostajny na wszystkich składach urny
-o sumie `T` (dla dwóch klas `1 / (T + 1)`), a w trybie pary jednostajny w każdym wierszu.
+`uniform_prior(T, l)` daje rozkład jednostajny na wszystkich składach urny
+o sumie `T` (dla dwóch klas `1 / (T + 1)`), a przy `multiclass = k` jednostajny rozkład
+`k` klas dla każdej klasy lidera (`rivals = "anonymous"`) albo każdego podzbioru
+(`"identified"`). Reguła GLEE (`glee=True`) zostaje zawsze dla pary lider – druga klasa.
 `lam = 1` to HYPER (tablica identyczna), `lam = 0` to IB pruning: tablica jest taka sama
 jak z pliku we wszystkich komórkach, do których głosowanie może dojść (pozostałe HYPER
 zostawia z wartością 0, IB z `T + 1`; żadnej nie da się odczytać). Remis w pełnym zespole
@@ -78,5 +81,5 @@ ufności reguły GLEE, `min_votes` i `interval` jak w `Glee` (`interval = "exact
 `prior_balance` działa jak w `Hyper` ([[hyper#Szczegóły implementacji|hyper: Szczegóły implementacji]], przyrostek `_bal`); mieszanie z rozkładem
 jednostajnym dotyczy a priori już zważonego.
 
-Domyślne nazwy: `OWN_lam0.5_pi98`, z przyrostkami `_glee`, `_pair`, `_bal`, `_val`,
+Domyślne nazwy: `OWN_lam0.5_pi98`, z przyrostkami `_glee`, `_top{k}`, `_id`, `_bal`, `_val`,
 `_shuf`/`_rand`.
