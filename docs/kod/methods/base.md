@@ -16,7 +16,7 @@ dziedziczą stąd, regresyjne przez [[regression#RegressionMethod]].
 
 | Nazwa | Wartość / rola |
 |---|---|
-| `NAME_SUFFIX` | przyrostki domyślnych nazw metod: parametr → {wartość: przyrostek}, np. `order`: `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}`; też `multiclass` (`_pair`), `smooth_mode` (`_mass`), `prior_balance` (`_bal`), `interval` (`_cp`), `calib` (`_val`), `ranking` (`_acc`, `_norank`), `rule` (`_norm`), `calibrate` (`_ncal`, `_nocal`) |
+| `NAME_SUFFIX` | przyrostki domyślnych nazw metod: parametr → {wartość: przyrostek}, np. `order`: `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}`; też `multiclass` (`_pair`), `smooth_mode` (`_mass`), `prior_balance` (`_bal`), `interval` (`_cp`), `voting` (`_soft`), `calib` (`_val`), `ranking` (`_acc`, `_norank`), `rule` (`_norm`), `calibrate` (`_ncal`, `_nocal`) |
 | `ORDERS` | `("fixed", "shuffled", "random")` |
 | `MULTICLASS` | `("full", "pair")` |
 | `CALIBS` | `("oob", "val")` |
@@ -32,7 +32,7 @@ Wspólne sprawdzenia w konstruktorach metod. `owner` to nazwa klasy na początku
 def check_choice(owner, param, value, allowed) -> None
 ```
 `ValueError` „`{owner}: {param} must be one of {allowed}, got {value!r}`”. Używana dla
-`order`, `multiclass`, `calib`, `smooth_mode`, `prior_balance`, `interval`, `ranking`, `rule`.
+`order`, `multiclass`, `calib`, `smooth_mode`, `prior_balance`, `interval`, `voting`, `ranking`, `rule`.
 
 ### check_pi
 ```python
@@ -109,11 +109,17 @@ Jedno drzewo klasyfikacyjne bez narzutu walidacji `tree.predict` (`__slots__`).
 #### FastTree — konstruktor
 Bierze `estimator.tree_`, odrzuca drzewa wielowyjściowe. Zapamiętuje:
 - `apply` — metoda `tree_.apply` (próbki → indeksy liści),
-- `leaf_class = tree_.value[:, 0, :].argmax(axis=1)` — klasa większościowa każdego węzła.
+- `leaf_class = tree_.value[:, 0, :].argmax(axis=1)` — klasa większościowa każdego węzła,
+- `leaf_proba` — wiersze `tree_.value[:, 0, :]` znormalizowane do sumy 1 (rozkład klas węzła,
+  jak w `DecisionTreeClassifier.predict_proba`).
 
 #### FastTree.predict
 `leaf_class[apply(X)]` — **indeksy** klas (pozycje w `rf.classes_`), nie etykiety.
 Wejście musi być już `float32` o dobrym kształcie (sprawdza to [[#_X32]]).
+
+#### FastTree.predict_proba
+`leaf_proba[apply(X)]`, kształt `(n, l)`: prawdopodobieństwa klas drzewa (soft voting).
+Używa jej [[glee#Glee]] z `voting="soft"`.
 
 ### FastRegTree
 Jak [[#FastTree]], ale `leaf_value = tree_.value[:, 0, 0]` (wartość liścia),
@@ -210,10 +216,11 @@ Drzewa dla jednej próbki w `predict_one`: dla `random` nowa permutacja, inaczej
 
 #### _ask_trees
 ```python
-def _ask_trees(self, X, samples, tree_ids) -> Iterator[(grupa, predykcje)]
+def _ask_trees(self, X, samples, tree_ids, proba=False) -> Iterator[(grupa, predykcje)]
 ```
 Próbka `samples[i]` pyta drzewo `tree_ids[i]`. Próbki są sortowane po numerze drzewa
-i dzielone na grupy — każde drzewo dostaje **jedno** wywołanie `predict` dla swojej grupy.
+i dzielone na grupy — każde drzewo dostaje **jedno** wywołanie `predict` dla swojej grupy
+(`proba=True`: `predict_proba`, macierz `(grupa, l)`).
 
 ### SequentialPruning
 Wczesny stop: drzewa głosują po kolei, aż reguła stopu podklasy (`_stop_batch`) uzna wynik

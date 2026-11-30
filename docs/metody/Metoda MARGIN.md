@@ -189,6 +189,9 @@ i val):
 - Przy `calib = "val"` zawsze `N*` MARGINWC ≥ `N*` MARGINPI przy tym samym `pi`.
 - Rola w porównaniu: zachowawcza granica górna z gwarancją niezależną od rankingu,
   a `rule = "normal"` pokazuje, jak wypada dosłowny wzór z pesymistycznym marginesem.
+- `rule = "normal"` to **wariant MARGIN z poprawionym wzorem** (`T(1 − μ + kσ)` zamiast
+  `T(μ + kσ)`, te same `μ`, `σ` i ranking); wzór z artykułu zostaje jako `type = "margin"`,
+  więc oba stoją obok siebie w configach (`MARGIN_k0`, `MARGINWC_k2_norm`).
 - Szczegóły: [[margin#Wariant MarginWorstCase|margin: Wariant MarginWorstCase]].
 
 ## W kodzie

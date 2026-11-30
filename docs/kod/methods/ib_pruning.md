@@ -23,6 +23,21 @@ def table_path(T, l, pi) -> Path
 ```
 `TABLE_DIR / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"` (patrz [[base#pi_tag]]).
 
+### table_shape
+```python
+def table_shape(T, l) -> tuple[int, ...]
+```
+`(T//2 + 1, T//3 + 1, …, T//l + 1)` — kształt tablicy progów. Głosy posortowane malejąco
+o sumie `≤ T` spełniają `i · t_i ≤ T`, więc odczyt nigdy nie wychodzi poza tablicę.
+
+### sorted_rests
+```python
+def sorted_rests(T, l) -> Iterator[tuple[int, ...]]
+```
+Malejące krotki `(t_2, …, t_l)`, dla których istnieje stan z liderem `t_1 ≥ t_2` i sumą
+`≤ T`, czyli `2·t_2 + t_3 + … + t_l ≤ T` — dokładnie komórki tablicy, które da się
+odczytać. Rekurencyjnie, z budżetem pozostałych głosów.
+
 ### win_probability
 ```python
 @lru_cache
@@ -51,9 +66,9 @@ Sortuje `t` malejąco (lider na pozycji 0, rywale malejąco, jak zakłada rekure
 def generate_table(T, l, pi) -> Path
 ```
 Liczy tablicę progów i zapisuje `.npz`:
-1. `threshold` o kształcie `(T+1,)^(l-1)`, wypełniona `T + 1` („nigdy nie przerywaj”).
-2. Dla każdej malejącej krotki pozostałych klas `rest = (t_2 ≥ … ≥ t_l)`
-   (`combinations_with_replacement`) szuka najmniejszego `t_1 ≥ t_2`, dla którego
+1. `threshold` o kształcie [[#table_shape]], wypełniona `T + 1` („nigdy nie przerywaj”).
+2. Dla każdej krotki pozostałych klas `rest = (t_2 ≥ … ≥ t_l)` z [[#sorted_rests]] (tylko
+   stany możliwe) szuka najmniejszego `t_1 ≥ t_2`, dla którego
    `p_same((t_1,)+rest, T) >= pi`, i zapisuje je w `threshold[rest]`.
 3. Czyści cache [[#win_probability]] (pamięć).
 4. Zapisuje `prog` (nazwa klucza dla zgodności ze starymi plikami), `T`, `l`, `pi`, czas.
@@ -67,7 +82,13 @@ def stop_ib_one(votes, threshold) -> bool
 Sortuje głosy malejąco; stop, gdy `t[0] >= threshold[tuple(t[1:])]`.
 
 ### _load_npz
-`lru_cache` na wczytanie pliku `.npz` → `(prog, pi)`. Każdy plik czytany raz na proces.
+`lru_cache` na wczytanie pliku `.npz` → `(prog, pi, T, l)`. Każdy plik czytany raz na proces.
+
+### table_info
+```python
+def table_info(table) -> (T, l)
+```
+Parametry, z którymi policzono tablicę z pliku (klucze `T`, `l`); `fit` porównuje je z lasem.
 
 ### load_table
 ```python
@@ -102,7 +123,9 @@ Trzy źródła tablicy (przynajmniej jedno wymagane):
 2. `l` tablicy = `2` dla `multiclass="pair"`, inaczej `self.l`.
 3. Bez gotowej tablicy: [[#load_table]]`(table_path(T, l, pi))`; błąd podpowiada
    `generate_table(...)` i ewentualnie `multiclass = "pair"`.
-4. Sprawdza, że rozmiar tablicy (`shape[0]-1`, `ndim+1`) zgadza się z lasem.
+4. Tablica z pliku: `T`, `l` z pliku ([[#table_info]]) muszą się zgadzać z lasem.
+5. Każda tablica (też podana wprost): kształt musi być równy [[#table_shape]]`(T, l)`;
+   tablica w dawnym formacie `(T+1,)^(l-1)` → `ValueError` z podpowiedzią, żeby ją przeliczyć.
 
 ### IBPruning._stop_batch / _stop_one
 `pair` → [[base#stop_pair]] / [[base#stop_pair_one]], inaczej [[#stop_ib]] /
@@ -162,9 +185,11 @@ threshold[t_2, ..., t_l] = najmniejsze t_1, dla którego P(t, T) >= pi
                       (T + 1, jeśli przy tych t_2..t_l nie da się przerwać)
 ```
 
-gdzie `t_1 >= t_2 >= ... >= t_l` to głosy **posortowane malejąco**. `generate_table`
-wypełnia tylko komórki o indeksach posortowanych malejąco; pozostałe zostają na `T + 1`
-i nigdy nie są czytane. Dlatego przed odczytem głosy trzeba posortować:
+gdzie `t_1 >= t_2 >= ... >= t_l` to głosy **posortowane malejąco**. Z sortowania i sumy
+`≤ T` wynika `t_i ≤ T // i`, więc tablica ma kształt `(T//2+1, …, T//l+1)` (dla `T = 501`,
+`l = 3`: 251 × 168 zamiast 502 × 502). `generate_table` wypełnia tylko komórki z
+[[#sorted_rests]]; pozostałe zostają na `T + 1` i nigdy nie są czytane. Dlatego przed
+odczytem głosy trzeba posortować:
 
 - `stop_ib_one(votes, threshold)`: jedna próbka, zwykłe `sorted`,
 - `stop_ib(votes, threshold)`: wiele próbek naraz, `votes` o kształcie `(n, l)`.
@@ -181,8 +206,9 @@ IBPruning(threshold, pi=0.98)              # gotowa tablica
 
 W pierwszym wariancie `T` i `l` są znane dopiero w `fit()`, więc tam jest szukany plik;
 gdy go nie ma, komunikat błędu podaje gotowe wywołanie `generate_table`. `fit()` zawsze
-sprawdza, że tablica pasuje do lasu (`T` z rozmiaru pierwszego wymiaru, `l` z liczby
-wymiarów).
+sprawdza, że tablica pasuje do lasu: `T` i `l` zapisane w pliku oraz kształt
+`table_shape(T, l)` (z samego kształtu nie da się odczytać `T`, bo `T` i `T + 1` mogą dać
+ten sam `T // 2`).
 
 Pliki są wczytywane raz (`_load_npz` z `lru_cache`), więc kolejne lasy o tym samym
 rozmiarze dzielą tę samą tablicę w pamięci. Nie należy jej modyfikować.

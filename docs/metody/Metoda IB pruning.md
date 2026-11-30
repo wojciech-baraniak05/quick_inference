@@ -48,6 +48,14 @@ Tablica ma `l − 1` wymiarów zamiast `l`, bo wynik nie zależy od tego, *któr
 prowadzi (symetria), a przy ustalonych głosach rywali prawdopodobieństwo rośnie z `t_1`
 (monotoniczność).
 
+**Tylko możliwe stany: `t_i ≤ T/i`.** Głosy posortowane malejąco o sumie `≤ T` spełniają
+`i · t_i ≤ T`, więc tablica ma kształt `(T//2 + 1, T//3 + 1, …, T//l + 1)` zamiast
+`(T + 1)^(l − 1)`, a `generate_table` przechodzi tylko po krotkach rywali, dla których
+istnieje taki stan (`2·t_2 + t_3 + … + t_l ≤ T`). Dla 3 klas i 501 drzew to 251 × 168
+komórek zamiast 502 × 502. Rekurencja i progi są te same (przeliczone tablice są identyczne
+ze starymi na wszystkich możliwych komórkach). W rekurencji to ograniczenie działa samo:
+rywale są w każdym stanie posortowani, a suma głosów nie przekracza `T`.
+
 **Przykład** (`T501_L2_pi98.npz`, 501 drzew, 2 klasy, `pi = 0.98`):
 `threshold[:6] = [5, 7, 9, 11, 13, 14]`. Pięć jednogłośnych drzew wystarcza; przy jednym
 głosie przeciw trzeba 7 za itd.
@@ -74,7 +82,8 @@ pi = 0.98                  # → data/tablice/T501_L2_pi98.npz dla lasu 501 drze
 
 Brak tablicy dla danego `T` i `l` → metoda jest pomijana dla tego zbioru z ostrzeżeniem.
 Nową tablicę generuje `generate_table(T, l, pi)` ([[ib_pruning#generate_table]],
-[[Formaty danych#Tablice progów]]).
+[[Formaty danych#Tablice progów]]). Tablica w dawnym formacie `(T + 1)^(l − 1)` jest
+odrzucana w `fit` z podpowiedzią, żeby ją przeliczyć.
 
 ## Różnice względem oryginału
 
@@ -92,13 +101,14 @@ Nową tablicę generuje `generate_table(T, l, pi)` ([[ib_pruning#generate_table]
   granicy decyzyjnej i staje z dużym zapasem.
 - Na zbiorze `binary_check` mediana liczby drzew to **5**, średnia ok. 23 (ok. 4,7% lasu).
 - **Limit klas.** Rekurencja ma rzędu `C(T + l, l)` stanów: przy `T = 501` tablica dla
-  3 klas liczy się ok. 1,5 min, dla 4 jest niewykonalna. Dla 4+ klas użyj
+  3 klas liczy się ok. 40 s – 1,5 min, dla 4 jest niewykonalna. Dla 4+ klas użyj
   `multiclass = "pair"` albo mniejszego `T` ([[Ograniczenia]]).
 - Przyspieszenie zależy od trybu: online prawie proporcjonalne do `trees_frac`, batch dużo
   mniejsze ([[Badania#Batch a online]]).
 
 ## W kodzie
 
-- [[ib_pruning]] — `win_probability`, `p_same`, `generate_table`, `IBPruning`, `stop_ib`
+- [[ib_pruning]] — `win_probability`, `p_same`, `table_shape`, `sorted_rests`,
+  `generate_table`, `IBPruning`, `stop_ib`
 - [[base#SequentialPruning]] — wspólna pętla wczesnego stopu
 - Tablice w repozytorium: `T501_L2_pi98.npz`, `T501_L3_pi98.npz`, `T51_L2_pi95.npz`

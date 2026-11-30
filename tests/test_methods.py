@@ -19,7 +19,8 @@ from methods.glee import alpha_from_pi, default_min_votes, glee_table
 from methods.hyper import (MAX_CELLS, hyper_table, leader_weights, pair_prior, pair_table,
                            prior_from_votes, smooth_valid, stop_hyper, stop_hyper_pair,
                            uniform_prior)
-from methods.ib_pruning import load_table, p_same, stop_ib, stop_ib_one
+from methods.ib_pruning import (load_table, p_same, sorted_rests, stop_ib, stop_ib_one,
+                                table_shape)
 from methods.margin import (agreement_curve, calibration_predictions, margin_drop,
                             margin_stats, n_trees_for_agreement, n_trees_for_quantile,
                             n_trees_from_margin, trees_needed, vote_margin,
@@ -107,15 +108,39 @@ def test_ib_stored_table_matches_regenerated(table_dir):
 
 def test_ib_generated_table_is_minimal_threshold(table_dir):
     """threshold[rest] = najmniejsze t1 >= t2, przy którym p_same >= pi (T + 1: brak),
-    a reguła jest monotoniczna w t1 (inaczej sam próg nie wystarczałby do decyzji)."""
+    a reguła jest monotoniczna w t1 (inaczej sam próg nie wystarczałby do decyzji).
+    Tablica ma kształt (T//2+1, T//3+1): t_2 <= T/2, t_3 <= T/3."""
     T_, pi = 13, 0.9
     threshold, _ = load_table(generate_table(T_, 3, pi))
-    for t2 in range(T_ + 1):
-        for t3 in range(min(t2, T_ - t2) + 1):
-            ok = [t1 for t1 in range(t2, T_ - t2 - t3 + 1) if p_same((t1, t2, t3), T_) >= pi]
-            assert threshold[t2, t3] == (ok[0] if ok else T_ + 1)
-            if ok:
-                assert ok == list(range(ok[0], T_ - t2 - t3 + 1))
+    assert threshold.shape == (T_ // 2 + 1, T_ // 3 + 1)
+    for t2, t3 in np.ndindex(threshold.shape):
+        ok = [t1 for t1 in range(t2, T_ - t2 - t3 + 1)
+              if t3 <= t2 and p_same((t1, t2, t3), T_) >= pi]
+        assert threshold[t2, t3] == (ok[0] if ok else T_ + 1)
+        if ok:
+            assert ok == list(range(ok[0], T_ - t2 - t3 + 1))
+
+
+@pytest.mark.parametrize("T_", [12, 13])
+@pytest.mark.parametrize("l", [2, 3, 4])
+def test_ib_sorted_rests_are_exactly_reachable_cells(T_, l):
+    """generate_table liczy tylko krotki (t_2, ..., t_l) z jakiegoś stanu głosów (posortowane
+    malejąco, suma <= T) i wszystkie mieszczą się w table_shape, czyli t_i <= T // i."""
+    reachable = {t[1:] for t in product(range(T_ + 1), repeat=l)
+                 if sum(t) <= T_ and all(a >= b for a, b in zip(t, t[1:]))}
+    rests = list(sorted_rests(T_, l))
+    assert len(rests) == len(set(rests)) and set(rests) == reachable
+    shape = table_shape(T_, l)
+    assert all(r < n for rest in rests for r, n in zip(rest, shape))
+
+
+def test_ib_stop_reads_extreme_votes_inside_table(table_dir):
+    """Głosy na granicy t_i = T // i (np. równy podział) nie wychodzą poza przyciętą tablicę."""
+    threshold, _ = load_table(generate_table(T, 3, 0.95))
+    votes = np.array([[T // 3, T // 3, T // 3], [T // 2, T // 2, 0], [0, T // 2, T - T // 2],
+                      [T, 0, 0]])
+    assert stop_ib(votes, threshold).tolist() == [False, False, True, True]
+    assert [stop_ib_one(v, threshold) for v in votes] == [False, False, True, True]
 
 
 def test_ib_table_for_other_forest_rejected(binary, three):
@@ -123,6 +148,14 @@ def test_ib_table_for_other_forest_rejected(binary, three):
         IBPruning(table="T501_L2_pi98.npz").fit(binary.rf)
     with pytest.raises(ValueError, match="l=2"):        # tablica binarna, las 3-klasowy
         IBPruning(table="T51_L2_pi95.npz").fit(three.rf)
+
+
+def test_ib_old_format_table_rejected(binary, table_dir):
+    """Tablica w dawnym formacie (T+1)^(l-1) -> błąd z podpowiedzią, żeby ją przeliczyć."""
+    with pytest.raises(ValueError, match="old format"):
+        IBPruning(threshold=np.full(T + 1, T + 1)).fit(binary.rf)
+    with pytest.raises(ValueError, match="needs"):
+        IBPruning(threshold=np.full(T // 2, T + 1)).fit(binary.rf)
 
 
 @pytest.mark.parametrize("order", ["fixed", "shuffled"])
@@ -391,6 +424,59 @@ def test_glee_random_order_reproducible_and_agrees_with_full(binary):
     full = full_vote(binary.rf, binary.X_test)
     np.testing.assert_array_equal(a[0][a[1] == T], full[a[1] == T])
     assert (a[0] == full).mean() >= 0.93
+
+
+def test_glee_soft_name_and_exact_rejected():
+    assert Glee(pi=0.98, voting="soft").name == "GLEE_pi98_soft_rand"
+    with pytest.raises(ValueError, match="exact"):
+        Glee(voting="soft", interval="exact")
+    with pytest.raises(ValueError, match="voting"):
+        Glee(voting="mean")
+
+
+@pytest.mark.parametrize("order", ["fixed", "random"])
+def test_glee_soft_equals_hard_for_one_hot_trees(binary, order):
+    """Drzewa bez ograniczenia głębokości mają czyste liście (prawdopodobieństwa 0/1), więc
+    przy 2 klasach soft voting to dokładnie głosy: ta sama reguła i te same wyniki."""
+    rf = RandomForestClassifier(n_estimators=T, random_state=0).fit(binary.X_train,
+                                                                    binary.y_train)
+    hard = Glee(pi=0.95, order=order).fit(rf).predict_batch(binary.X_test)
+    soft = Glee(pi=0.95, order=order, voting="soft").fit(rf).predict_batch(binary.X_test)
+    np.testing.assert_array_equal(hard[0], soft[0])
+    np.testing.assert_array_equal(hard[1], soft[1])
+
+
+def test_glee_soft_two_classes_matches_formula(binary):
+    """2 klasy: stop po n drzewach, gdy p - z s / sqrt(n) * fpc > 0.5, gdzie p to średnie
+    prawdopodobieństwo lidera, a s^2 wariancja z próby (dzielnik n); liczone wprost
+    z DecisionTreeClassifier.predict_proba, niezależnie od FastTree."""
+    m = Glee(pi=0.95, order="fixed", voting="soft").fit(binary.rf)
+    y, n = m.predict_batch(binary.X_test)
+    proba = np.stack([e.predict_proba(binary.X_test) for e in binary.rf.estimators_])
+    z = norm.ppf(0.95)
+    for i in range(len(y)):
+        expected = T
+        for k in range(15, T + 1):
+            p = proba[:k, i, :]
+            lead = int(p.mean(axis=0).argmax())
+            delta = z * p[:, lead].std() / math.sqrt(k)
+            if k > 0.05 * T:
+                delta *= math.sqrt((T - k) / (T - 1))
+            if p[:, lead].mean() - delta > 0.5:
+                expected = k
+                break
+        assert n[i] == expected
+        assert y[i] == binary.rf.classes_[proba[:n[i], i, :].mean(axis=0).argmax()]
+
+
+@pytest.mark.parametrize("order", ["fixed", "shuffled"])
+def test_glee_soft_batch_equals_online_and_proba(three, order):
+    m = Glee(pi=0.95, order=order, seed=2, voting="soft").fit(three.rf)
+    y, n = check_batch_equals_online(m, three.X_test)
+    assert n.min() >= 15 and n.mean() < T
+    proba = m.predict_proba_batch(three.X_test)
+    np.testing.assert_allclose(proba.sum(axis=1), 1)
+    np.testing.assert_array_equal(three.rf.classes_[proba.argmax(axis=1)], y)
 
 
 # ---------------------------------------------------------------------------------------

@@ -27,6 +27,7 @@ NAME_SUFFIX: dict[str, dict[str, str]] = {
     "smooth_mode": {"mean": "", "mass": "_mass"},
     "prior_balance": {"none": "", "balanced": "_bal"},
     "interval": {"wald": "", "exact": "_cp"},
+    "voting": {"hard": "", "soft": "_soft"},
     "calib": {"oob": "", "val": "_val"},
     "ranking": {"mean_d_m": "", "accuracy": "_acc", "none": "_norank"},
     "rule": {"quantile": "", "normal": "_norm"},
@@ -68,19 +69,27 @@ def to_float32(X: ArrayLike) -> Features:
 class FastTree:
     """Jedno drzewo lasu bez narzutu walidacji tree.predict."""
 
-    __slots__ = ("apply", "leaf_class")
+    __slots__ = ("apply", "leaf_class", "leaf_proba")
     apply: Callable[[Features], IntArray]       # próbki -> indeksy liści
     leaf_class: IntArray                        # indeks liścia -> indeks klasy
+    leaf_proba: FloatArray                      # indeks liścia -> rozkład klas (n_węzłów, l)
 
     def __init__(self, estimator: DecisionTreeClassifier) -> None:
         tree = estimator.tree_
         if tree.value.shape[1] != 1:
             raise ValueError("FastTree supports only single-output trees (n_outputs=1)")
         self.apply = tree.apply
-        self.leaf_class = tree.value[:, 0, :].argmax(axis=1)
+        value = tree.value[:, 0, :]
+        self.leaf_class = value.argmax(axis=1)
+        # jak DecisionTreeClassifier.predict_proba: wiersz liścia znormalizowany do sumy 1
+        self.leaf_proba = np.ascontiguousarray(value / value.sum(axis=1, keepdims=True))
 
     def predict(self, X: Features) -> IntArray:
         return self.leaf_class[self.apply(X)]
+
+    def predict_proba(self, X: Features) -> FloatArray:
+        """Prawdopodobieństwa klas drzewa (soft voting), kształt (n, l)."""
+        return self.leaf_proba[self.apply(X)]
 
 
 class FastRegTree:
@@ -286,16 +295,17 @@ class TreeOrder:
         perm = np.tile(np.arange(self.T, dtype=np.min_scalar_type(self.T)), (n, 1))
         return self.rng.permuted(perm, axis=1)
 
-    def _ask_trees(self, X: Features, samples: IntArray,
-                   tree_ids: IntArray) -> Iterator[tuple[IntArray, NDArray[Any]]]:
+    def _ask_trees(self, X: Features, samples: IntArray, tree_ids: IntArray,
+                   proba: bool = False) -> Iterator[tuple[IntArray, NDArray[Any]]]:
         """Próbka samples[i] pyta drzewo tree_ids[i]: (grupa próbek, predykcje jej drzewa)
         dla każdego drzewa z tree_ids. Próbki tego samego drzewa idą do niego jednym
-        wywołaniem predict."""
+        wywołaniem predict (proba=True: predict_proba, soft voting)."""
         idx = np.argsort(tree_ids, kind="stable")
         samples, tree_ids = samples[idx], tree_ids[idx]
         bounds = np.flatnonzero(np.diff(tree_ids)) + 1
         for group, j in zip(np.split(samples, bounds), tree_ids[np.r_[0, bounds]]):
-            yield group, self.trees[j].predict(X[group])
+            tree = self.trees[j]
+            yield group, tree.predict_proba(X[group]) if proba else tree.predict(X[group])
 
 
 class SequentialPruning(TreeOrder, InferenceMethod):

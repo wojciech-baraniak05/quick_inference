@@ -1,3 +1,34 @@
+# Changes: review remarks (2026-11-30)
+
+### IB pruning: tables only for possible states
+- Sorted votes with a sum `<= T` satisfy `i * t_i <= T`, so the threshold table now has shape
+  `(T//2+1, T//3+1, ..., T//l+1)` instead of `(T+1,)^(l-1)` (`table_shape`), and
+  `generate_table` loops only over rival tuples that some vote state can reach
+  (`sorted_rests`: `2 t_2 + t_3 + ... <= T`). The recursion (already sorting the rivals) is
+  unchanged. All tables in `data/tablice/` were recomputed; on every reachable cell they are
+  identical to the old ones (`T501_L3_pi98`: 251 × 168 cells instead of 502 × 502).
+- `IBPruning.fit` checks `T` and `l` stored in the file and the shape `table_shape(T, l)`;
+  a table in the old format is rejected with a hint to recompute it.
+
+### New option (own suggestion): GLEE with soft voting
+- **`Glee(voting="soft")`** (name suffix `_soft`, e.g. `GLEE_pi98_soft_rand`): `p̂` is the
+  mean class probability of the queried trees' leaves instead of the vote share. The Wald
+  interval uses the sample variance of `d = p_leader - p_runner_up` per tree (for 2 classes
+  exactly `p̂ - z s / sqrt(n) > 0.5`), with the same FPC and `min_votes`; the prediction is
+  the argmax of the mean probabilities, i.e. an approximation of `rf.predict`. With pure
+  leaves (unlimited depth) and 2 classes it equals hard GLEE (tested). On a 2-class test
+  forest (51 trees, `max_depth = 4`, `pi = 0.95`): about the same number of trees, `agree_rf`
+  0.994–0.998 instead of 0.976–0.982. `voting = "soft"` with `interval = "exact"` is an error.
+- `FastTree` gained `leaf_proba` / `predict_proba`; `_ask_trees(..., proba=True)`.
+- Added `GLEE_pi98_soft_rand` to `classification_all`, `binary_config_full`,
+  `multiclass_config_full` and `multiclass_config_simple`.
+
+### MARGIN
+- The variant with the corrected formula is `margin_wc` with `rule = "normal"`
+  (`T (1 - mu + k sigma)`); the paper's `margin` stays. `MARGINWC_k2_norm` is now also in
+  `multiclass_config_full` and `multiclass_config_simple`.
+
+
 # Changes: MARGINPI (2026-11-29)
 
 ### New method (own suggestion, not from the paper)

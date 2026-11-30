@@ -89,6 +89,11 @@ type = "glee"                       # GLEE_pi98_rand (dowolna liczba klas): domy
 pi = 0.98                           # kolejność drzew dla każdej próbki, seed = 0 (batch wolniejszy)
 
 [[methods]]
+type = "glee"                       # GLEE_pi98_soft_rand: odsetek lidera ze średnich
+pi = 0.98                           # prawdopodobieństw drzew (soft voting, sugestia własna)
+voting = "soft"
+
+[[methods]]
 type = "margin"                     # MARGIN_k0
 k = 0.0
 

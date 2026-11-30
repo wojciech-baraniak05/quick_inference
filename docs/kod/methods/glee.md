@@ -26,6 +26,11 @@ def alpha_from_pi(pi) -> float
 ma szerokość 0, więc o stopie decyduje samo `min_votes`; przedział dokładny daje minimum
 z poziomu ufności (6 drzew przy `alpha = 0.02`).
 
+## Voting
+`"hard"` (artykuł: głosy drzew) | `"soft"` — odsetek lidera ze średnich prawdopodobieństw
+klas w liściach drzew, **sugestia własna** (przyrostek `_soft`, [[base#_suffix]]; reguła:
+[[#soft_stop]]).
+
 ## default_min_votes
 ```python
 def default_min_votes(alpha, interval="wald") -> int
@@ -57,16 +62,33 @@ Cloppera-Pearsona > 0.5), bez FPC.
 
 Tablica ma tylko `T//2 + 1` wierszy — druga klasa nie może mieć więcej niż połowy głosów.
 
+## soft_stop
+```python
+def soft_stop(S1, S2, n, T, alpha, min_votes, fpc=True, one_sided=True) -> BoolArray
+```
+Reguła GLEE dla `voting="soft"` po `n` drzewach. `S1 (m, l)` — sumy prawdopodobieństw klas
+odpytanych drzew, `S2 (m, l, l)` — sumy iloczynów `p pᵀ`.
+1. `n < min_votes` → brak stopu.
+2. Lider `a` i druga klasa `b` z `S1` (remis → niższy indeks klasy).
+3. Na drzewo `d = p_a − p_b`: średnia `d̄ = (S1_a − S1_b) / n`, wariancja z próby
+   `(S2_aa + S2_bb − 2 S2_ab) / n − d̄²` (dzielnik `n`, jak `p(1−p)` w wersji hard; obcięta do 0).
+4. `delta = z · sqrt(var / n)`, ta sama poprawka `fpc` co w [[#glee_table]]; stop, gdy
+   `d̄ − delta > 0`. `nan` (`alpha = 0`) → brak stopu.
+
+Tablica progów nie wchodzi w grę (stan jest ciągły), więc reguła jest liczona po każdym drzewie.
+
 ## Glee
-[[base#SequentialPruning]]; nazwa `GLEE_pi{pi}` + `_cp` dla `interval="exact"` +
-przyrostek kolejności (domyślnie `_rand`).
+[[base#SequentialPruning]]; nazwa `GLEE_pi{pi}` + `_cp` dla `interval="exact"` + `_soft` dla
+`voting="soft"` + przyrostek kolejności (domyślnie `_rand`).
 
 ### Glee — konstruktor
 ```python
 Glee(pi=0.99, min_votes=None, fpc=True, one_sided=True, name=None, order="random", seed=0,
-     interval="wald")
+     interval="wald", voting="hard")
 ```
-`pi ∈ (0.5, 1]`, `min_votes ≥ 1`, `interval` z [[#Interval]]. `seed=0` → powtarzalne wyniki przy kolejności losowej.
+`pi ∈ (0.5, 1]`, `min_votes ≥ 1`, `interval` z [[#Interval]], `voting` z [[#Voting]];
+`voting="soft"` z `interval="exact"` → `ValueError` (Clopper-Pearson potrzebuje liczby
+głosów). `seed=0` → powtarzalne wyniki przy kolejności losowej.
 
 ### Glee.fit
 `super().fit(rf)`, `n_min = min_votes` (albo [[#default_min_votes]]) i
@@ -75,6 +97,15 @@ Glee(pi=0.99, min_votes=None, fpc=True, one_sided=True, name=None, order="random
 ### Glee._stop_batch / _stop_one
 [[base#stop_pair]] / [[base#stop_pair_one]] — przedział patrzy tylko na lidera i drugą
 klasę; do tego suma głosów (wszystkie odpytane drzewa, jak w artykule) `>= n_min`.
+Tylko `voting="hard"`.
+
+### Glee._votes_batch / _votes_one
+`voting="hard"`: kod z [[base#SequentialPruning]] (`super()`). `voting="soft"`: ta sama pętla
+wczesnego stopu, ale drzewa zwracają [[base#FastTree.predict_proba]] (przy `order="random"`
+przez [[base#_ask_trees]] z `proba=True`), a metoda zbiera `S1` i `S2` i woła [[#soft_stop]].
+Zwraca `S1` jako „głosy”: `predict_batch` z `SequentialPruning` bierze argmax średnich
+prawdopodobieństw (przybliżenie `rf.predict`, więc właściwa miara to `agree_rf`),
+a `predict_proba_batch` dzieli przez `n_used` bez zmian. Koszt: `S2` ma `l²` liczb na próbkę.
 
 Zobacz też: [[own#Own]] (`glee=True`: alternatywa z HYPER).
 
@@ -159,6 +190,28 @@ liczby klas ani od danych.
 
 Odczyt: `stop_pair` używa `np.partition`, żeby wyciągnąć dwie największe liczby
 głosów bez pełnego sortowania.
+
+### Soft voting (`voting = "soft"`)
+
+**Sugestia własna, nie z artykułu** (opisana w zgłoszeniu projektu). Artykuł liczy odsetek
+głosów; tutaj zamiast głosu drzewo daje rozkład klas z liścia, a `p^` to średnia tych
+prawdopodobieństw. Wariancja nie jest już `p^(1 − p^)` (głos nie jest zmienną Bernoulliego),
+więc reguła bierze wariancję z próby dla `d = p_lider − p_druga` na drzewo:
+
+```
+d^ − rho * z_alfa * sqrt(var(d) / n) > 0
+```
+
+- Dla 2 klas `d = 2p − 1`, więc to dokładnie `p^ − rho * z * s / sqrt(n) > 0.5`, gdzie
+  `s` to odchylenie prawdopodobieństwa lidera. Przy liściach czystych (0/1, drzewa bez
+  ograniczenia głębokości) `s² = p^(1 − p^)` i wynik jest identyczny z `voting = "hard"`
+  (test).
+- Dla wielu klas `n` to wszystkie odpytane drzewa (w wersji hard `t_1 + t_2`), a `d`
+  uwzględnia też masę prawdopodobieństwa innych klas.
+- Predykcja to argmax średnich prawdopodobieństw, czyli to, co liczy `rf.predict` (soft
+  voting), więc metoda przybliża `rf_sklearn`, nie `full_voting`.
+- Sprawdzenie (2 klasy, 51 drzew, `max_depth = 4`, `pi = 0.95`): podobna liczba drzew
+  (16,2 zamiast 16,4), `agree_rf` 0,994–0,998 zamiast 0,976–0,982.
 
 Z COMET zaimplementowana jest tylko ta reguła. Uczenie (MapReduce, IVoting) dotyczy
 budowy zespołu, a nie inferencji na gotowym lesie.

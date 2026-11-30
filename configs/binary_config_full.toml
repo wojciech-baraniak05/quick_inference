@@ -109,6 +109,11 @@ type = "glee"                       # GLEE_pi98_cp_rand: przedział Cloppera-Pea
 pi = 0.98
 interval = "exact"
 
+[[methods]]
+type = "glee"                       # GLEE_pi98_soft_rand: odsetek lidera ze średnich
+pi = 0.98                           # prawdopodobieństw drzew (soft voting, sugestia własna)
+voting = "soft"
+
 # --- MARGIN ------------------------------------------------------------------
 [[methods]]
 type = "margin"                     # MARGIN_k0

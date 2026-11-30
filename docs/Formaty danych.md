@@ -60,12 +60,15 @@ Plik `data/tablice/T{T}_L{l}_pi{pi·100}.npz` ([[Metoda IB pruning]]):
 
 | Klucz | Kształt / typ | Znaczenie |
 |---|---|---|
-| `prog` | `(T+1,) * (l-1)`, `uint8`/`uint16` | tablica progów; `T+1` = „nie da się przerwać” |
-| `T`, `l`, `pi` | skalary | parametry, z którymi ją policzono |
+| `prog` | `(T//2+1, T//3+1, …, T//l+1)`, `uint8`/`uint16` | tablica progów; `T+1` = „nie da się przerwać” |
+| `T`, `l`, `pi` | skalary | parametry, z którymi ją policzono (sprawdzane w `fit`) |
 | `time` | float | czas generowania w sekundach |
 
-Ważne są tylko komórki o indeksach posortowanych malejąco (`t_2 ≥ t_3 ≥ …`); pozostałe
-mają `T+1` i nigdy nie są czytane, bo głosy zawsze się sortuje przed odczytem. Typ to
+Indeks to głosy `t_2 ≥ t_3 ≥ … ≥ t_l` klas poza liderem; posortowane głosy o sumie `≤ T`
+spełniają `t_i ≤ T // i`, więc tablica nie ma komórek dla stanów niemożliwych. Ważne są tylko
+komórki o indeksach posortowanych malejąco, dla których `2·t_2 + t_3 + … ≤ T`; pozostałe
+mają `T+1` i nigdy nie są czytane, bo głosy zawsze się sortuje przed odczytem. Pliki
+w dawnym formacie `(T+1,) * (l-1)` są odrzucane w `fit` (trzeba je przeliczyć). Typ to
 najmniejszy typ całkowity mieszczący `T+1`. Klucz `prog` (a nie `threshold`) został ze
 starszej wersji, żeby pasowały istniejące pliki.
 
