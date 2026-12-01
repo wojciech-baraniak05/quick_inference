@@ -1,3 +1,19 @@
+# Changes: demo, IB tables, config cleanup (2026-12-01)
+
+- `demo/demo.py`: the smallest use of the methods without the benchmark: trains a 501-tree
+  forest on `make_classification`, compares `FullVoting`, `IBPruning`, `Hyper`, `Glee`,
+  `MarginEarlyStop` and `Own` (accuracy, agreement with the full forest, mean trees) and
+  predicts one sample. Run from the repo root: `python demo/demo.py`.
+- `data/tablice/`: 14 more IB threshold tables in the trimmed format (`t_i <= T/i`):
+  `T501_L2` and `T501_L3` for `pi` 0.95 / 0.99 / 0.995, `T501_L4` and `T201_L5` for
+  0.95 / 0.98 / 0.99 / 0.995, so configs with other `pi` or 4 classes do not need
+  `generate_table` first.
+- `configs/classification_all.toml` and `configs/classification_quick.toml` removed; the
+  per-group configs (`*_config_full`, `*_config_simple`, `*_config_params`) replace them.
+  README, docs and module docstrings now use `configs/binary_config_full.toml` as the example.
+- Docs: `SKIP_EXISTING` in the config module note; `forest_memo` sharing in the HYPER,
+  MARGIN, regression and own_reg notes; `glee_table` cache; `SklearnRF.predict_votes_*`.
+
 # Changes: parameter-study configs (2026-11-30)
 
 - `configs/binary_config_params.toml`, `configs/multiclass_config_params.toml` and

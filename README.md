@@ -60,10 +60,16 @@ python src/data_generate/data_download_real.py
 ```sh
 cd src
 python testing.py                                    # ustawienia z config.toml
-python testing.py ../configs/classification_all.toml # albo inny plik (też: zmienna QI_CONFIG)
+python testing.py ../configs/binary_config_full.toml # albo inny plik (też: zmienna QI_CONFIG)
+python testing.py ../configs/binary_config_full.toml --resume  # pomija metody już zapisane w out_file
 cd ..
 python analysis/summary.py                           # metryki z pliku wyników, kontrola agree_full >= pi
 ```
+
+Najprostszy przykład użycia samych metod (bez benchmarku i configu): `python demo/demo.py`
+z katalogu głównego — uczy las 501 drzew, porównuje `FullVoting`, `IBPruning`, `Hyper`,
+`Glee`, `MarginEarlyStop` i `Own` (trafność, zgodność z pełnym lasem, średnia liczba drzew)
+i pokazuje predykcję jednej próbki.
 
 `src/testing.py` można też uruchamiać komórkami `# %%` w VS Code. Skrypty z `src/`
 uruchamia się z katalogu `src/` (moduły importują się płasko: `import config`), skrypty
@@ -102,7 +108,8 @@ Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
 
 ```
 config.toml                ustawienia badania (zbiory, benchmark, las, metody)
-configs/                   inne gotowe konfiguracje (pełne i szybkie przebiegi klasyfikacji i regresji)
+configs/                   inne gotowe konfiguracje (pełne, szybkie i parametryczne przebiegi klasyfikacji i regresji)
+demo/demo.py               najprostszy przykład użycia metod
 setup_windows.bat          venv + pakiety + zbiory
 requirements.txt           pakiety benchmarku; requirements-dev.txt: + notebooki, wykresy, testy
 data/
