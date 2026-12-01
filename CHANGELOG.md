@@ -1,3 +1,15 @@
+# Changes: tests trimmed (2026-12-01)
+
+- `analysis/` is no longer tested or measured for coverage: removed
+  `tests/test_analysis_report.py` and the metrics / tradeoff / average-precision tests from
+  `test_pipeline.py`, `test_proba.py` and `test_method_params.py`; `analysis` dropped from
+  `.coveragerc`. `test_end_to_end_file_to_metrics` became `test_end_to_end_benchmark_to_file`
+  (benchmark -> Parquet only, still covers regression in online mode).
+- Removed duplicate benchmarking tests: `test_store_runs_later_frame_wins_within_one_call`
+  (covered by `test_suite_writes_parts_and_merges_once`) and
+  `test_sklearn_rf_proba_is_predict_proba` (`SklearnRF` returns `rf.predict_proba` as is).
+- Removed the `backfill_params` tests together with the script. 186 tests, about 11 s.
+
 # Changes: method parameters in the results file (2026-12-01)
 
 - Every results row now has `method_type` (the `[[methods]].type` key, e.g. `hyper`) and

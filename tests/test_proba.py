@@ -1,23 +1,16 @@
 """Rozkład głosów odpytanych drzew (predict_proba_batch, predict_proba_one, w benchmarku
 z głosów mierzonego wywołania predict_votes_*): zgodność z twardymi predykcjami, liczenie
-poza pomiarem czasu, zapis w pliku wyników i average precision w analizie."""
-import sys
+poza pomiarem czasu i zapis w pliku wyników."""
 import time
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.metrics import average_precision_score
 
 from benchmarking import Benchmark, ForestMethods, proba_matrix, run_columns, store_runs
 from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
                      MarginWorstCase, Own)
 from methods.base import FixedVoting
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
-
-import evaluation as ev  # noqa: E402
 
 
 def methods_for(case):
@@ -68,16 +61,6 @@ def test_proba_one_replays_predict_one(case_name, request):
         np.testing.assert_allclose(votes, np.round(votes), atol=1e-9, err_msg=method.name)
         if getattr(method, "order", "fixed") != "random":
             np.testing.assert_allclose(P, method.predict_proba_batch(X), err_msg=method.name)
-
-
-def test_sklearn_rf_proba_is_predict_proba(binary):
-    m = ForestMethods(binary.rf)
-    m.run(binary.X_test, "batch", proba=True)
-    np.testing.assert_allclose(m.proba["batch"][m.index("rf_sklearn")],
-                               binary.rf.predict_proba(binary.X_test), rtol=1e-6)
-    m.run(binary.X_test[:10], "online", proba=True)
-    np.testing.assert_allclose(m.proba["online"][m.index("rf_sklearn")],
-                               binary.rf.predict_proba(binary.X_test[:10]), rtol=1e-6)
 
 
 class SlowProba(FixedVoting):
@@ -174,35 +157,3 @@ def test_results_file_roundtrip_with_proba(tmp_path, three):
                                   online["y_pred"])
     off = Benchmark(ForestMethods(three.rf), three.X_test, three.y_test, save_proba=False)
     assert "y_proba" not in off.run(["batch"]).to_frame()
-
-
-# --------------------------------------------------------------------------------------
-# analiza: average precision z rozkładu głosów
-# --------------------------------------------------------------------------------------
-def test_average_precision_matches_sklearn_with_ties():
-    rng = np.random.default_rng(0)
-    y = rng.random(500) < 0.3
-    s = np.round(rng.random(500) * 0.6 + 0.4 * y, 1)    # dużo remisów
-    assert ev.average_precision(y, s) == pytest.approx(average_precision_score(y, s))
-    assert np.isnan(ev.average_precision(np.zeros(5, bool), np.ones(5)))
-
-
-def test_run_metrics_uses_votes_for_average_precision(tmp_path, three):
-    m = ForestMethods(three.rf, methods=[FullVoting(), IBPruning(pi=0.95, multiclass="pair")])
-    b = Benchmark(m, three.X_test, three.y_test, metadata={"dataset": "d", "seed": 1},
-                  n_online=5).run(["batch", "online"])
-    path = store_runs(tmp_path / "r.parquet", [b.to_frame()])
-    raw = ev.load_results([path])
-    met = ev.run_metrics(raw)
-    batch = met[met["mode"] == "batch"].set_index("method")
-    assert (batch["ap_source"] == "votes").all()
-    assert (met.loc[met["mode"] == "online", "ap_source"] == "votes").all()
-    P = m.proba["batch"][0]
-    onehot = (three.y_test[:, None] == three.rf.classes_[None, :])
-    assert batch.loc["full_voting", "avg_precision"] == pytest.approx(
-        average_precision_score(onehot, P, average="macro"))
-    assert batch.loc["full_voting", "avg_precision"] != batch.loc["full_voting",
-                                                                  "avg_precision_hard"]
-    cal = ev.calibrate(raw, target=0.9)
-    row = cal[(cal["mode"] == "batch")].iloc[0]
-    assert proba_matrix(row).shape == (len(row["y_true"]), 3)

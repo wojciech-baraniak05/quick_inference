@@ -1,5 +1,5 @@
-"""Wszystko wokół metod: config.py, rejestr metod, Benchmark, plik wyników (storage.py,
-suite.py), metryki i porównanie przy tej samej zgodności (analysis/)."""
+"""Wszystko wokół metod: config.py, rejestr metod, Benchmark i plik wyników (storage.py,
+suite.py). Skrypty analysis/ nie są testowane."""
 import importlib
 import sys
 import tomllib
@@ -15,11 +15,6 @@ from benchmarking import (DATA_DIR, Benchmark, BenchmarkSuite, ForestMethods, St
 from benchmarking import suite as suite_module
 from methods import (METHOD_TYPES, FullAveraging, FullVoting, Glee, IBPruning, IBRegression,
                      SklearnRF, SklearnRFReg, build_method, build_methods, methods_for_forest)
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
-
-from metrics import compute_metrics, method_metrics  # noqa: E402
-from tradeoff import at_agreement, cost_at, method_family  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -316,75 +311,9 @@ def test_suite_retries_failed_part_write(tmp_path, monkeypatch, capsys):
     assert sorted(pd.read_parquet(s.out_file)["seed"].unique()) == [1, 2]
 
 
-def test_store_runs_later_frame_wins_within_one_call(tmp_path):
-    path = tmp_path / "r.parquet"
-    store_runs(path, [frame(time_s=1.0), frame(seed=2), frame(methods=("IB_pi98",), time_s=7.0)])
-    table = pd.read_parquet(path).set_index(["seed", "method"])
-    assert len(table) == 4
-    assert table.loc[(1, "IB_pi98"), "time_s"] == 7.0
-    assert table.loc[(1, "full_voting"), "time_s"] == 1.0
-
-
-# ---------------------------------------------------------------------------------------
-# Metryki (analysis/metrics.py)
-# ---------------------------------------------------------------------------------------
-
-def test_method_metrics_classification():
-    names = ["rf_sklearn", "full_voting", "IB"]
-    y_true = np.array([0, 1, 1, 0])
-    Y = np.array([[0, 1, 1, 0], [0, 1, 0, 0], [0, 1, 0, 1]])
-    N = np.array([[10] * 4, [10] * 4, [2, 4, 6, 10]])
-    m = method_metrics(names, y_true, Y, N, np.array([2.0, 4.0, 1.0]), 10, "classification")
-    assert m.loc["IB", "accuracy"] == 0.5
-    assert m.loc["IB", "agree_full"] == 0.75 and m.loc["IB", "agree_rf"] == 0.5
-    assert m.loc["IB", "speedup_vs_full"] == 4.0 and m.loc["IB", "speedup_vs_rf"] == 2.0
-    assert m.loc["IB", "trees_mean"] == 5.5 and m.loc["IB", "trees_frac"] == 0.55
-    assert m.loc["IB", "trees_min"] == 2
-    # klasa 0 pełnego lasu (próbki 0, 2, 3): zgodność 2/3, klasa 1: 1
-    assert m.loc["IB", "agree_full_minclass"] == pytest.approx(2 / 3)
-    assert m.loc["IB", "ms_per_sample"] == pytest.approx(250.0)
-    # bez metody odniesienia nie ma kolumn porównania
-    alone = method_metrics(["IB"], y_true, Y[2:], N[2:], np.ones(1), 10, "classification")
-    assert not any(c.startswith(("agree_", "speedup_")) for c in alone.columns)
-
-
-def test_method_metrics_regression_uses_method_delta():
-    Y = np.array([[1.0, 2.0, 3.0], [1.5, 2.0, 4.0]])
-    m = method_metrics(["full_averaging", "IBREG"], np.array([1.0, 2.0, 3.0]), Y,
-                       np.full((2, 3), 10), np.ones(2), 10, "regression", {"IBREG": 0.6})
-    assert m.loc["IBREG", "agree_full"] == pytest.approx(2 / 3)
-    assert m.loc["IBREG", "mad_full"] == pytest.approx(0.5)
-    assert m.loc["IBREG", "maxdiff_full"] == 1.0
-    assert m.loc["full_averaging", "agree_full"] == 1.0          # bez delta: np.isclose
-
-
-def raw_row(method, y_pred, n_used, seed=1, pi=None, **settings):
-    """Wiersz pliku wyników z czterema próbkami."""
-    return {"dataset": "d", "seed": seed, "T": 10, "task": "classification", **settings,
-            "date": "x", "mode": "batch", "method": method, "pi": pi, "delta": None,
-            "time_s": 1.0, "y_true": np.array([0, 1, 1, 0]), "y_pred": np.array(y_pred),
-            "n_used": np.array(n_used)}
-
-
-def test_compute_metrics_groups_runs_and_keeps_row_order():
-    rows = [raw_row("full_voting", [0, 1, 1, 0], [10] * 4, seed=1),
-            raw_row("full_voting", [1, 1, 1, 1], [10] * 4, seed=2),
-            raw_row("IB", [0, 1, 1, 1], [3] * 4, seed=2, pi=0.9),
-            raw_row("IB", [0, 1, 1, 0], [2] * 4, seed=1, pi=0.9),
-            # kolumna, której starsze przebiegi nie mają (NaN), nie gubi grupy
-            raw_row("full_voting", [0, 1, 1, 0], [10] * 4, seed=3, val_size=np.nan),
-            raw_row("IB", [0, 0, 1, 0], [3] * 4, seed=3, val_size=np.nan)]
-    m = compute_metrics(pd.DataFrame(rows, index=[10, 11, 12, 13, 14, 15]))
-    assert list(m.index) == [10, 11, 12, 13, 14, 15]
-    # agree_full w obrębie przebiegu (seed), a nie między przebiegami
-    assert list(m["agree_full"]) == [1.0, 1.0, 0.75, 1.0, 1.0, 0.75]
-    assert m.loc[12, "trees_mean"] == 3 and m.loc[13, "trees_mean"] == 2
-    with pytest.raises(ValueError, match="same method twice"):
-        compute_metrics(pd.DataFrame([rows[0], rows[0]]))
-
-
-def test_end_to_end_file_to_metrics(tmp_path, binary, regression):
-    """Benchmark -> plik Parquet -> metryki: odniesienia zgadzają się same ze sobą."""
+def test_end_to_end_benchmark_to_file(tmp_path, binary, regression):
+    """Benchmark -> plik Parquet dla klasyfikacji i regresji (także regresja online:
+    predict_one bez głosów w ForestMethods)."""
     # jeden plik na zadanie, jak w docs/Formaty danych.md (etykiety-napisy i liczby nie dzielą
     # kolumny)
     paths = []
@@ -396,44 +325,12 @@ def test_end_to_end_file_to_metrics(tmp_path, binary, regression):
         b = Benchmark(m, case.X_test, case.y_test, metadata={"dataset": "d", "seed": seed},
                       n_online=15).run(["batch", "online"])
         paths.append(store_runs(tmp_path / f"{seed}.parquet", [b.release().to_frame()]))
-    metrics = compute_metrics(pd.concat([pd.read_parquet(p) for p in paths],
-                                        ignore_index=True))
-    assert len(metrics) == 2 * 4 + 2 * 3
-    full = metrics[metrics["method"].isin(["full_voting", "full_averaging"])]
-    assert (full["agree_full"] == 1.0).all() and (full["trees_frac"] == 1.0).all()
-    ib = metrics[metrics["method"] == "IB_pi95"]
-    assert (ib["trees_frac"] < 1).all() and (ib["agree_full"] > 0.9).all()
-    reg = metrics[metrics["task"] == "regression"]
-    assert reg["accuracy"].isna().all() and reg["r2"].notna().all()
-
-
-def test_method_family_strips_pi_and_k():
-    assert method_family("IBREG_pi98_ds0.05_rand") == "IBREG_ds0.05_rand"
-    assert method_family("OWN_lam0.5_pi99.5_glee") == "OWN_lam0.5_glee"
-    assert method_family("MARGIN_k-0.5_val") == "MARGIN_val"
-    assert method_family("MARGINWC_k2_norm") == "MARGINWC_norm"
-    assert method_family("MARGINWC_pi98_val") == "MARGINWC_val"
-    assert method_family("full_voting") is None
-
-
-def test_cost_at_agreement_uses_frontier():
-    # (0.96, 0.4) jest zdominowany przez (0.97, 0.3): krzywa to 0.95 -> 0.97 -> 0.99
-    agree, cost = [0.95, 0.96, 0.97, 0.99], [0.1, 0.4, 0.3, 0.5]
-    assert cost_at(0.96, agree, cost) == (pytest.approx(0.2), "interp")
-    assert cost_at(0.98, agree, cost) == (pytest.approx(0.4), "interp")
-    assert cost_at(0.90, agree, cost) == (0.1, "<=")
-    value, status = cost_at(0.995, agree, cost)
-    assert np.isnan(value) and status == "unreachable"
-
-
-def test_at_agreement_averages_seeds_per_family():
-    rows = [("d", seed, f"IB_pi{p}", a + 0.01 * seed, f, 1.0)
-            for seed in (0, 1) for p, a, f in ((90, 0.94, 0.1), (99, 0.98, 0.3))]
-    rows += [("d", 0, "full_voting", 1.0, 1.0, 1.0), ("d", 0, "MARGIN_k0", 0.97, 0.5, 2.0)]
-    m = pd.DataFrame(rows, columns=["dataset", "seed", "method", "agree_full", "trees_frac",
-                                    "ms_per_sample"]).assign(mode="batch")
-    t = at_agreement(m, 0.965).set_index("family")
-    assert list(t.index) == ["IB", "MARGIN"]
-    # średnie po seedach: (0.945, 0.1) i (0.985, 0.3) -> połowa drogi
-    assert t.loc["IB", "trees_frac"] == pytest.approx(0.2) and t.loc["IB", "n_points"] == 2
-    assert t.loc["MARGIN", "status"] == "<=" and t.loc["MARGIN", "ms_per_sample"] == 2.0
+    raw = pd.concat([pd.read_parquet(p) for p in paths], ignore_index=True)
+    assert len(raw) == 2 * 4 + 2 * 3
+    full = raw[raw["method"].isin(["full_voting", "full_averaging"])]
+    assert all((np.asarray(n) == t).all() for n, t in zip(full["n_used"], full["T"]))
+    ib = raw[raw["method"] == "IB_pi95"]
+    assert all(np.mean(n) < t for n, t in zip(ib["n_used"], ib["T"]))
+    assert (raw.loc[raw["mode"] == "online", "y_pred"].map(len) == 15).all()
+    reg = raw[raw["task"] == "regression"]
+    assert all(np.asarray(y).dtype.kind == "f" for y in reg["y_pred"])

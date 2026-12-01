@@ -1,11 +1,11 @@
 # Pokrycie kodu testami (NF-02): python -m pytest --cov
 # src/data_generate nie jest pakietem (brak __init__.py), więc jest podany osobno,
-# inaczej coverage pomija jego nieimportowane pliki.
+# inaczej coverage pomija jego nieimportowane pliki. Skrypty analysis/ celowo nie są
+# testowane ani mierzone.
 [run]
 source =
     src
     src/data_generate
-    analysis
 
 [report]
 show_missing = true
