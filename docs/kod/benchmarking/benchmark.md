@@ -64,7 +64,8 @@ def to_frame() -> pd.DataFrame
 Wynik w układzie pliku wyników ([[storage]]): wiersz na (scenariusz, metoda).
 - Kolumny przebiegu = metadane skalarne (listy i słowniki, np. `methods`, `deltas`, są
   pomijane — ta informacja jest już w wierszach i kolumnach `pi`, `delta`).
-- `mode`, `method`, `pi`, `delta`, `time_s`.
+- `mode`, `method`, `method_type` ([[registry#method_type]]), `params`
+  ([[base#method_params / params_json]]), `pi`, `delta`, `time_s`.
 - Tablice: `y_true` (pierwsze `n` etykiet), `y_pred`, `n_used`.
 - Przy `save_proba` (domyślnie `True`), klasyfikacja, `batch` i `online`: `y_proba` (rozkład głosów
   spłaszczony wierszami, `float32`) i `proba_classes` (`rf.classes_`).
@@ -87,7 +88,7 @@ Metryki liczy z pliku `analysis/` ([[metrics#Analiza — metryki z pliku wynikó
 - `release()` zwalnia las, dane uczące i `X_test`. `to_frame()` działa dalej, `run()`
   zgłasza błąd.
 - `to_frame()` daje surowe wyniki w układzie pliku wyników: wiersz na (scenariusz, metoda),
-  skalarne metadane jako kolumny, `pi` i `delta` metody, `time_s` i tablice `y_true`,
+  skalarne metadane jako kolumny, `method_type`, `params`, `pi` i `delta` metody, `time_s` i tablice `y_true`,
   `y_pred`, `n_used`. Listy i słowniki metadanych (`methods`, `deltas`) są pomijane, bo
   opisują je wiersze i kolumny `pi`, `delta`.
 

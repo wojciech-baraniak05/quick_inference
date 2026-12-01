@@ -1,3 +1,20 @@
+# Changes: method parameters in the results file (2026-12-01)
+
+- Every results row now has `method_type` (the `[[methods]].type` key, e.g. `hyper`) and
+  `params`: all constructor arguments of the method, defaults included, as canonical JSON.
+  Before, the parameters lived only in the method name (`HYPER_pi98_np1000_shuf`) and were
+  parsed back with a regex. `method` stays the label and the row identity; the new columns
+  are in `ROW_COLS`, so `store_runs` / `--resume` behave as before.
+- `methods.base`: `InferenceMethod.__new__` records the constructor arguments
+  (`init_params`) from the `__init__` signature, so no subclass needs changes;
+  `method_params` / `params_json` serialise them. `methods.registry.method_type`.
+- `benchmarking.storage.expand_params(df)`: `params` expanded into `p_<name>` columns.
+- `analysis/tradeoff.py`: `family_key` / `families` group method families by type and
+  parameters other than `pi` / `k` instead of by name; files without `params` fall back to
+  the old name regex. Used by `at_agreement` and by `evaluation.run_metrics` / `calibrate`.
+- `src/backfill_params.py`: fills `method_type` / `params` in older results files by
+  rebuilding the methods from each row's `config` at its `git_rev` and matching names.
+
 # Changes: demo, IB tables, config cleanup (2026-12-01)
 
 - `demo/demo.py`: the smallest use of the methods without the benchmark: trains a 501-tree

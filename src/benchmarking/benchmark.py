@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 
-from methods.base import FloatArray, IntArray, Labels, Task
+from methods.base import FloatArray, IntArray, Labels, Task, params_json
+from methods.registry import method_type
 
 from .forest_methods import ForestMethods
 from .modes import SUPPORTED_MODES, Mode, check_modes
@@ -44,6 +45,8 @@ class Benchmark:
         self.names: list[str] = []
         self.pi_levels: dict[str, float] = {}       # nazwa -> pi (tylko metody, które mają pi)
         self.deltas: dict[str, float] = {}          # nazwa -> tolerancja (regresja)
+        self.method_types: dict[str, str] = {}      # nazwa -> klucz typu (method_type)
+        self.params: dict[str, str] = {}            # nazwa -> parametry jako JSON (params_json)
         self._snapshot_methods(models)
         self.metadata: dict[str, Any] = dict(metadata or {})
         self.metadata.update(
@@ -59,6 +62,8 @@ class Benchmark:
         self.names = list(models.names)
         self.pi_levels = {m.name: m.pi for m in models.methods if m.pi is not None}
         self.deltas = {m.name: m.delta for m in models.methods if m.delta is not None}
+        self.method_types = {m.name: method_type(m) for m in models.methods}
+        self.params = {m.name: params_json(m) for m in models.methods}
 
     def _n(self, mode: Mode) -> int:
         return self.n_test if mode == "batch" else self.n_online
@@ -89,8 +94,8 @@ class Benchmark:
 
     def to_frame(self) -> pd.DataFrame:
         """Surowe wyniki w układzie pliku wyników (storage.py): wiersz na (scenariusz, metoda),
-        kolumny to metadane przebiegu, mode, method, pi, delta, time_s i tablice y_true,
-        y_pred, n_used. Gdy w scenariuszu liczono rozkład głosów (save_proba,
+        kolumny to metadane przebiegu, mode, method, method_type, params (wszystkie argumenty
+        konstruktora metody jako JSON), pi, delta, time_s i tablice y_true, y_pred, n_used. Gdy w scenariuszu liczono rozkład głosów (save_proba,
         klasyfikacja), dochodzą y_proba (spłaszczone (n, l), float32) i proba_classes."""
         # listy i słowniki metadanych (methods, deltas) są już wierszami i kolumnami pi, delta
         run = {k: v for k, v in self.metadata.items() if not isinstance(v, (list, dict))}
@@ -99,7 +104,8 @@ class Benchmark:
             y_true = self.y_test[: Y.shape[1]]
             for i, name in enumerate(self.names):
                 row = {**run, "mode": mode, "method": name,
-                       "pi": self.pi_levels.get(name), "delta": self.deltas.get(name),
+                       "method_type": self.method_types.get(name),
+                       "params": self.params.get(name), "pi": self.pi_levels.get(name), "delta": self.deltas.get(name),
                        "time_s": float(self.times[mode][i]), "y_true": y_true,
                        "y_pred": Y[i], "n_used": self.N_used[mode][i]}
                 if mode in self.proba:

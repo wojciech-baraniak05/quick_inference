@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from paths import ROOT  # noqa: E402  (też: src na sys.path)
 from metrics import REF_FULL, REF_FULL_REG, REF_RF  # noqa: E402
-from tradeoff import method_family  # noqa: E402
+from tradeoff import families  # noqa: E402
 from benchmarking import ARRAY_COLS, proba_matrix, run_columns  # noqa: E402
 
 REFS = (REF_RF, REF_FULL, REF_FULL_REG)
@@ -232,6 +232,7 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
     odniesienia (las "train")."""
     info = class_info(raw)
     run_cols = _run_cols(raw)
+    family = families(raw)
     rows = []
     for _, g in raw.groupby([*run_cols, "mode"], sort=False, dropna=False):
         task = g["task"].iloc[0]
@@ -246,10 +247,10 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
         full = full_ref(task)
         y_full = preds.get(full)
         ok_full = None if y_full is None or task == "regression" else y_full == y_true
-        for (_, r), name in zip(g.iterrows(), names):
+        for (i, r), name in zip(g.iterrows(), names):
             y, used = preds[name], np.asarray(r["n_used"])
             row = {"group": group, "ds": ds, "dataset": r["dataset"], "seed": r["seed"],
-                   "mode": r["mode"], "method": name, "family": method_family(name),
+                   "mode": r["mode"], "method": name, "family": family.loc[i],
                    "pi": r.get("pi"), "T": int(r["T"]), "n": len(y),
                    "forest_data": r.get("forest_data", "train")}
             if task == "regression":
@@ -318,7 +319,8 @@ def calibrate(raw: pd.DataFrame, target: float, eps: float = 0.01, atol: float =
               val_frac: float = 0.5) -> pd.DataFrame:
     """Kalibracja progów metod progowych do wymaganej zgodności target (warunek WF-07).
 
-    Rodzina metody to ta sama metoda dla różnych pi albo k (tradeoff.method_family).
+    Rodzina metody to ta sama metoda (typ i parametry) dla różnych pi albo k
+    (tradeoff.families; w plikach bez kolumny params według nazwy, tradeoff.method_family).
     W każdym przebiegu próbki testowe dzielą się losowo na część walidacyjną (val_frac)
     i ewaluacyjną. Na części walidacyjnej (scenariusz batch) dla każdej rodziny wybierany
     jest najtańszy (najmniej drzew) próg o zgodności z pełnym zespołem >= target; gdy żaden
@@ -333,6 +335,7 @@ def calibrate(raw: pd.DataFrame, target: float, eps: float = 0.01, atol: float =
     if not 0 < val_frac < 1:
         raise ValueError(f"calibrate: val_frac must be in (0, 1), got {val_frac}")
     run_cols = _run_cols(raw)
+    family = families(raw)
     out = []
     for _, run in raw.groupby(run_cols, sort=False, dropna=False):
         batch = run[run["mode"] == "batch"]
@@ -348,15 +351,16 @@ def calibrate(raw: pd.DataFrame, target: float, eps: float = 0.01, atol: float =
         if full not in preds:
             raise ValueError(f"calibrate: {full} missing in a run of {run['ds'].iloc[0]}")
         choice: dict[str, tuple[str, str, float]] = {}      # metoda -> (nazwa, status, agree)
-        families: dict[str, list[str]] = {}
+        members_of: dict[str, list[str]] = {}
+        batch_family = dict(zip(batch["method"], family.loc[batch.index]))
         for name in preds:
-            fam = method_family(name)
+            fam = batch_family[name]
             if fam is None or name in REFS:
                 choice[name] = (name, "reference" if name in REFS else "no threshold",
                                 np.nan)
             else:
-                families.setdefault(fam, []).append(name)
-        for fam, members in families.items():
+                members_of.setdefault(fam, []).append(name)
+        for fam, members in members_of.items():
             agree = {x: agreement(preds[x][val], preds[full][val], task, eps, atol).mean()
                      for x in members}
             cost = {x: used[x][val].mean() for x in members}

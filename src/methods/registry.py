@@ -38,6 +38,17 @@ METHOD_TYPES: dict[str, type[InferenceMethod]] = {
 }
 
 
+def method_type(method: InferenceMethod) -> str:
+    """Klucz typu metody (kolumna method_type pliku wyników): klucz METHOD_TYPES, dla
+    rf_sklearn "rf_sklearn", dla klasy spoza rejestru nazwa klasy."""
+    if isinstance(method, (SklearnRF, SklearnRFReg)):
+        return SklearnRF.name
+    for key, cls in METHOD_TYPES.items():
+        if type(method) is cls:
+            return key
+    return type(method).__name__
+
+
 def build_method(spec: MethodSpec) -> InferenceMethod:
     """Klucze poza type i enabled są argumentami konstruktora klasy METHOD_TYPES[type]."""
     spec = dict(spec)

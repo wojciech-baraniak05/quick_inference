@@ -62,6 +62,13 @@ Nowe, **niedopasowane** metody dla zadania `task`:
 
 Wywoływana w [[testing]] raz na początku (walidacja) i dla każdego lasu.
 
+### method_type
+```python
+def method_type(method) -> str
+```
+Klucz typu metody: klucz `METHOD_TYPES` jej klasy, `"rf_sklearn"` dla `SklearnRF`
+/ `SklearnRFReg`, nazwa klasy dla klasy spoza rejestru. Kolumna `method_type` pliku wyników.
+
 ### uses_val
 ```python
 def uses_val(method) -> bool

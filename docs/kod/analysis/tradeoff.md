@@ -27,6 +27,25 @@ Nazwa bez parametru krzywej (`_pi<poziom>` albo `_k<k>`): `IBREG_pi98_ds0.05_ran
 (odniesienia). Pozostałe parametry (`lam`, `nu0`, `delta`, kolejność) zostają w nazwie,
 więc rozdzielają rodziny.
 
+## family_key
+```python
+def family_key(name, method_type=None, params=None) -> str | None
+```
+Tożsamość rodziny: typ metody i JSON jej parametrów bez `pi` i `k` (`CURVE_PARAMS`), z kolumn
+`method_type` i `params` pliku wyników. `None`, gdy metoda nie ma ani `pi`, ani `k`
+(odniesienia). Wiersz bez `params` (plik sprzed tych kolumn) → [[#method_family]] nazwy.
+
+## families
+```python
+def families(df) -> pd.Series
+```
+Nazwa rodziny każdego wiersza. Wiersze łączy [[#family_key]] — parametry, nie nazwa — więc
+metody z ręcznymi nazwami innego kształtu trafiają do jednej rodziny, jeśli różnią się tylko
+`pi` / `k`, a podobne nazwy o różnych parametrach się nie zlewają. Nazwą jest
+[[#method_family]] pierwszej metody rodziny (gdy nazwa nie ma `_pi` / `_k`: typ metody),
+z dopiskiem `~2`, `~3`…, gdy dwie rodziny dałyby tę samą. Używana przez [[#at_agreement]]
+i [[evaluation]] (`run_metrics`, `calibrate`).
+
 ## frontier
 ```python
 def frontier(agree, cost) -> (agree, cost)
@@ -50,4 +69,4 @@ def at_agreement(m, target, by=("dataset",), mode="batch", agree="agree_full",
 ```
 `m` z [[metrics#compute_metrics]]. Punkty krzywej to metody rodziny uśrednione po seedach
 (per `by`). Wiersz na `(by..., family)`: `n_points`, `agree_min`, `agree_max`, koszty
-z [[#cost_at]] i `status` (według pierwszego kosztu).
+z [[#cost_at]] i `status` (według pierwszego kosztu). Rodziny: [[#families]].

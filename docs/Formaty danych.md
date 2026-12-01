@@ -95,7 +95,8 @@ Szczegóły formatu: [[storage]].
 | `dataset`, `seed` | zbiór i powtórzenie |
 | `dataset_path`, `task`, `n_trees`, `max_depth`, `test_size`, `val_size`, `drop_columns`, `forest_data`, `n_train`, `sklearn_soft_voting`, `T`, `l`, `n_test`, `n_online`, `n_repeats` | ustawienia przebiegu |
 | `config`, `git_rev` | pochodzenie wiersza: plik konfiguracji i commit (`-dirty` przy niezacommitowanych zmianach); nie rozróżniają przebiegów |
-| `mode`, `method` | scenariusz (`batch` / `online`) i metoda |
+| `mode`, `method` | scenariusz (`batch` / `online`) i metoda (nazwa: etykieta i tożsamość wiersza) |
+| `method_type`, `params` | typ metody (klucz `[[methods]].type`, np. `hyper`) i **wszystkie** argumenty jej konstruktora z wartościami domyślnymi jako JSON z posortowanymi kluczami, np. `{"calib": "oob", "n_prior": 1000, "order": "random", "pi": 0.98, …}`; `"{}"` dla `rf_sklearn` i `full_voting`. Rozwinięcie do kolumn `p_<parametr>`: [[storage#parse_params / expand_params]]; starsze pliki uzupełnia [[backfill_params]] |
 | `pi`, `delta` | poziom ufności i tolerancja metody (puste, gdy metoda ich nie ma) |
 | `time_s` | czas predykcji wszystkich próbek scenariusza (mediana z `n_repeats`) |
 | `date` | kiedy policzono wiersz |
@@ -117,7 +118,7 @@ starych, tylko dopiszą się obok (`UserWarning`); lepiej podać nowy `out_file`
 ### Kolumny metryk
 
 `compute_metrics` zwraca te same wiersze z metrykami zamiast tablic (obok zostają kolumny
-przebiegu, `mode`, `method`, `pi`, `delta`, `date`).
+przebiegu, `mode`, `method`, `method_type`, `params`, `pi`, `delta`, `date`).
 
 | Kolumna | Znaczenie |
 |---|---|

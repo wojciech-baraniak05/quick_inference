@@ -2,6 +2,7 @@
 docs/kod/benchmarking/storage.md).
 
 Wiersz na (przebieg, scenariusz, metoda); tylko dane surowe. Metryki liczy analysis/."""
+import json
 import subprocess
 import warnings
 from collections.abc import Iterable, Mapping
@@ -17,7 +18,9 @@ from numpy.typing import NDArray
 # w późniejszym uruchomieniu); pozostałe (dataset, seed, ustawienia) są wspólne dla
 # przebiegu i odróżniają go od innych
 ARRAY_COLS = ["y_true", "y_pred", "n_used"]     # tablice: jedna wartość na próbkę
-ROW_COLS = ["mode", "method", "pi", "delta", "time_s", "date"]
+# method_type i params: typ metody (klucz rejestru) i wszystkie argumenty jej konstruktora
+# jako JSON (methods.base.params_json); opisują metodę, ale tożsamością wiersza zostaje method
+ROW_COLS = ["mode", "method", "method_type", "params", "pi", "delta", "time_s", "date"]
 # skąd pochodzi wiersz: plik konfiguracji i wersja kodu (code_version). Nie należą do
 # tożsamości przebiegu: ten sam przebieg z innego configu albo commita zastępuje zapisany
 PROVENANCE_COLS = ["config", "git_rev"]
@@ -107,6 +110,27 @@ def proba_matrix(row: Mapping[str, Any]) -> NDArray[np.float32] | None:
         return None
     flat = np.asarray(flat, dtype=np.float32)
     return flat.reshape(-1, len(row["proba_classes"]))
+
+
+def parse_params(value: object) -> dict[str, Any]:
+    """Wartość kolumny params jako słownik; brak (starszy plik, metoda bez zapisu) -> {}."""
+    if isinstance(value, str) and value:
+        return json.loads(value)
+    return {}
+
+
+def expand_params(df: pd.DataFrame, prefix: str = "p_") -> pd.DataFrame:
+    """df z dopisanymi kolumnami prefix + parametr dla każdego parametru z kolumny params
+    (np. p_order, p_n_prior); wiersze bez danego parametru mają w jego kolumnie brak.
+    Bez kolumny params zwraca kopię df bez zmian."""
+    out = df.copy()
+    if "params" not in df.columns:
+        return out
+    flat = pd.json_normalize([parse_params(v) for v in df["params"]], max_level=0)
+    flat.index = df.index
+    for col in flat.columns:
+        out[prefix + col] = flat[col]
+    return out
 
 
 def _row_ids(df: pd.DataFrame, cols: list[str]) -> list[tuple[object, ...]]:
