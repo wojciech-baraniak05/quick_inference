@@ -2,8 +2,8 @@
 """Które parametry metod z data/results/binary_params.parquet coś zmieniają i jak wyglądają
 niezgodności z pełnym lasem.
 
-Uruchomienie z katalogu repozytorium: python explore/binary_params.py
-(inny katalog z wynikami: zmienna RESULTS_DIR). Wykresy trafiają obok skryptu.
+Uruchomienie: python explore/binary_params.py z dowolnego katalogu albo komórkami w Interactive
+Window (inny katalog z wynikami: zmienna RESULTS_DIR). Wykresy trafiają do explore/.
 """
 import json
 import os
@@ -13,8 +13,20 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-RESULTS = Path(os.environ.get("RESULTS_DIR", "data/results"))
-OUT = Path(__file__).resolve().parent if "__file__" in globals() else Path("explore")
+
+def find_root():
+    """Katalog repozytorium: w górę od skryptu, a w Interactive Window (bez __file__)
+    od katalogu roboczego."""
+    start = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd().resolve()
+    for p in (start, *start.parents):
+        if (p / "src" / "data_paths.py").exists():
+            return p
+    raise FileNotFoundError(f"nie znaleziono katalogu repozytorium (z src/data_paths.py) nad {start}")
+
+
+ROOT = find_root()
+RESULTS = Path(os.environ.get("RESULTS_DIR", ROOT / "data" / "results"))
+OUT = ROOT / "explore"
 
 # konfiguracje *_val uczą się na train_no_val, więc pełny las musi mieć to samo forest_data
 KEY = ["dataset", "seed", "forest_data"]
