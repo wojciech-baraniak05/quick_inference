@@ -54,7 +54,7 @@ def oob_votes(rf, X_train, n_prior=None, seed=0) -> IntArray
 ```
 Macierz `votes[n, i]` = ile drzew OOB dla próbki `n` głosuje na klasę `i`. Suma w wierszu
 to liczba drzew OOB dla próbki (ok. `0.37 T`), **nie** `T`. Używa [[#sample_rows]]
-i [[#oob_predictions]]. Wejście dla [[hyper#prior_from_votes]] / [[hyper#pair_prior]].
+i [[#oob_predictions]]. Wejście dla [[hyper#prior_from_votes]] / [[hyper#topk_prior]] / [[hyper#subset_priors]].
 
 ## oob_variance_stats
 ```python

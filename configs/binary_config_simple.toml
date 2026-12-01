@@ -37,7 +37,7 @@ max_depth = 5
 
 # ---------------------------------------------------------------------------
 # metody: każdy typ w wariancie podstawowym + po jednym wariancie calib = "val" i glee = true.
-# Warianty _pair pominięte: dla 2 klas dają te same predykcje co "full".
+# Warianty _top2 pominięte: dla 2 klas dają te same predykcje co "full".
 # ---------------------------------------------------------------------------
 [[methods]]
 type = "full_voting"                # odniesienie dla agree_full

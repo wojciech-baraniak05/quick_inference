@@ -6,7 +6,7 @@ import time
 from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Self
+from typing import Any, NamedTuple, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -14,8 +14,8 @@ from sklearn.ensemble import RandomForestClassifier
 
 from data_paths import ROOT, TABLE_DIR
 
-from .base import (MULTICLASS, BoolArray, IntArray, Multiclass,
-                   Order, SequentialPruning, check_choice, pi_tag, stop_pair, stop_pair_one)
+from .base import (BoolArray, IntArray, Multiclass, Order, SequentialPruning, check_multiclass,
+                   pi_tag, stop_top, stop_top_one, top_k)
 
 Votes = tuple[int, ...]         # liczba głosów na każdą klasę
 
@@ -25,23 +25,41 @@ def table_path(T: int, l: int, pi: float) -> Path:
 
 
 def table_shape(T: int, l: int) -> tuple[int, ...]:
-    """Kształt tablicy progów: indeks to głosy t_2 >= ... >= t_l klas poza liderem, a przy
-    t_1 >= t_2 >= ... i sumie <= T zawsze i * t_i <= T, więc t_i <= T // i."""
-    return tuple(T // i + 1 for i in range(2, l + 1))
+    """Kształt tablicy progów: k-ty rywal (k = 2..l, rywale malejąco) ma najwyżej T // k głosów,
+    bo lider i k - 1 rywali przed nim mają co najmniej tyle samo, a suma nie przekracza T."""
+    return tuple(T // k + 1 for k in range(2, l + 1))
 
 
-def sorted_rests(T: int, l: int) -> Iterator[tuple[int, ...]]:
-    """Malejące krotki (t_2, ..., t_l), dla których istnieje stan z liderem t_1 >= t_2
-    i sumą <= T, czyli 2 * t_2 + t_3 + ... + t_l <= T (tylko komórki tablicy osiągalne)."""
-    def extend(prefix: tuple[int, ...], upper: int, budget: int) -> Iterator[tuple[int, ...]]:
+def sorted_states(T: int, l: int) -> Iterator[Votes]:
+    """Krotki rywali (t_2 >= ... >= t_l), dla których istnieje lider t_1 >= t_2 z sumą <= T,
+    czyli 2 t_2 + t_3 + ... + t_l <= T: dokładnie komórki tablicy, które bywają czytane."""
+    def tail(prefix: Votes, budget: int) -> Iterator[Votes]:
         if len(prefix) == l - 1:
             yield prefix
             return
-        for t in range(min(upper, budget) + 1):
-            yield from extend(prefix + (t,), t, budget - t)
-    # budżet dla t_2 liczy też lidera (t_1 >= t_2), dalej tylko kolejne klasy
+        for t in range(min(prefix[-1], budget) + 1):
+            yield from tail(prefix + (t,), budget - t)
+
     for t2 in range(T // 2 + 1):
-        yield from extend((t2,), t2, T - 2 * t2)
+        yield from tail((t2,), T - 2 * t2)
+
+
+def fit_table(threshold: ArrayLike, T: int, l: int) -> IntArray:
+    """Tablica progów w kształcie table_shape(T, l). Gęsta tablica (T+1,)^(l-1) (stare pliki)
+    jest przycinana; poza pudełkiem są tylko komórki, których odczyt nigdy nie sięga."""
+    threshold = np.asarray(threshold)
+    box = table_shape(T, l)
+    if threshold.shape not in (box, (T + 1,) * (l - 1)):
+        raise ValueError(f"threshold table of shape {threshold.shape} does not fit T={T}, l={l} "
+                         f"(expected {box})")
+    return np.ascontiguousarray(threshold[tuple(slice(0, n) for n in box)])
+
+
+class IBTable(NamedTuple):
+    threshold: IntArray         # w kształcie table_shape(T, l)
+    pi: float
+    T: int
+    l: int
 
 
 @lru_cache(maxsize=None)
@@ -73,7 +91,7 @@ def generate_table(T: int, l: int, pi: float) -> Path:
     """Liczy tablicę progów i zapisuje ją do data/tablice/T{T}_L{l}_pi{pi*100}.npz."""
     start = time.perf_counter()
     threshold = np.full(table_shape(T, l), T + 1, dtype=np.min_scalar_type(T + 1))
-    for rest in sorted_rests(T, l):           # t_2 >= t_3 >= ... >= t_l
+    for rest in sorted_states(T, l):          # t_2 >= t_3 >= ... >= t_l
         for t1 in range(rest[0], T - sum(rest) + 1):
             if p_same((t1,) + rest, T) >= pi:
                 threshold[rest] = t1
@@ -96,30 +114,21 @@ def stop_ib_one(votes: Iterable[int], threshold: NDArray[np.integer[Any]]) -> bo
 
 
 @lru_cache(maxsize=None)
-def _load_npz(path: str) -> tuple[IntArray, float, int, int]:
+def _load_npz(path: str) -> IBTable:
     d = np.load(path)
-    return d["prog"], float(d["pi"]), int(d["T"]), int(d["l"])
+    T, l = int(d["T"]), int(d["l"])
+    return IBTable(fit_table(d["prog"], T, l), float(d["pi"]), T, l)
 
 
-def _table_file(table: str | Path, hint: str = "") -> str:
+def load_table(table: str | Path, hint: str = "") -> IBTable:
+    """(threshold, pi, T, l) z pliku .npz, progi w kształcie table_shape(T, l) (także ze starych,
+    gęstych plików); ścieżka względna jest liczona od data/tablice/."""
     path = TABLE_DIR / table                        # ścieżka bezwzględna zostaje bez zmian
     if not path.exists():
         # w komunikacie ścieżka względem repozytorium
         shown = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path
         raise FileNotFoundError(f"threshold table not found: {shown}{hint}")
-    return str(path)
-
-
-def load_table(table: str | Path, hint: str = "") -> tuple[IntArray, float]:
-    """(threshold, pi) z pliku .npz; ścieżka względna jest liczona od data/tablice/."""
-    threshold, pi, _, _ = _load_npz(_table_file(table, hint))
-    return threshold, pi
-
-
-def table_info(table: str | Path) -> tuple[int, int]:
-    """(T, l), dla których policzono tablicę z pliku .npz."""
-    _, _, T, l = _load_npz(_table_file(table))
-    return T, l
+    return _load_npz(str(path))
 
 
 def stop_ib(votes: IntArray, threshold: IntArray) -> BoolArray:
@@ -129,20 +138,22 @@ def stop_ib(votes: IntArray, threshold: IntArray) -> BoolArray:
 
 class IBPruning(SequentialPruning):
     """Stop, gdy klasa prowadząca wygra pełne głosowanie z prawdopodobieństwem >= pi.
-    multiclass="pair": przy wielu klasach tablica binarna dla lidera i drugiej klasy."""
+    multiclass=k ("pair" = 2): tablica dla k klas, czytana dla lidera i k - 1 najsilniejszych
+    rywali; pozostałe klasy są pomijane, więc liczba klas lasu nie jest ograniczona."""
 
     threshold: IntArray
+    k: int                      # liczba klas tablicy (l dla multiclass="full")
 
     def __init__(self, threshold: ArrayLike | None = None, pi: float | None = None,
                  table: str | Path | None = None, name: str | None = None,
                  order: Order = "fixed", seed: int | None = None,
                  multiclass: Multiclass = "full") -> None:
-        check_choice(type(self).__name__, "multiclass", multiclass, MULTICLASS)
+        check_multiclass(type(self).__name__, multiclass)
         self.multiclass = multiclass
-        self._table_for: tuple[int, int] | None = None     # (T, l) tablicy z pliku
+        self._table_Tl: tuple[int, int] | None = None   # (T, l) zapisane w pliku tablicy
         if table is not None:
-            threshold, pi = load_table(table)
-            self._table_for = table_info(table)
+            loaded = load_table(table)
+            threshold, pi, self._table_Tl = loaded.threshold, loaded.pi, (loaded.T, loaded.l)
         if threshold is None and pi is None:
             raise ValueError(f"{type(self).__name__}: give pi, table or threshold")
         self._threshold = None if threshold is None else np.asarray(threshold)
@@ -157,37 +168,35 @@ class IBPruning(SequentialPruning):
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
             y_val: ArrayLike | None = None) -> Self:
         super().fit(rf)
-        pair = self.multiclass == "pair"
-        l = 2 if pair else self.l                   # liczba klas, dla której jest tablica
-        regenerate = f"generate_table(T={self.T}, l={l}, pi={self.pi}) from methods.ib_pruning"
-        table_for = self._table_for
-        if self._threshold is not None:
-            self.threshold = self._threshold
-        else:                                       # tablica dobierana do rozmiaru lasu
+        k = top_k(self.multiclass, self.l)
+        self.k = l = self.l if k is None else k     # liczba klas, dla której jest tablica
+        # przy multiclass=k tablica jest dla min(k, l) klas
+        need = "" if k is None else f" (multiclass={self.multiclass!r} needs an l={l} table)"
+        if self._threshold is None:                 # tablica dobierana do rozmiaru lasu
             assert self.pi is not None
-            hint = "" if l == 2 else ' or set multiclass = "pair" (binary table)'
-            path = table_path(self.T, l, self.pi)
-            self.threshold = load_table(path, f"; create it with {regenerate}{hint}")[0]
-            table_for = table_info(path)
-        pair_hint = ' (multiclass="pair" needs an l=2 table)' if pair else ""
-        if table_for is not None and table_for != (self.T, l):
-            raise ValueError(f"{self.name}: table is for T={table_for[0]}, l={table_for[1]}, "
-                             f"forest has T={self.T}, l={self.l}{pair_hint}")
-        expected = table_shape(self.T, l)
-        if self.threshold.shape != expected:
-            old = self.threshold.shape == (self.T + 1,) * (l - 1)
-            raise ValueError(f"{self.name}: threshold table has shape {self.threshold.shape}, "
-                             f"forest with T={self.T}, l={l} needs {expected}{pair_hint}"
-                             + (f"; the table is in the old format (T+1)^(l-1), "
-                                f"recompute it with {regenerate}" if old else ""))
+            hint = "" if l == 2 else " or set a smaller multiclass (e.g. 2)"
+            loaded = load_table(
+                table_path(self.T, l, self.pi),
+                f"; create it with generate_table(T={self.T}, l={l}, pi={self.pi}) "
+                f"from methods.ib_pruning{hint}")
+            threshold, table_Tl = loaded.threshold, (loaded.T, loaded.l)
+        else:
+            threshold, table_Tl = self._threshold, self._table_Tl
+        # T i l tablicy z pliku: z kształtu pudełka nie da się ich odczytać (T = 100 i 101 dają
+        # ten sam kształt), tablica podana wprost jest sprawdzana tylko przez kształt
+        if table_Tl is not None and table_Tl != (self.T, l):
+            raise ValueError(f"{self.name}: table is for T={table_Tl[0]}, l={table_Tl[1]}, "
+                             f"forest has T={self.T}, l={self.l}{need}")
+        try:
+            # pudełko table_shape(T, k) wystarcza też dla k najsilniejszych z l klas: j-ty
+            # z nich ma najwyżej T // j głosów
+            self.threshold = fit_table(threshold, self.T, l)
+        except ValueError as e:
+            raise ValueError(f"{self.name}: {e}{need}") from None
         return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
-        if self.multiclass == "pair":
-            return stop_pair(votes, self.threshold)
-        return stop_ib(votes, self.threshold)
+        return stop_top(votes, self.threshold, self.k)
 
     def _stop_one(self, votes: IntArray) -> bool:
-        if self.multiclass == "pair":
-            return stop_pair_one(votes, self.threshold)
-        return stop_ib_one(votes, self.threshold)
+        return stop_top_one(votes, self.threshold, self.k)

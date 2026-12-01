@@ -14,6 +14,18 @@
 - Docs: `SKIP_EXISTING` in the config module note; `forest_memo` sharing in the HYPER,
   MARGIN, regression and own_reg notes; `glee_table` cache; `SklearnRF.predict_votes_*`.
 
+### Merge with `main`
+- IB tables: both branches stored them in the `t_k <= T/k` box. `main`'s implementation
+  (`24b0e25`, extended by `multiclass = k` in `031242c`) is kept, since taking this
+  branch's would have meant redoing `031242c`. The tables in `data/tablice/` already have
+  this shape. This branch's `sorted_rests` / `table_info` and the test rejecting dense
+  tables are dropped, because `main` crops dense tables on load.
+- HYPER / OWN: `main`'s `full` / `anonymous` / `identified` tables are computed through
+  `forest_memo`; the key adds the mode, `T` and `k`.
+- `configs/multiclass_config_params.toml`: `multiclass = 2` instead of `"pair"`, so the names
+  are `_top2` like in the other configs. `data/results/multiclass_params.parquet` was computed
+  before the merge and still has the `_pair` names.
+
 # Changes: parameter-study configs (2026-11-30)
 
 - `configs/binary_config_params.toml`, `configs/multiclass_config_params.toml` and
@@ -95,11 +107,13 @@ work that was repeated is gone.
 - Sorted votes with a sum `<= T` satisfy `i * t_i <= T`, so the threshold table now has shape
   `(T//2+1, T//3+1, ..., T//l+1)` instead of `(T+1,)^(l-1)` (`table_shape`), and
   `generate_table` loops only over rival tuples that some vote state can reach
-  (`sorted_rests`: `2 t_2 + t_3 + ... <= T`). The recursion (already sorting the rivals) is
+  (`2 t_2 + t_3 + ... <= T`). The recursion (already sorting the rivals) is
   unchanged. All tables in `data/tablice/` were recomputed; on every reachable cell they are
   identical to the old ones (`T501_L3_pi98`: 251 × 168 cells instead of 502 × 502).
-- `IBPruning.fit` checks `T` and `l` stored in the file and the shape `table_shape(T, l)`;
-  a table in the old format is rejected with a hint to recompute it.
+- `IBPruning.fit` checks `T` and `l` stored in the file and the shape `table_shape(T, l)`.
+- Superseded by the merge with `main` (2026-12-01): `main` had the same table format from
+  `24b0e25` (`sorted_states`, `fit_table`, `IBTable`), and its code was kept. Old dense
+  tables are cropped on load instead of being rejected.
 
 ### New option (own suggestion): GLEE with soft voting
 - **`Glee(voting="soft")`** (name suffix `_soft`, e.g. `GLEE_pi98_soft_rand`): `p̂` is the
@@ -145,6 +159,31 @@ work that was repeated is gone.
   and ranking).
   Non-default rankings now add a name suffix (`_acc`, `_norank`); default names are unchanged.
 
+# Changes: multi-class rule for k classes (2026-11-29)
+
+- `ib_pruning`, `hyper`, `own`: `multiclass` accepts an integer `k >= 2` besides `"full"`.
+  The stopping rule looks at the leader and its `k - 1` strongest rivals and ignores the
+  other classes (`base.stop_top`); with `l <= k` the table is for `l` classes. `"pair"` is
+  still accepted as `k = 2` and gives the same predictions, tables and stopping times as
+  before, but the default name suffix is now `_top{k}` for every fixed `k`, so the old
+  `*_pair` methods are named `*_top2` (`IB_pi98_top2`, `HYPER_pi98_top2_val`, ...). Old
+  result files keep the `_pair` names.
+- IB: table `T{T}_L{k}`; `k = l` gives the same results as `"full"`. `T51_L3_pi95.npz`
+  added for the tests.
+- `hyper`, `own`: new option `rivals` for `multiclass = k`.
+  - `"anonymous"` (default): one prior per leading class, rivals without identity (the
+    histogram is averaged over rival permutations; `topk_prior`, `topk_table`). For `k = 2`
+    this is exactly the old `pair_prior` / `pair_table` (replaced).
+  - `"identified"` (suffix `_id`): a separate prior and `hyper_table` for every subset of
+    `k` classes seen in the calibration votes; unseen subsets use the uniform-prior (IB)
+    table (`subset_priors`, `subset_tables`). With `k = l` it equals `"full"`. Slow: up to
+    `C(l, k)` tables instead of `l`, with as much memory.
+  - `MAX_CELLS` applies to `(T+1)^(k-1)`, so with 501 trees `k <= 3`.
+- GLEE (and the GLEE rule of `own`) stays a leader vs runner-up rule.
+- Configs: `multiclass = "pair"` → `multiclass = 2`; `*_top3` variants added to the
+  multi-class configs (`HYPER_pi98_top3_id` only in `multiclass_config_full.toml`).
+
+# Changes: correctness review (2026-11-28)
 
 A review of the methods against `classification_all.parquet` (21 datasets × 10 seeds) and
 new regression runs (8 datasets × 2 seeds, `max_depth` 5 and none). Defaults of the
@@ -179,6 +218,17 @@ literature methods are unchanged, except where the old behaviour was a bug.
   it does not.
 
 ### Performance
+- **IB threshold tables have shape `(T//2+1, T//3+1, …, T//l+1)` instead of `(T+1)^(l-1)`**
+  (`ib_pruning.table_shape`). Lookups index with sorted rival votes whose sum is at most `T`,
+  so the k-th rival has at most `T // k` votes (the bound from the paper); the rest of the
+  dense table was never read. Cells: 1.06 M → 45 k for `T = 101, l = 4`, 11 bn → 16 M for
+  `T = 101, l = 6`, 127 M → 5.3 M for `T = 501, l = 4`. `generate_table` now loops only over
+  reachable rival tuples (`sorted_states`), not over all of `(T+1)^(l-1)`; generation time
+  is unchanged (the recursion dominates). Thresholds are identical cell by cell (checked
+  against the old generator for `T = 51, 101` with `l = 3, 4` and `T = 501, l = 3`).
+  `load_table` returns `IBTable(threshold, pi, T, l)` and crops old dense files, so the files
+  in `data/tablice/` stay valid; `IBPruning.fit` checks `T`, `l` stored in the file, because
+  the box shape does not determine `T` (100 and 101 give the same shape for `l = 2, 3`).
 - **IB table generation keeps rivals sorted in every recursion step**
   (`ib_pruning.win_probability`). With the uniform prior the result does not depend on the
   order of classes 1..l-1, so permutations of a state now share one cache entry. States:

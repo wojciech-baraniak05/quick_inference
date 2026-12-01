@@ -23,8 +23,15 @@ aliases: [Pułapki]
    Przy `T = 501` IB z tablicą dla wszystkich klas działa tylko dla 2 i 3 klas (HYPER
    i OWN mają podobny limit: 2 mln komórek a priori). Dla 4+ klas metoda jest
    **pomijana z ostrzeżeniem** (`skip IB_pi98 on <zbiór> (shown once): threshold table not
-   found …`), a reszta benchmarku idzie dalej. Rozwiązanie: `multiclass = "pair"`
+   found …`), a reszta benchmarku idzie dalej. Rozwiązanie: `multiclass = 2` albo `3`
    ([[Opcje wspólne#multiclass]]) albo mniejsze `n_trees`.
+
+   `multiclass = k` ma te same limity, tylko dla `k` zamiast `l`: przy `T = 501` IB ma
+   w repozytorium tablice `L2` i `L3`, a `k >= 4` wymaga `generate_table` (czysty Python,
+   bardzo długo); HYPER i OWN przechodzą `k <= 3`. **`rivals = "identified"` (HYPER, OWN)
+   liczy się długo:** osobna tablica `hyper_table` dla każdego podzbioru `k` klas
+   obecnego w danych kalibracji, czyli do `C(l, k)` tablic zamiast `l` (20 klas, `k = 3`:
+   do 1140), i tyle samo pamięci ([[Opcje wspólne#rivals (HYPER, OWN)]]).
 
 3. **SUSY ma 5 mln wierszy.** Zbiór testowy to 1,5 mln próbek × 501 drzew × kilka metod ×
    kilka seedów. Najpierw ustaw jeden seed i sprawdź czas.
@@ -39,8 +46,9 @@ aliases: [Pułapki]
 
 6. **`pi` to nie zawsze gwarancja.** IB: w ramach modelu urny, dla każdej próbki.
    HYPER / OWN: średnio po próbkach (klasa rzadka może tracić). MARGINPI: zgodność
-   zmierzona na zbiorze kalibracyjnym (estymata punktowa); MARGIN z artykułu nie ma `pi`. `multiclass = "pair"`:
-   przybliżenie. Regresja: zakłada normalne i niezależne wyjścia drzew. Zawsze sprawdzaj
+   zmierzona na zbiorze kalibracyjnym (estymata punktowa); MARGIN z artykułu nie ma `pi`.
+   `multiclass = k < l` to przybliżenie (pomija klasy dalsze niż `k`-ta). Regresja:
+   zakłada normalne i niezależne wyjścia drzew. Zawsze sprawdzaj
    `agree_full` (i `agree_full_minclass`).
 
 7. **Prywatne API scikit-learn.** Indeksy bootstrapu (`rf._get_estimators_indices()`)

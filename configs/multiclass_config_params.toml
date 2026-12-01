@@ -49,10 +49,10 @@ max_depth = 5
 # metody: pi = 0.98 wszędzie. Każdy blok zmienia jeden parametr względem wariantu bazowego
 # metody i jest w trzech kolejnościach drzew: fixed, _shuf, _rand (seed = 0). MARGIN* nie
 # mają kolejności.
-# Warianty "full" (bez _pair): HYPER i OWN tylko do 3 klas przy 501 drzewach, więc liczą się
+# Warianty "full" (bez _top2): HYPER i OWN tylko do 3 klas przy 501 drzewach, więc liczą się
 # na multi_check, a na zbiorach z 4-5 klasami są pomijane z komunikatem; IB "full" ma tablice
 # T501_L3 i T501_L4, więc pomija tylko multi_noisy_labels (5 klas, brak T501_L5).
-# Warianty _pair (lider kontra druga klasa) liczą się na wszystkich zbiorach.
+# Warianty _top2 (lider kontra druga klasa) liczą się na wszystkich zbiorach.
 # ---------------------------------------------------------------------------
 
 [[methods]]
@@ -60,7 +60,7 @@ type = "full_voting"                # full_voting: odniesienie dla agree_full i 
 
 # --- IB pruning --------------------------------------------------------------------------
 
-# multiclass: "full" (tablica dla wszystkich klas) i "pair"
+# multiclass: "full" (tablica dla wszystkich klas) i 2 (lider i najsilniejszy rywal)
 [[methods]]
 type = "ib_pruning"                 # IB_pi98
 pi = 0.98
@@ -78,21 +78,21 @@ order = "random"
 seed = 0
 
 [[methods]]
-type = "ib_pruning"                 # IB_pi98_pair
+type = "ib_pruning"                 # IB_pi98_top2
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "ib_pruning"                 # IB_pi98_pair_shuf
+type = "ib_pruning"                 # IB_pi98_top2_shuf
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "ib_pruning"                 # IB_pi98_pair_rand
+type = "ib_pruning"                 # IB_pi98_top2_rand
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 order = "random"
 seed = 0
 
@@ -115,48 +115,48 @@ pi = 0.98
 order = "random"
 seed = 0
 
-# multiclass = "pair": wariant bazowy n_prior = 20000, smooth = 5, calib = "oob"
+# multiclass = 2: wariant bazowy n_prior = 20000, smooth = 5, calib = "oob"
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair
+type = "hyper"                      # HYPER_pi98_top2
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_shuf
+type = "hyper"                      # HYPER_pi98_top2_shuf
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_rand
+type = "hyper"                      # HYPER_pi98_top2_rand
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 order = "random"
 seed = 0
 
 # n_prior = 1000: a priori z mniejszej liczby próbek
 [[methods]]
 type = "hyper"
-name = "HYPER_pi98_pair_np1000"
+name = "HYPER_pi98_top2_np1000"
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 n_prior = 1000
 
 [[methods]]
 type = "hyper"
-name = "HYPER_pi98_pair_np1000_shuf"
+name = "HYPER_pi98_top2_np1000_shuf"
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 n_prior = 1000
 order = "shuffled"
 seed = 0
 
 [[methods]]
 type = "hyper"
-name = "HYPER_pi98_pair_np1000_rand"
+name = "HYPER_pi98_top2_np1000_rand"
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 n_prior = 1000
 order = "random"
 seed = 0
@@ -164,71 +164,71 @@ seed = 0
 # smooth = 0: a priori bez wygładzania
 [[methods]]
 type = "hyper"
-name = "HYPER_pi98_pair_sm0"
+name = "HYPER_pi98_top2_sm0"
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 smooth = 0
 
 [[methods]]
 type = "hyper"
-name = "HYPER_pi98_pair_sm0_shuf"
+name = "HYPER_pi98_top2_sm0_shuf"
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 smooth = 0
 order = "shuffled"
 seed = 0
 
 [[methods]]
 type = "hyper"
-name = "HYPER_pi98_pair_sm0_rand"
+name = "HYPER_pi98_top2_sm0_rand"
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 smooth = 0
 order = "random"
 seed = 0
 
 # prior_balance = "balanced": chroni klasy rzadkie (agree_full_minclass)
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_bal
+type = "hyper"                      # HYPER_pi98_top2_bal
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 prior_balance = "balanced"
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_bal_shuf
+type = "hyper"                      # HYPER_pi98_top2_bal_shuf
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 prior_balance = "balanced"
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_bal_rand
+type = "hyper"                      # HYPER_pi98_top2_bal_rand
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 prior_balance = "balanced"
 order = "random"
 seed = 0
 
 # calib = "val"
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_val
+type = "hyper"                      # HYPER_pi98_top2_val
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 calib = "val"
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_val_shuf
+type = "hyper"                      # HYPER_pi98_top2_val_shuf
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 calib = "val"
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair_val_rand
+type = "hyper"                      # HYPER_pi98_top2_val_rand
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 calib = "val"
 order = "random"
 seed = 0
@@ -358,95 +358,95 @@ lam = 0.5
 order = "random"
 seed = 0
 
-# multiclass = "pair", lam: 1 = HYPER, 0 = a priori jednostajne; wariant bazowy 0.5
+# multiclass = 2, lam: 1 = HYPER, 0 = a priori jednostajne; wariant bazowy 0.5
 [[methods]]
-type = "own"                        # OWN_lam0_pi98_pair
+type = "own"                        # OWN_lam0_pi98_top2
 pi = 0.98
 lam = 0.0
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "own"                        # OWN_lam0_pi98_pair_shuf
+type = "own"                        # OWN_lam0_pi98_top2_shuf
 pi = 0.98
 lam = 0.0
-multiclass = "pair"
+multiclass = 2
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "own"                        # OWN_lam0_pi98_pair_rand
+type = "own"                        # OWN_lam0_pi98_top2_rand
 pi = 0.98
 lam = 0.0
-multiclass = "pair"
+multiclass = 2
 order = "random"
 seed = 0
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_pair
+type = "own"                        # OWN_lam0.5_pi98_top2
 pi = 0.98
 lam = 0.5
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_pair_shuf
+type = "own"                        # OWN_lam0.5_pi98_top2_shuf
 pi = 0.98
 lam = 0.5
-multiclass = "pair"
+multiclass = 2
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_pair_rand
+type = "own"                        # OWN_lam0.5_pi98_top2_rand
 pi = 0.98
 lam = 0.5
-multiclass = "pair"
+multiclass = 2
 order = "random"
 seed = 0
 
 [[methods]]
-type = "own"                        # OWN_lam1_pi98_pair
+type = "own"                        # OWN_lam1_pi98_top2
 pi = 0.98
 lam = 1.0
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "own"                        # OWN_lam1_pi98_pair_shuf
+type = "own"                        # OWN_lam1_pi98_top2_shuf
 pi = 0.98
 lam = 1.0
-multiclass = "pair"
+multiclass = 2
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "own"                        # OWN_lam1_pi98_pair_rand
+type = "own"                        # OWN_lam1_pi98_top2_rand
 pi = 0.98
 lam = 1.0
-multiclass = "pair"
+multiclass = 2
 order = "random"
 seed = 0
 
 # glee = true
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_glee_pair
+type = "own"                        # OWN_lam0.5_pi98_glee_top2
 pi = 0.98
 lam = 0.5
 glee = true
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_glee_pair_shuf
+type = "own"                        # OWN_lam0.5_pi98_glee_top2_shuf
 pi = 0.98
 lam = 0.5
 glee = true
-multiclass = "pair"
+multiclass = 2
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_glee_pair_rand
+type = "own"                        # OWN_lam0.5_pi98_glee_top2_rand
 pi = 0.98
 lam = 0.5
 glee = true
-multiclass = "pair"
+multiclass = 2
 order = "random"
 seed = 0

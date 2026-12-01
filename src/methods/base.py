@@ -16,15 +16,17 @@ BoolArray = NDArray[np.bool_]
 Labels = NDArray[Any]                   # etykiety klas w typie rf.classes_
 Prediction = tuple[Labels, IntArray]    # (y_pred, n_used) dla macierzy próbek
 Order = Literal["fixed", "shuffled", "random"]
-Multiclass = Literal["full", "pair"]    # tablica dla wszystkich klas | lider kontra druga klasa
+# tablica dla wszystkich klas | k najsilniejszych klas: lider i k - 1 rywali ("pair" = 2)
+Multiclass = Literal["full", "pair"] | int
 Calib = Literal["oob", "val"]           # dane kalibracji: uczące out-of-bag | zbiór walidacyjny
 Task = Literal["classification", "regression"]
 Forest = RandomForestClassifier | RandomForestRegressor
 
 # przyrostki domyślnych nazw metod: parametr -> {wartość: przyrostek}; wartość domyślna nic
-# nie dodaje. Kolejność przyrostków w nazwie wybiera metoda (InferenceMethod._suffix)
+# nie dodaje. Kolejność przyrostków w nazwie wybiera metoda (InferenceMethod._suffix);
+# multiclass ma dowolne k, więc przyrostek daje mu funkcja multiclass_suffix
 NAME_SUFFIX: dict[str, dict[str, str]] = {
-    "multiclass": {"full": "", "pair": "_pair"},
+    "rivals": {"anonymous": "", "identified": "_id"},
     "smooth_mode": {"mean": "", "mass": "_mass"},
     "prior_balance": {"none": "", "balanced": "_bal"},
     "interval": {"wald": "", "exact": "_cp"},
@@ -36,7 +38,6 @@ NAME_SUFFIX: dict[str, dict[str, str]] = {
     "calibrate": {"oob": "", "normal": "_ncal", "none": "_nocal"},
 }
 ORDERS: tuple[Order, ...] = get_args(Order)
-MULTICLASS: tuple[Multiclass, ...] = get_args(Multiclass)
 CALIBS: tuple[Calib, ...] = get_args(Calib)
 
 
@@ -56,6 +57,35 @@ def check_pi(owner: str, pi: float, lower: float = 0.0, param: str = "pi") -> No
 def check_at_least(owner: str, param: str, value: float, minimum: float) -> None:
     if value < minimum:
         raise ValueError(f"{owner}: {param} must be >= {minimum}, got {value}")
+
+
+def check_multiclass(owner: str, value: object) -> None:
+    """multiclass: "full", "pair" albo liczba klas k >= 2 (lider i k - 1 rywali)."""
+    if value in ("full", "pair"):
+        return
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 2:
+        raise ValueError(f'{owner}: multiclass must be "full", "pair" or an integer k >= 2, '
+                         f"got {value!r}")
+
+
+def multiclass_k(multiclass: Multiclass) -> int | None:
+    """k z ustawienia multiclass ("pair" = 2); None dla "full"."""
+    if multiclass == "full":
+        return None
+    return 2 if multiclass == "pair" else int(multiclass)
+
+
+def top_k(multiclass: Multiclass, l: int) -> int | None:
+    """Liczba klas tablicy progów dla lasu o l klasach: None dla "full", inaczej min(k, l)."""
+    k = multiclass_k(multiclass)
+    return None if k is None else min(k, l)
+
+
+def multiclass_suffix(multiclass: Multiclass) -> str:
+    """Przyrostek nazwy: "full" nic, ustalone k (także "pair" = 2) -> _top{k}. Nie zależy od
+    liczby klas zbioru, więc metoda ma tę samą nazwę na wszystkich zbiorach."""
+    k = multiclass_k(multiclass)
+    return "" if k is None else f"_top{k}"
 
 
 def pi_tag(pi: float) -> str:
@@ -177,16 +207,38 @@ def forest_memo[V](rf: Forest, key: Hashable, compute: Callable[[], V]) -> V:
     return memo[key]
 
 
+def top_votes(votes: IntArray, k: int) -> IntArray:
+    """k największych liczb głosów każdego wiersza, malejąco: kolumna 0 to lider (n, k)."""
+    l = votes.shape[1]
+    if k < l:
+        votes = -np.partition(-votes, k - 1, axis=1)[:, :k]
+    return -np.sort(-votes, axis=1)
+
+
+def stop_top(votes: IntArray, threshold: IntArray, k: int) -> BoolArray:
+    """Reguła dla lidera i k - 1 najsilniejszych rywali: stop, gdy
+    t_1 >= threshold[t_2, ..., t_k] (rywale malejąco, pozostałe klasy pominięte)."""
+    if k == 2:
+        t = np.partition(votes, -2, axis=1)         # dwie ostatnie kolumny: t_2, t_1
+        return t[:, -1] >= threshold[t[:, -2]]
+    t = top_votes(votes, k)
+    return t[:, 0] >= threshold[tuple(t[:, 1:].T)]
+
+
+def stop_top_one(votes: IntArray, threshold: IntArray, k: int) -> bool:
+    """stop_top dla jednej próbki, votes ma kształt (l,)."""
+    t = np.sort(votes)[::-1]
+    return bool(t[0] >= threshold[tuple(t[1:k])])
+
+
 def stop_pair(votes: IntArray, threshold: IntArray) -> BoolArray:
-    """Reguła dla pary lider - druga klasa: stop, gdy t_1 >= threshold[t_2]."""
-    t = np.partition(votes, -2, axis=1)             # dwie ostatnie kolumny: t_2, t_1
-    return t[:, -1] >= threshold[t[:, -2]]
+    """Reguła dla pary lider - druga klasa: stop, gdy t_1 >= threshold[t_2] (stop_top, k = 2)."""
+    return stop_top(votes, threshold, 2)
 
 
 def stop_pair_one(votes: IntArray, threshold: IntArray) -> bool:
     """stop_pair dla jednej próbki, votes ma kształt (l,)."""
-    t = np.sort(votes)
-    return bool(t[-1] >= threshold[t[-2]])
+    return stop_top_one(votes, threshold, 2)
 
 
 class InferenceMethod:
@@ -214,7 +266,8 @@ class InferenceMethod:
 
     def _suffix(self, *params: str) -> str:
         """Przyrostki nazwy dla podanych parametrów, w tej kolejności (NAME_SUFFIX)."""
-        return "".join(NAME_SUFFIX[p][getattr(self, p)] for p in params)
+        return "".join(multiclass_suffix(getattr(self, p)) if p == "multiclass"
+                       else NAME_SUFFIX[p][getattr(self, p)] for p in params)
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,

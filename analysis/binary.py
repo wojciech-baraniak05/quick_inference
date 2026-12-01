@@ -298,7 +298,7 @@ if {"batch", "online"} <= set(MODES):
     title("share of runs with online predictions == batch prefix")
     display(prefix.groupby(level="method", sort=False).mean().rename("share").to_frame().T)
 
-# pary metod z identycznymi predykcjami we wszystkich przebiegach (np. *_pair dla 2 klas):
+# pary metod z identycznymi predykcjami we wszystkich przebiegach (np. *_top2 dla 2 klas):
 # w testach rangowych liczy się tylko pierwsza z pary (remis z samą sobą zaniża rangi)
 bq = raw[raw["mode"] == QUALITY_MODE].set_index([*KEY, "method"])["y_pred"]
 runs_q = bq.index.droplevel("method").unique()

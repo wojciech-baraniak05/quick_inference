@@ -16,11 +16,12 @@ from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, Margin
                      MarginWorstCase, Own, build_method, generate_table, ib_pruning)
 from methods.base import array_key, fast_trees, forest_memo
 from methods.glee import alpha_from_pi, default_min_votes, glee_table
-from methods.hyper import (MAX_CELLS, hyper_table, leader_weights, pair_prior, pair_table,
-                           prior_from_votes, smooth_valid, stop_hyper, stop_hyper_pair,
-                           uniform_prior)
-from methods.ib_pruning import (load_table, p_same, sorted_rests, stop_ib, stop_ib_one,
-                                table_shape)
+from methods.base import check_multiclass, stop_top, stop_top_one
+from methods.hyper import (MAX_CELLS, hyper_table, leader_weights, prior_from_votes, smooth_valid,
+                           stop_hyper, stop_hyper_subsets, stop_hyper_top, subset_keys,
+                           subset_priors, subset_tables, topk_prior, topk_table, uniform_prior)
+from methods.ib_pruning import (fit_table, load_table, p_same, sorted_states, stop_ib,
+                                stop_ib_one, table_shape)
 from methods.margin import (agreement_curve, calibration_predictions, margin_drop,
                             margin_stats, n_trees_for_agreement, n_trees_for_quantile,
                             n_trees_from_margin, trees_needed, vote_margin,
@@ -101,10 +102,11 @@ def test_ib_p_same_matches_beta_binomial(t0, t1, T_):
 def test_ib_stored_table_matches_regenerated(table_dir):
     """Plik z repozytorium jest tym, co liczy generate_table (zmiana rekurencji albo
     konwencji remisu rozjechałaby oba)."""
-    stored, pi = load_table(data_paths.TABLE_DIR / "T51_L2_pi95.npz")
-    fresh, pi_fresh = load_table(generate_table(51, 2, 0.95))
-    np.testing.assert_array_equal(fresh, stored)
-    assert pi == pi_fresh == 0.95
+    stored = load_table(data_paths.TABLE_DIR / "T51_L2_pi95.npz")   # plik gęsty, przycięty
+    fresh = load_table(generate_table(51, 2, 0.95))
+    np.testing.assert_array_equal(fresh.threshold, stored.threshold)
+    assert stored.pi == fresh.pi == 0.95
+    assert (stored.T, stored.l) == (fresh.T, fresh.l) == (51, 2)
 
 
 def test_ib_generated_table_is_minimal_threshold(table_dir):
@@ -112,51 +114,65 @@ def test_ib_generated_table_is_minimal_threshold(table_dir):
     a reguła jest monotoniczna w t1 (inaczej sam próg nie wystarczałby do decyzji).
     Tablica ma kształt (T//2+1, T//3+1): t_2 <= T/2, t_3 <= T/3."""
     T_, pi = 13, 0.9
-    threshold, _ = load_table(generate_table(T_, 3, pi))
-    assert threshold.shape == (T_ // 2 + 1, T_ // 3 + 1)
-    for t2, t3 in np.ndindex(threshold.shape):
-        ok = [t1 for t1 in range(t2, T_ - t2 - t3 + 1)
-              if t3 <= t2 and p_same((t1, t2, t3), T_) >= pi]
-        assert threshold[t2, t3] == (ok[0] if ok else T_ + 1)
-        if ok:
-            assert ok == list(range(ok[0], T_ - t2 - t3 + 1))
+    threshold = load_table(generate_table(T_, 3, pi)).threshold
+    assert threshold.shape == table_shape(T_, 3) == (7, 5)
+    for t2 in range(T_ // 2 + 1):
+        for t3 in range(min(t2, T_ // 3) + 1):
+            ok = [t1 for t1 in range(t2, T_ - t2 - t3 + 1) if p_same((t1, t2, t3), T_) >= pi]
+            assert threshold[t2, t3] == (ok[0] if ok else T_ + 1)
+            if ok:
+                assert ok == list(range(ok[0], T_ - t2 - t3 + 1))
 
 
-@pytest.mark.parametrize("T_", [12, 13])
-@pytest.mark.parametrize("l", [2, 3, 4])
-def test_ib_sorted_rests_are_exactly_reachable_cells(T_, l):
-    """generate_table liczy tylko krotki (t_2, ..., t_l) z jakiegoś stanu głosów (posortowane
-    malejąco, suma <= T) i wszystkie mieszczą się w table_shape, czyli t_i <= T // i."""
-    reachable = {t[1:] for t in product(range(T_ + 1), repeat=l)
-                 if sum(t) <= T_ and all(a >= b for a, b in zip(t, t[1:]))}
-    rests = list(sorted_rests(T_, l))
-    assert len(rests) == len(set(rests)) and set(rests) == reachable
-    shape = table_shape(T_, l)
-    assert all(r < n for rest in rests for r, n in zip(rest, shape))
+@pytest.mark.parametrize("T_, l", [(1, 2), (10, 2), (11, 3), (12, 3), (13, 4), (9, 5)])
+def test_ib_sorted_states_are_exactly_the_readable_cells(T_, l):
+    """sorted_states = posortowane krotki rywali z jakimkolwiek liderem t_1 >= t_2 i sumą <= T;
+    wszystkie mieszczą się w table_shape (t_k <= T // k)."""
+    states = list(sorted_states(T_, l))
+    expected = [rest for rest in product(range(T_ + 1), repeat=l - 1)
+                if list(rest) == sorted(rest, reverse=True) and rest[0] + sum(rest) <= T_]
+    assert sorted(states) == expected and len(states) == len(set(states))
+    box = table_shape(T_, l)
+    assert all(t < n for rest in states for t, n in zip(rest, box))
+    # każdy posortowany stan głosowania (także z liderem) indeksuje komórkę w pudełku
+    for votes in product(range(T_ + 1), repeat=l):
+        if sum(votes) <= T_:
+            rest = sorted(votes, reverse=True)[1:]
+            assert all(t < n for t, n in zip(rest, box))
 
 
-def test_ib_stop_reads_extreme_votes_inside_table(table_dir):
-    """Głosy na granicy t_i = T // i (np. równy podział) nie wychodzą poza przyciętą tablicę."""
-    threshold, _ = load_table(generate_table(T, 3, 0.95))
-    votes = np.array([[T // 3, T // 3, T // 3], [T // 2, T // 2, 0], [0, T // 2, T - T // 2],
-                      [T, 0, 0]])
-    assert stop_ib(votes, threshold).tolist() == [False, False, True, True]
-    assert [stop_ib_one(v, threshold) for v in votes] == [False, False, True, True]
+def test_ib_dense_table_cropped_to_box(three, table_dir):
+    """Stara gęsta tablica (T+1,)^(l-1) działa jak tablica w kształcie pudełka."""
+    T3 = 11
+    box = load_table(generate_table(T3, 3, 0.9)).threshold
+    dense = np.full((T3 + 1, T3 + 1), T3 + 1, dtype=box.dtype)
+    dense[: box.shape[0], : box.shape[1]] = box
+    np.testing.assert_array_equal(fit_table(dense, T3, 3), box)
+    np.testing.assert_array_equal(fit_table(box, T3, 3), box)
+    # las 3-klasowy: tablica gęsta podana wprost = tablica z pliku
+    path = generate_table(T, 3, 0.95)
+    from_file = IBPruning(table=path).fit(three.rf)
+    stored = load_table(path).threshold
+    dense = np.full((T + 1, T + 1), T + 1, dtype=stored.dtype)
+    dense[: stored.shape[0], : stored.shape[1]] = stored
+    direct = IBPruning(threshold=dense, pi=0.95).fit(three.rf)
+    assert direct.threshold.shape == table_shape(T, 3)
+    for a, b in zip(from_file.predict_batch(three.X_test), direct.predict_batch(three.X_test)):
+        np.testing.assert_array_equal(a, b)
 
 
-def test_ib_table_for_other_forest_rejected(binary, three):
+def test_ib_table_for_other_forest_rejected(binary, three, table_dir):
     with pytest.raises(ValueError, match="table is for T=501"):
-        IBPruning(table="T501_L2_pi98.npz").fit(binary.rf)
+        IBPruning(table=data_paths.TABLE_DIR / "T501_L2_pi98.npz").fit(binary.rf)
     with pytest.raises(ValueError, match="l=2"):        # tablica binarna, las 3-klasowy
-        IBPruning(table="T51_L2_pi95.npz").fit(three.rf)
-
-
-def test_ib_old_format_table_rejected(binary, table_dir):
-    """Tablica w dawnym formacie (T+1)^(l-1) -> błąd z podpowiedzią, żeby ją przeliczyć."""
-    with pytest.raises(ValueError, match="old format"):
-        IBPruning(threshold=np.full(T + 1, T + 1)).fit(binary.rf)
-    with pytest.raises(ValueError, match="needs"):
-        IBPruning(threshold=np.full(T // 2, T + 1)).fit(binary.rf)
+        IBPruning(table=data_paths.TABLE_DIR / "T51_L2_pi95.npz").fit(three.rf)
+    # T - 1 daje ten sam kształt pudełka co T: o odrzuceniu decyduje T zapisane w pliku
+    path = generate_table(T - 1, 2, 0.95)
+    assert table_shape(T - 1, 2) == table_shape(T, 2)
+    with pytest.raises(ValueError, match=f"table is for T={T - 1}"):
+        IBPruning(table=path).fit(binary.rf)
+    with pytest.raises(ValueError, match="does not fit"):    # zły kształt podany wprost
+        IBPruning(threshold=np.zeros(T), pi=0.95).fit(binary.rf)
 
 
 @pytest.mark.parametrize("order", ["fixed", "shuffled"])
@@ -236,7 +252,7 @@ def test_hyper_smoothing_keeps_prior_nonnegative_and_mass_mode_keeps_mass():
 
 def test_hyper_uniform_prior_table_equals_ib_table():
     """Jednostajne a priori = IB pruning: ta sama decyzja w każdym stanie głosowania."""
-    ib, pi = load_table("T51_L2_pi95.npz")
+    ib, pi, _, _ = load_table("T51_L2_pi95.npz")
     votes = all_vote_states(T, 2)
     assert len(votes) == 1325                       # liczba stanów z CHANGELOG.md
     np.testing.assert_array_equal(stop_hyper(votes, hyper_table(uniform_prior(T, 2), pi)),
@@ -258,11 +274,14 @@ def test_hyper_table_matches_brute_force_three_classes(sparse):
     np.testing.assert_array_equal(stop_hyper(votes, hyper_table(prior, pi)), expected)
 
 
-def test_hyper_pair_table_requires_strict_lead():
-    prior = pair_prior(np.random.default_rng(3).integers(0, 15, size=(300, 3)), T)
-    threshold = pair_table(prior, 0.9)
-    assert (threshold >= np.arange(T + 1) + 1).all()   # remis w głosach nigdy nie zatrzymuje
-    assert not stop_hyper_pair(np.array([[5, 5, 0], [0, 7, 7]]), threshold).any()
+@pytest.mark.parametrize("k", [2, 3])
+def test_hyper_topk_table_requires_strict_lead(k):
+    prior = topk_prior(np.random.default_rng(3).integers(0, 15, size=(300, 4)), T, k)
+    threshold = topk_table(prior, 0.9)
+    lead = np.indices(prior.shape[1:]).max(axis=0) + 1
+    assert (threshold >= lead).all()                # remis w głosach nigdy nie zatrzymuje
+    assert not stop_hyper_top(np.array([[5, 5, 0, 0], [0, 7, 7, 1], [9, 2, 9, 9]]),
+                              threshold, k).any()
 
 
 def test_hyper_fit_validates_calibration_data(binary):
@@ -304,7 +323,7 @@ def test_hyper_balanced_prior_protects_rare_class():
     bal = hyper_table(prior_from_votes(votes, T, balance="balanced"), 0.98)
     assert plain[0, 0] <= 1 < bal[0, 0]
     assert (bal[0] >= plain[0]).all()
-    pair_bal = pair_table(pair_prior(votes, T, balance="balanced"), 0.98)
+    pair_bal = topk_table(topk_prior(votes, T, 2, balance="balanced"), 0.98)
     assert pair_bal[0, 0] == bal[0, 0]              # dwie klasy: pair = full
 
 
@@ -777,3 +796,134 @@ def test_methods_share_calibration_results_of_one_forest(three):
     # wspólne wyniki są tylko do odczytu: metoda nie może ich zmienić innym metodom
     with pytest.raises(ValueError, match="read-only"):
         own.threshold[0] = 0
+
+
+# ---------------------------------------------------------------------------------------
+# multiclass = k: lider i k - 1 najsilniejszych rywali (base.py, ib_pruning.py, hyper.py)
+# ---------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("bad", [0, 1, True, "three", 2.0, "Pair"])
+def test_multiclass_rejects_bad_values(bad):
+    with pytest.raises(ValueError, match="multiclass"):
+        check_multiclass("X", bad)
+    with pytest.raises(ValueError, match="multiclass"):
+        IBPruning(pi=0.95, multiclass=bad)
+
+
+def test_multiclass_names_use_fixed_k():
+    assert IBPruning(pi=0.95, multiclass="pair").name == "IB_pi95_top2"
+    assert IBPruning(pi=0.95, multiclass=2).name == "IB_pi95_top2"
+    assert Hyper(pi=0.95, multiclass=3, order="random").name == "HYPER_pi95_top3_rand"
+    assert Hyper(pi=0.95, multiclass=3, rivals="identified").name == "HYPER_pi95_top3_id"
+    assert Own(pi=0.95, multiclass=4, calib="val").name == "OWN_lam0.5_pi95_top4_val"
+    with pytest.raises(ValueError, match="rivals"):
+        Hyper(pi=0.95, rivals="identified")         # "full" już rozróżnia wszystkie klasy
+    with pytest.raises(ValueError, match="rivals"):
+        Hyper(pi=0.95, multiclass=2, rivals="named")
+
+
+def test_stop_top_reads_leader_and_strongest_rivals():
+    ib3, _, _, _ = load_table("T51_L3_pi95.npz")
+    votes = all_vote_states(T, 4, s_max=24)
+    expected = [stop_ib_one(np.sort(v)[-3:], ib3) for v in votes]
+    np.testing.assert_array_equal(stop_top(votes, ib3, 3), expected)
+    assert [stop_top_one(v, ib3, 3) for v in votes[::37]] == expected[::37]
+    # k = l: to samo co pełna reguła IB, k = 2: dawna reguła pary
+    votes3 = all_vote_states(T, 3)
+    np.testing.assert_array_equal(stop_top(votes3, ib3, 3), stop_ib(votes3, ib3))
+    ib2, _, _, _ = load_table("T51_L2_pi95.npz")
+    t = np.sort(votes, axis=1)
+    np.testing.assert_array_equal(stop_top(votes, ib2, 2), t[:, -1] >= ib2[t[:, -2]])
+
+
+def test_ib_top_k_equals_full_when_k_is_l_and_stops_early_on_five(three, five):
+    full = IBPruning(pi=0.95).fit(three.rf).predict_batch(three.X_test)
+    top3 = IBPruning(pi=0.95, multiclass=3).fit(three.rf).predict_batch(three.X_test)
+    np.testing.assert_array_equal(full[0], top3[0])
+    np.testing.assert_array_equal(full[1], top3[1])
+    m = IBPruning(pi=0.95, multiclass=3).fit(five.rf)
+    assert m.threshold.shape == table_shape(T, 3)
+    _, n = check_batch_equals_online(m, five.X_test)
+    _, n2 = IBPruning(pi=0.95, multiclass=2).fit(five.rf).predict_batch(five.X_test)
+    assert n.mean() < T and (n >= n2).mean() > 0.9  # więcej rywali: ostrożniej niż para
+    with pytest.raises(FileNotFoundError, match="smaller multiclass"):
+        IBPruning(pi=0.95, multiclass=4).fit(five.rf)
+
+
+def test_topk_prior_by_hand_and_symmetric_in_rivals():
+    prior = topk_prior(np.array([[10, 2, 0]]), 12, 2, smooth=0)
+    assert prior[0, 2] == 1 and prior[1, 10] == 1   # c niejawna: indeks to głosy rywala
+    np.testing.assert_allclose(prior[2], 1 / 13)    # klasa bez próbek: jednostajny
+    votes = np.random.default_rng(4).integers(0, 9, size=(400, 5))
+    prior = topk_prior(votes, 20, 3)
+    np.testing.assert_allclose(prior, prior.transpose(0, 2, 1), atol=1e-15)
+    np.testing.assert_allclose(prior.sum(axis=(1, 2)), 1)
+    assert (prior[:, np.indices((21, 21)).sum(axis=0) > 20] == 0).all()
+
+
+def test_topk_table_matches_brute_force_three_classes():
+    T_, pi = 12, 0.9
+    rng = np.random.default_rng(6)
+    p = rng.random((3, T_ + 1, T_ + 1))
+    p[rng.random(p.shape) < 0.5] = 0
+    prior = p + p.transpose(0, 2, 1)                # rywale anonimowi: a priori symetryczne
+    prior[:, np.indices((T_ + 1, T_ + 1)).sum(axis=0) > T_] = 0
+    prior /= prior.sum(axis=(1, 2), keepdims=True)
+    votes = all_vote_states(T_, 3)
+    stop = stop_hyper_top(votes, topk_table(prior, pi), 3)
+    for v, s in zip(votes, stop):
+        c = int(v.argmax())
+        if (v == v[c]).sum() > 1:                   # remis: lider niewyznaczony, bez stopu
+            assert not s
+        else:                                       # urna rywale + c (ostatnia)
+            assert s == hyper_brute_force_stop(np.r_[np.delete(v, c), v[c]], prior[c], pi)
+
+
+def test_hyper_identified_equals_full_when_k_is_l(three):
+    full = fit_all(Hyper(pi=0.95), three)
+    ident = fit_all(Hyper(pi=0.95, multiclass=3, rivals="identified"), three)
+    np.testing.assert_array_equal(ident.subsets, [[0, 1, 2]])
+    np.testing.assert_array_equal(ident.threshold[0], full.threshold)
+    for a, b in zip(check_batch_equals_online(ident, three.X_test),
+                    full.predict_batch(three.X_test)):
+        np.testing.assert_array_equal(a, b)
+
+
+def test_hyper_identified_unseen_subset_is_ib():
+    ib3, pi, _, _ = load_table("T51_L3_pi95.npz")
+    table = subset_tables(np.zeros((0, T + 1, T + 1)), pi, T, 3)
+    votes = all_vote_states(T, 5, s_max=14)
+    np.testing.assert_array_equal(
+        stop_hyper_subsets(votes, table, np.zeros(0, dtype=np.int64), 3), stop_top(votes, ib3, 3))
+
+
+def test_subset_priors_keys_are_sorted_and_skip_chance_members():
+    votes = np.array([[5, 0, 3, 1], [0, 4, 4, 2], [6, 0, 0, 0], [1, 2, 0, 3]])
+    subsets, priors = subset_priors(votes, 10, 3, smooth=0)
+    np.testing.assert_array_equal(subsets, [[0, 1, 3], [0, 2, 3], [1, 2, 3]])  # bez [6,0,0,0]
+    keys = subset_keys(subsets, 4)
+    assert (np.diff(keys) > 0).all()
+    np.testing.assert_allclose(priors.sum(axis=(1, 2)), 1)
+
+
+@pytest.mark.parametrize("rivals", ["anonymous", "identified"])
+def test_hyper_top3_on_five_classes(five, rivals):
+    m = fit_all(Hyper(pi=0.95, multiclass=3, rivals=rivals), five)
+    y, n = check_batch_equals_online(m, five.X_test)
+    assert n.mean() < T
+    full = full_vote(five.rf, five.X_test)
+    np.testing.assert_array_equal(y[n == T], full[n == T])
+    own = fit_all(Own(pi=0.95, lam=1.0, multiclass=3, rivals=rivals), five)
+    np.testing.assert_array_equal(own.threshold, m.threshold)
+    # lam = 0: a priori jednostajne, czyli reguła IB dla k = 3 klas
+    a = fit_all(Own(pi=0.95, lam=0.0, multiclass=3, rivals=rivals), five).predict_batch(
+        five.X_test)
+    b = IBPruning(pi=0.95, multiclass=3).fit(five.rf).predict_batch(five.X_test)
+    np.testing.assert_array_equal(a[0], b[0])
+    np.testing.assert_array_equal(a[1], b[1])
+
+
+def test_hyper_top_k_too_many_states_rejected(five):
+    assert (T + 1) ** 4 > MAX_CELLS
+    with pytest.raises(ValueError, match="smaller multiclass"):
+        Hyper(pi=0.95, multiclass=5).fit(five.rf, five.X_train)

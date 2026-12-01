@@ -12,7 +12,7 @@ aliases: [Cheatsheet]
 | dopisać metodę bez liczenia reszty od nowa | `python testing.py <config> --resume` (albo `skip_existing = true`) |
 | zmienić zbiory / las / metody | edytuj `config.toml` ([[Konfiguracja]]) |
 | nową tablicę IB | `from methods import generate_table; generate_table(T, l, pi)` (z `src/`) |
-| badać zbiory z 4+ klasami | `multiclass = "pair"` w blokach `ib_pruning`, `hyper`, `own` |
+| badać zbiory z 4+ klasami | `multiclass = 2` (albo `3`) w blokach `ib_pruning`, `hyper`, `own` |
 | uruchomić regresję | `task = "regression"`, `datasets = ["generated/regression"]`, `out_file = "results/regression.parquet"` |
 | sprawdzić, czy metody dotrzymują `pi` | `python analysis/summary.py` (z katalogu głównego): `agree_full` i lista przebiegów z `agree_full < pi` |
 | porównać metody uczciwie | kilka `pi` / `k` na metodę, potem koszt przy tej samej zgodności ([[tradeoff]]) |

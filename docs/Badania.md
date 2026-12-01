@@ -12,7 +12,7 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | wpływ poziomu ufności | kilka bloków tej samej metody z różnym `pi` (0,9 / 0,95 / 0,98 / 0,99); dla IB najpierw wygeneruj tablice |
 | wpływ rozmiaru lasu | `forest.n_trees` (+ tablice IB dla nowego `T`); wyniki trafiają do tego samego pliku (kolumna `n_trees`) |
 | wpływ głębokości drzew | `forest.max_depth` (np. 5, 10, `"none"`); dla jednego zbioru `[forest.per_dataset.<zbiór>]` |
-| zbiory wieloklasowe | `datasets = ["generated/multiclass/…"]`; dla 4+ klas `multiclass = "pair"` |
+| zbiory wieloklasowe | `datasets = ["generated/multiclass/…"]`; dla 4+ klas `multiclass = 2` (albo `3`) |
 | duże / rzeczywiste dane | `datasets = ["real_data/binary"]`; uwaga na rozmiar SUSY ([[Ograniczenia]]) |
 | rzetelne czasy | `n_repeats = 3–5`, większe `n_online` |
 | out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` / `margin_pi` / `margin_wc` bez `calib` i z `calib = "val"` |

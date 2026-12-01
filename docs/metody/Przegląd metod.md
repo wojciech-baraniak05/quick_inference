@@ -29,13 +29,13 @@ względem oryginału → Czego się spodziewać → W kodzie**.
 
 | Metoda | `type` | Reguła stopu w jednym zdaniu | Liczba drzew | Dane do `fit` | Klasy | Źródło |
 |---|---|---|---|---|---|---|
-| [[Metoda IB pruning]] | `ib_pruning` | P(lider wygra pełne głosowanie) ≥ `pi` przy płaskim a priori | różna dla próbki | brak (tablica z pliku) | 2–3 (`pair`: dowolnie) | Hernández-Lobato i in., TPAMI 2009 |
-| [[Metoda HYPER]] | `hyper` | jak IB, ale a priori składu głosów szacowane z danych | różna | `X_train` (OOB) albo `X_val` | 2–3 (`pair`: dowolnie) | Soto i in., NIPS 2016 |
+| [[Metoda IB pruning]] | `ib_pruning` | P(lider wygra pełne głosowanie) ≥ `pi` przy płaskim a priori | różna dla próbki | brak (tablica z pliku) | 2–3 (`multiclass = k`: dowolnie) | Hernández-Lobato i in., TPAMI 2009 |
+| [[Metoda HYPER]] | `hyper` | jak IB, ale a priori składu głosów szacowane z danych | różna | `X_train` (OOB) albo `X_val` | 2–3 (`multiclass = k`: dowolnie) | Soto i in., NIPS 2016 |
 | [[Metoda GLEE]] | `glee` | dolna granica przedziału ufności dla odsetka głosów lidera > 0,5 (`voting = "soft"`: ze średnich prawdopodobieństw drzew, wariant własny) | różna, min. 15 | brak | dowolnie | Basilico i in. (COMET), ICDM 2011 |
 | [[Metoda MARGIN]] | `margin` | stała liczba `N*` najlepszych drzew z rankingu | **stała** | `X_train`, `y_train` (OOB) albo `X_val`, `y_val` | dowolnie | Barbareschi, Emmanuele, DSN-W 2025 |
 | [[Metoda MARGIN#Wariant własny: MARGINPI|MARGINPI]] | `margin_pi` | jak MARGIN, ale `N*` to najmniejsza liczba drzew rankingu ze zgodnością z pełnym lasem ≥ `pi` na kalibracji | **stała** | jak MARGIN | dowolnie | wariant własny |
 | [[Metoda MARGIN#Wariant własny: MARGINWC|MARGINWC]] | `margin_wc` | jak MARGIN, ale `N*` z pesymistycznego marginesu: decyzja ≥ `pi` próbek przetrwa dowolny podzbiór `N*` drzew (albo wzór `T(1 − μ + kσ)`) | **stała** | jak MARGIN | dowolnie | wariant własny |
-| [[Metoda własna OWN]] | `own` | HYPER z a priori zmieszanym z jednostajnym, opcjonalnie + GLEE | różna | jak HYPER | 2–3 (`pair`: dowolnie) | metoda własna (dokument projektu) |
+| [[Metoda własna OWN]] | `own` | HYPER z a priori zmieszanym z jednostajnym, opcjonalnie + GLEE | różna | jak HYPER | 2–3 (`multiclass = k`: dowolnie) | metoda własna (dokument projektu) |
 | [[Metody regresyjne]] | `ib_reg`, `glee_reg`, `own_reg` | średnia pełnego lasu z ufnością `pi` nie dalej niż `delta` od bieżącej | różna | `glee_reg`/`ib_reg`: OOB do kalibracji; `own_reg`: OOB | regresja | dokument projektu |
 
 Ustawienia wspólne dla wielu metod (kolejność drzew, reguła dla wielu klas, zbiór

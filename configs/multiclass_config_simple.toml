@@ -1,5 +1,5 @@
 # Szybkie sprawdzenie klasyfikacji wieloklasowej: jeden zbiór (multi_check, 3 klasy), jeden
-# seed, każda metoda w wariancie podstawowym i _pair. Do sprawdzenia, czy wszystko się liczy po
+# seed, każda metoda w wariancie podstawowym i _top2. Do sprawdzenia, czy wszystko się liczy po
 # zmianach w kodzie, nie do wniosków. Wyniki w osobnym pliku. Uruchomienie z src/:
 #   python testing.py ../configs/multiclass_config_simple.toml
 # podsumowanie z katalogu głównego:
@@ -37,8 +37,9 @@ max_depth = 5
 
 # ---------------------------------------------------------------------------
 # metody. multi_check ma 3 klasy, więc liczą się i warianty "full" (tablica IB T501_L3,
-# a priori HYPER / OWN do 3 klas), i _pair (lider kontra druga klasa); przy 3 klasach dają
-# różne predykcje.
+# a priori HYPER / OWN do 3 klas), i _top2 (lider kontra druga klasa); przy 3 klasach dają
+# różne predykcje. _top3 (lider i dwaj najsilniejsi rywale) przy 3 klasach: IB = full,
+# HYPER / OWN z anonimowymi rywalami różnią się od full.
 # ---------------------------------------------------------------------------
 [[methods]]
 type = "full_voting"                # odniesienie dla agree_full
@@ -48,18 +49,23 @@ type = "ib_pruning"                 # IB_pi98
 pi = 0.98
 
 [[methods]]
-type = "ib_pruning"                 # IB_pi98_pair
+type = "ib_pruning"                 # IB_pi98_top2
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
 type = "hyper"                      # HYPER_pi98
 pi = 0.98
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_pair
+type = "hyper"                      # HYPER_pi98_top2
 pi = 0.98
-multiclass = "pair"
+multiclass = 2
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top3: lider i dwaj najsilniejsi rywale
+pi = 0.98
+multiclass = 3
 
 [[methods]]
 type = "hyper"                      # HYPER_pi98_val
@@ -67,7 +73,7 @@ pi = 0.98
 calib = "val"
 
 [[methods]]
-type = "glee"                       # GLEE_pi98_rand (dowolna liczba klas, zawsze "pair")
+type = "glee"                       # GLEE_pi98_rand (dowolna liczba klas, zawsze lider kontra druga klasa)
 pi = 0.98
 
 [[methods]]
@@ -90,10 +96,10 @@ pi = 0.98
 lam = 0.5
 
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98_pair
+type = "own"                        # OWN_lam0.5_pi98_top2
 pi = 0.98
 lam = 0.5
-multiclass = "pair"
+multiclass = 2
 
 [[methods]]
 type = "own"                        # OWN_lam0.5_pi98_glee

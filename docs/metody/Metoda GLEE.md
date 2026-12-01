@@ -123,5 +123,5 @@ prawdopodobieństw odpytanych drzew, czyli to, co liczy `rf.predict` (`rf_sklear
 ## W kodzie
 
 - [[glee]] — `glee_table`, `soft_stop`, `default_min_votes`, `alpha_from_pi`, `Glee`
-- [[base#stop_pair]] — odczyt pary lider – druga klasa
+- [[base#stop_pair]] — odczyt pary lider – druga klasa ([[base#stop_top]] z `k = 2`)
 - Wykorzystywany też w [[Metoda własna OWN|OWN]] (`glee = true`) i [[Metody regresyjne|glee_reg]]
