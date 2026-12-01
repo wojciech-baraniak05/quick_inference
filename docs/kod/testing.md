@@ -10,12 +10,15 @@ Skrypt główny benchmarku. Nie ma funkcji — to sekwencja komórek `# %%` (mo�
 uruchamiać w VS Code). Uruchomienie z `src/`:
 
 ```powershell
-python testing.py ../configs/classification_all.toml
+python testing.py ../configs/binary_config_full.toml
+python testing.py ../configs/binary_config_full.toml --resume
 ```
 
 ## Komórka 1: wybór configu i importy
 - Jeśli pierwszy argument kończy się na `.toml`, trafia do `QI_CONFIG` **przed**
   `import config` (w VS Code `sys.argv` to argumenty jądra, stąd sprawdzanie rozszerzenia).
+- `--resume` w argumentach (albo `skip_existing = true` w configu) włącza pomijanie wierszy
+  już zapisanych w `out_file` (niżej).
 - Importuje [[config]], pakiet `benchmarking` i [[registry]].
 
 ## Komórka 2: walidacja i plan przebiegu
@@ -41,6 +44,8 @@ kalibracji, a lasowi `train_no_val` metody `calib = "val"`. Odniesienia idą do 
 
 ## Komórka 3: pętla główna
 ```
+suite = BenchmarkSuite(OUT_FILE)            # scala części przerwanego przebiegu
+stored = StoredRuns(OUT_FILE) jeśli resume
 dla każdego pliku:
     X, y = load_dataset(path, DROP_COLUMNS)
     forest = cfg.forest_params(path.stem)
@@ -49,28 +54,41 @@ dla każdego pliku:
         jeśli val_size > 0: drugi split X_train na (X_fit, X_val)
             z test_size = val_size / (1 - test_size)
         dla każdego lasu z FORESTS:
-            rf = train_forest(...)
+            metadata = {...}
             methods = build_methods(...)        # nowe instancje!
             [methods_for_forest(...)]
+            jeśli resume: bez metod, które mają w pliku wiersze dla wszystkich scenariuszy;
+                          nic nie zostało -> las pominięty (bez treningu)
+            rf = train_forest(...)
             m = ForestMethods(rf, [], X_f, y_f, X_v, y_v)
             m.add_method(...) dla każdej metody  # fit
             b = Benchmark(m, X_test, y_test, metadata, n_online, n_repeats, save_proba)
-            b.run(MODES); b.release(); suite.add(b)
+            b.run(MODES); b.release(); suite.add(b)   # część w <out_file>.parts/
+            log: czas całkowity, train, fit (suma), run, 3 najwolniejsze fity
 ```
 
 - **Nowe instancje metod dla każdego lasu** — `fit` dopasowuje tablice do `T` i `l`,
-  a kalibracja zależy od lasu.
+  a kalibracja zależy od lasu. Wyniki pośrednie wspólne dla metod jednego lasu
+  (predykcje out-of-bag i walidacyjne, ranking MARGIN, tablice HYPER, kalibracja regresji)
+  liczone są raz na las ([[base#forest_memo]]).
 - Błędy `ValueError` / `FileNotFoundError` w `add_method` (np. brak tablicy IB, za dużo
   stanów HYPER, `calib="val"` bez zbioru walidacyjnego) **pomijają metodę** z komunikatem
   pokazanym raz na parę (metoda, błąd).
 - Metadane przebiegu: `dataset, dataset_path, seed, task, n_trees, max_depth, test_size,
   val_size, drop_columns` (kolumny faktycznie pominięte w tym pliku), `forest_data, n_train,
   sklearn_soft_voting`, a do tego pochodzenie: `config` (ścieżka configu względem katalogu
-  głównego) i `git_rev` ([[storage#code_version]]) — razem z polami z [[benchmark#Benchmark — konstruktor]] stają się
-  kolumnami przebiegu w pliku ([[storage#run_columns]]).
+  głównego) i `git_rev` ([[storage#code_version]]) — razem z [[benchmark#run_settings]]
+  stają się kolumnami przebiegu w pliku ([[storage#run_columns]]).
+- **Wznawianie** (`--resume`, `skip_existing`): tożsamość przebiegu jest składana przed
+  treningiem z metadanych i [[benchmark#run_settings]] (`T = n_trees`, `l` = liczba klas
+  w `y_f`), a [[storage#StoredRuns]] mówi, które pary (metoda, scenariusz) już są w pliku.
+  Zastrzeżenia: [[Konfiguracja]].
+- Log lasu: `train` (trening), `fit` (suma `fit` metod, [[forest_methods#add_method]]),
+  `run` (pomiary i rozkład głosów) i trzy najwolniejsze `fit` — pokazuje, gdzie idzie czas.
 
 ## Komórka 4: zapis
-[[suite#save]] dopisuje przebiegi, których zapis w trakcie się nie udał. Metryki liczy się
-osobno: `python analysis/summary.py` ([[summary]]).
+[[suite#save]] scala części z `out_file` jednym zapisem. Gdy się nie uda (np. plik otwarty
+w innym programie), skrypt kończy się komunikatem, a części zostają do następnego
+uruchomienia. Metryki liczy się osobno: `python analysis/summary.py` ([[summary]]).
 
 Zobacz też: [[Architektura]].

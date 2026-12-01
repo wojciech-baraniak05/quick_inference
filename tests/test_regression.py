@@ -278,3 +278,38 @@ def test_own_regression_empirical_bayes(regression):
     assert 0 < m.nu0 and m.sigma0_2 > 0
     with pytest.raises(ValueError, match="nu0"):
         OwnRegression(delta_std=0.1, nu0="eb")
+
+
+def test_regression_variants_share_calibration(regression, monkeypatch):
+    """Warianty różniące się tylko kolejnością drzew liczą kalibrację pi_adj raz na las,
+    z tym samym wynikiem co obliczenie wprost; ścieżki out-of-bag są wspólne dla metod."""
+    import methods.own_regression as own_module
+    import methods.regression as reg_module
+    rf = RandomForestRegressor(n_estimators=T, max_depth=5, random_state=11)
+    rf.fit(regression.X_train, regression.y_train)
+    calls = {"worst": 0, "own": 0, "paths": 0}
+
+    def counted(name, fn):
+        def wrapper(*args, **kwargs):
+            calls[name] += 1
+            return fn(*args, **kwargs)
+        return wrapper
+
+    monkeypatch.setattr(reg_module, "worst_case_on_paths",
+                        counted("worst", reg_module.worst_case_on_paths))
+    monkeypatch.setattr(own_module, "own_level", counted("own", own_module.own_level))
+    monkeypatch.setattr(reg_module, "oob_paths", counted("paths", reg_module.oob_paths))
+    fit = (rf, regression.X_train, regression.y_train)
+    ib = IBRegression(pi=0.98, delta_std=0.05).fit(*fit)
+    ib_rand = IBRegression(pi=0.98, delta_std=0.05, order="random", seed=0).fit(*fit)
+    assert ib_rand.pi_adj == ib.pi_adj and calls["worst"] == 1
+    IBRegression(pi=0.95, delta_std=0.05).fit(*fit)         # inne pi: osobna kalibracja,
+    assert calls["worst"] == 2 and calls["paths"] == 1      # te same ścieżki
+    own = OwnRegression(pi=0.98, delta_std=0.05).fit(*fit)
+    own_rand = OwnRegression(pi=0.98, delta_std=0.05, order="random", seed=0).fit(*fit)
+    assert own_rand.pi_adj == own.pi_adj and calls["own"] == 1
+    # wynik z pamięci = obliczenie wprost, bez forest_memo
+    S, D = oob_paths(ib.outputs, T, standardize=True)
+    direct = worst_case_on_paths(0.98, lambda p: student_multiplier(T, p, ib.t_min), S, D,
+                                 scale_grid(ib.outputs, ib.delta))
+    assert ib.pi_adj == direct

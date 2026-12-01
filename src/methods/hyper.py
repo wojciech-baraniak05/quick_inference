@@ -10,8 +10,8 @@ from scipy.ndimage import uniform_filter
 from sklearn.ensemble import RandomForestClassifier
 
 from .base import (CALIBS, BoolArray, Calib, FloatArray, IntArray, Multiclass, Order,
-                   SequentialPruning, check_choice, check_multiclass, check_pi, pi_tag, top_k,
-                   top_votes)
+                   SequentialPruning, array_key, check_choice, check_multiclass, check_pi,
+                   forest_memo, pi_tag, top_k, top_votes)
 from .oob import oob_votes
 from .validation import val_votes
 
@@ -385,13 +385,17 @@ class Hyper(SequentialPruning):
             self.subsets, prior = subset_priors(votes, self.T, self.k, *args)
             self.keys = subset_keys(self.subsets, self.l)
         self.prior = self._adjust_prior(prior)
-        if mode == "full":
-            table = hyper_table(self.prior, self.pi)
-        elif mode == "anonymous":
-            table = topk_table(self.prior, self.pi)
-        else:
-            table = subset_tables(self.prior, self.pi, self.T, self.k)
-        self.threshold = self._adjust_threshold(table)
+
+        def table() -> IntArray:
+            if mode == "full":
+                return hyper_table(self.prior, self.pi)
+            if mode == "anonymous":
+                return topk_table(self.prior, self.pi)
+            return subset_tables(self.prior, self.pi, self.T, self.k)
+        # tablica zależy tylko od rodzaju, a priori i pi: warianty o tym samym a priori (np. OWN
+        # z glee i bez) dzielą jedną tablicę tego lasu
+        key = ("hyper_table", mode, self.pi, self.T, self.k, *array_key(self.prior))
+        self.threshold = self._adjust_threshold(forest_memo(rf, key, table))
         return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:

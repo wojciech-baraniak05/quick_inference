@@ -8,9 +8,9 @@ from numpy.typing import ArrayLike
 from scipy import optimize, stats
 from sklearn.ensemble import RandomForestRegressor
 
-from .base import FloatArray, Order, pi_tag
+from .base import FloatArray, Order, array_key, forest_memo, pi_tag
 from .calibration import (CALIB_ROWS, CALIB_SEED, CalibMode, Multiplier, calib_paths,
-                          calibrated_level, half_widths, oob_paths, spread, stop_error_rate)
+                          calibrated_level, half_widths, spread, stop_error_rate)
 from .oob import oob_variance_stats
 from .regression import SequentialRegression, student_multiplier
 
@@ -104,9 +104,18 @@ class OwnRegression(SequentialRegression):
     def _calibrated_pi(self) -> float:
         if self.nu0 == 0:                           # IBRegression: najgorszy przypadek po skali
             return self._worst_case_pi("student")
-        if self.calibrate == "normal":
-            S, D = scaled_normal_paths(self.T, self.variances)
-        else:
-            S, D = oob_paths(self.outputs, self.T, standardize=False)
-        return own_level(self.pi, lambda p: student_multiplier(self.T, p, self.t_min, self.nu0),
-                         S, D, self.nu0, self.sigma0_2, self.delta)
+
+        def level() -> float:
+            if self.calibrate == "normal":
+                S, D = scaled_normal_paths(self.T, self.variances)
+            else:
+                S, D = self._oob_paths(False)
+            return own_level(self.pi,
+                             lambda p: student_multiplier(self.T, p, self.t_min, self.nu0),
+                             S, D, self.nu0, self.sigma0_2, self.delta)
+        # raz na las dla tych samych parametrów i danych (np. wariant _rand dzieli wynik z
+        # wariantem o stałej kolejności)
+        data = self.variances if self.calibrate == "normal" else self.outputs
+        key = ("own_level", self.calibrate, self.pi, self.t_min, self.nu0, self.sigma0_2,
+               self.delta, *array_key(data))
+        return forest_memo(self.rf, key, level)

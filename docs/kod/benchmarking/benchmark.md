@@ -10,6 +10,15 @@ aliases: [benchmark.py]
 Zbiera **surowe** wyniki: predykcje, liczby odpytanych drzew i czasy. Metryk nie liczy
 (robi to [[metrics]]).
 
+## run_settings
+```python
+def run_settings(task, T, l, n_test, n_online, n_repeats) -> dict
+```
+Ustawienia przebiegu, które `Benchmark` dopisuje do metadanych: `task, T, l, n_test,
+n_online = min(n_online, n_test), n_repeats`. Osobna funkcja, bo [[testing]] z `--resume`
+składa z niej tożsamość przebiegu **przed** treningiem lasu ([[storage#StoredRuns]]); obie
+strony korzystają z tego samego kodu, więc nie mogą się rozjechać.
+
 ## Benchmark
 
 ### Benchmark — konstruktor
@@ -19,8 +28,8 @@ Benchmark(models: ForestMethods, X_test, y_test, metadata=None, n_online=500, n_
 ```
 - `n_online = min(n_online, n_test)`.
 - [[#_snapshot_methods]].
-- `metadata` z [[testing]] uzupełniana o `task, T, l, n_test, n_online, n_repeats,
-  methods, date` (ISO, z dokładnością do sekund).
+- `metadata` z [[testing]] uzupełniana o [[#run_settings]] (`task, T, l, n_test,
+  n_online, n_repeats`), `methods` i `date` (ISO, z dokładnością do sekund).
 - `save_proba` — czy `run` liczy też rozkład głosów (klasyfikacja, poza pomiarem czasu,
   [[forest_methods#run]]).
 - Puste słowniki wyników `Y_pred`, `N_used`, `times`, `proba` (klucz = scenariusz).

@@ -58,18 +58,32 @@ jako `None`, a `NaN != NaN` nie psuje porównania.
 def store_runs(path, frames) -> Path
 ```
 Dopisuje przebiegi ([[benchmark#to_frame]]) do pliku:
-1. Wczytuje istniejący plik (jeśli jest).
-2. Dla każdej nowej ramki (po kolei, późniejsza wygrywa): klucz = wszystkie kolumny
-   przebiegu z obu tabel + `mode` + `method`. Stare wiersze o tym samym kluczu są
-   **zastępowane**, pozostałe zostają — także metody, których nowy przebieg nie liczył,
-   i przebiegi z innymi ustawieniami (np. inne `max_depth`).
+1. Wczytuje istniejący plik (jeśli jest) — **raz**, niezależnie od liczby ramek.
+2. Klucz = wszystkie kolumny przebiegu ze wszystkich ramek + `mode` + `method`. Wiersz
+   zostaje, jeśli żadna późniejsza ramka (stary plik jest pierwszą) nie ma wiersza
+   o tym kluczu — to samo, co zastępowanie ramka po ramce (późniejsza wygrywa), ale bez
+   kopiowania tabeli przy każdej ramce. Pozostałe wiersze zostają — także metody, których
+   nowy przebieg nie liczył, i przebiegi z innymi ustawieniami (np. inne `max_depth`).
    Gdy nowa ramka ma kolumny przebiegu, których zapisane wiersze nie mają (plik ze starszej
    wersji benchmarku), `UserWarning`: takie wiersze liczą się jako inne przebiegi i zostają
    obok nowych, więc formaty lepiej trzymać w osobnych plikach (`out_file`).
 3. Brak czegokolwiek do zapisu → `ValueError`.
 4. Zapis do `<plik>.tmp` i atomowa podmiana (`replace`) — przerwany zapis nie psuje pliku.
 
-Wołane przez [[suite#save]].
+Wołane przez [[suite#save]] ze wszystkimi częściami przebiegu naraz.
+
+## StoredRuns
+```python
+StoredRuns(path)
+stored.has(run, mode, method) -> bool
+```
+Tożsamości wierszy zapisanych w pliku: czyta tylko kolumny przebiegu oraz `mode`
+i `method` (bez tablic, więc szybko nawet dla pliku setek MB). `has` mówi, czy wiersz
+o metadanych przebiegu `run` (jak `Benchmark.metadata`: listy, słowniki i kolumny spoza
+przebiegu, np. `config` i `git_rev`, są pomijane), scenariuszu i metodzie już jest — czyli
+czy `store_runs` by go zastąpił; brak kolumny liczy się jako `None`, jak tam. Brak pliku =
+pusty zbiór. Używane przez [[testing]] z `--resume` / `skip_existing`, z tożsamością
+złożoną przed treningiem lasu przez [[benchmark#run_settings]].
 
 ## Szczegóły implementacji
 
@@ -77,9 +91,9 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 
 ### Plik wyników
 
-`store_runs(path, frames)` czyta plik (jeśli jest), dla każdej ramki z `to_frame()` usuwa
-wiersze o tej samej tożsamości i dopisuje nowe, a potem zapisuje całość przez plik
-tymczasowy i podmianę. Tożsamość wiersza to wartości wszystkich kolumn przebiegu (spoza
+`store_runs(path, frames)` czyta plik (jeśli jest), usuwa wiersze, które mają odpowiednik
+o tej samej tożsamości w późniejszej ramce z `to_frame()`, dopisuje nowe, a potem zapisuje
+całość przez plik tymczasowy i podmianę. Tożsamość wiersza to wartości wszystkich kolumn przebiegu (spoza
 `ROW_COLS` i `ARRAY_COLS`, czyli `dataset`, `seed` i ustawienia) oraz `mode` i `method`;
 brak kolumny (starszy przebieg) liczy się jako `None`. Do kolumn przebiegu należą m.in.
 `dataset_path` (ścieżka zbioru względem `data/`), `test_size` i `drop_columns`, więc zmiana

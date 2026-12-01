@@ -208,6 +208,9 @@ w `_stop_batch` / `_stop_one`, więc `_adjust_threshold` nie jest dziś nigdzie 
    `prior = _adjust_prior(…)` z [[#prior_from_votes]] / [[#topk_prior]] /
    [[#subset_priors]] (ten ustawia też `subsets` i `keys`), potem
    `threshold = _adjust_threshold(…)` z [[#hyper_table]] / [[#topk_table]] / [[#subset_tables]].
+   Tablica jest liczona raz na las ([[base#forest_memo]], klucz: rodzaj, `pi`, `T`, `k`
+   i [[base#array_key]] a priori), więc warianty o tym samym a priori (np. [[own#Own]]
+   z `glee` i bez) dzielą jedną tablicę (tylko do odczytu).
 
 ### Hyper._stop_batch / _stop_one
 [[#stop_hyper]], [[#stop_hyper_top]] albo [[#stop_hyper_subsets]]; wersja skalarna liczy

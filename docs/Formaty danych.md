@@ -102,11 +102,15 @@ Szczegóły formatu: [[storage]].
 | `y_true`, `y_pred`, `n_used` | tablice, wartość na próbkę: prawdziwa etykieta, predykcja, liczba odpytanych drzew; w `online` pierwsze `n_online` próbek |
 | `y_proba`, `proba_classes` | rozkład głosów (tylko przy `save_proba = true`) |
 
-**Zapis.** Po każdym przebiegu (zbiór, seed) plik jest pisany od nowa przez plik
-tymczasowy i podmianę, więc przerwany benchmark zostawia policzone przebiegi. Nowy wiersz
+**Zapis.** Po każdym przebiegu (zbiór, seed, las) jego wiersze trafiają do pliku części
+w `<out_file>.parts/`, a na końcu wszystkie części są scalane z plikiem wyników jednym
+zapisem przez plik tymczasowy i podmianę ([[suite]]). Przerwany benchmark zostawia
+policzone przebiegi w częściach; następne uruchomienie z tym samym `out_file` najpierw je
+scala. Nowy wiersz
 zastępuje zapisany wiersz z tymi samymi ustawieniami przebiegu, scenariuszem i metodą;
 reszta zostaje. Przebiegi z innymi ustawieniami dopisują się obok, a metoda dodana później
-dołącza do zapisanych przebiegów tego samego zbioru i seeda. Nie ma wznawiania. Plik
+dołącza do zapisanych przebiegów tego samego zbioru i seeda. Z `--resume`
+(`skip_existing`) metody już zapisane nie są liczone ponownie ([[Konfiguracja]]). Plik
 starszej wersji benchmarku nie ma części kolumn przebiegu — nowe wiersze nie zastąpią wtedy
 starych, tylko dopiszą się obok (`UserWarning`); lepiej podać nowy `out_file`.
 

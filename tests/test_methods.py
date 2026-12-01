@@ -14,7 +14,7 @@ from sklearn.ensemble import RandomForestClassifier
 import data_paths
 from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
                      MarginWorstCase, Own, build_method, generate_table, ib_pruning)
-from methods.base import fast_trees
+from methods.base import array_key, fast_trees, forest_memo
 from methods.glee import alpha_from_pi, default_min_votes, glee_table
 from methods.base import check_multiclass, stop_top, stop_top_one
 from methods.hyper import (MAX_CELLS, hyper_table, leader_weights, prior_from_votes, smooth_valid,
@@ -26,7 +26,8 @@ from methods.margin import (agreement_curve, calibration_predictions, margin_dro
                             margin_stats, n_trees_for_agreement, n_trees_for_quantile,
                             n_trees_from_margin, trees_needed, vote_margin,
                             votes_from_predictions)
-from methods.oob import oob_votes, sample_rows
+from methods.oob import oob_predictions, oob_votes, sample_rows
+from methods.validation import val_predictions, val_votes
 
 
 # ---------------------------------------------------------------------------------------
@@ -110,7 +111,8 @@ def test_ib_stored_table_matches_regenerated(table_dir):
 
 def test_ib_generated_table_is_minimal_threshold(table_dir):
     """threshold[rest] = najmniejsze t1 >= t2, przy którym p_same >= pi (T + 1: brak),
-    a reguła jest monotoniczna w t1 (inaczej sam próg nie wystarczałby do decyzji)."""
+    a reguła jest monotoniczna w t1 (inaczej sam próg nie wystarczałby do decyzji).
+    Tablica ma kształt (T//2+1, T//3+1): t_2 <= T/2, t_3 <= T/3."""
     T_, pi = 13, 0.9
     threshold = load_table(generate_table(T_, 3, pi)).threshold
     assert threshold.shape == table_shape(T_, 3) == (7, 5)
@@ -444,6 +446,59 @@ def test_glee_random_order_reproducible_and_agrees_with_full(binary):
     assert (a[0] == full).mean() >= 0.93
 
 
+def test_glee_soft_name_and_exact_rejected():
+    assert Glee(pi=0.98, voting="soft").name == "GLEE_pi98_soft_rand"
+    with pytest.raises(ValueError, match="exact"):
+        Glee(voting="soft", interval="exact")
+    with pytest.raises(ValueError, match="voting"):
+        Glee(voting="mean")
+
+
+@pytest.mark.parametrize("order", ["fixed", "random"])
+def test_glee_soft_equals_hard_for_one_hot_trees(binary, order):
+    """Drzewa bez ograniczenia głębokości mają czyste liście (prawdopodobieństwa 0/1), więc
+    przy 2 klasach soft voting to dokładnie głosy: ta sama reguła i te same wyniki."""
+    rf = RandomForestClassifier(n_estimators=T, random_state=0).fit(binary.X_train,
+                                                                    binary.y_train)
+    hard = Glee(pi=0.95, order=order).fit(rf).predict_batch(binary.X_test)
+    soft = Glee(pi=0.95, order=order, voting="soft").fit(rf).predict_batch(binary.X_test)
+    np.testing.assert_array_equal(hard[0], soft[0])
+    np.testing.assert_array_equal(hard[1], soft[1])
+
+
+def test_glee_soft_two_classes_matches_formula(binary):
+    """2 klasy: stop po n drzewach, gdy p - z s / sqrt(n) * fpc > 0.5, gdzie p to średnie
+    prawdopodobieństwo lidera, a s^2 wariancja z próby (dzielnik n); liczone wprost
+    z DecisionTreeClassifier.predict_proba, niezależnie od FastTree."""
+    m = Glee(pi=0.95, order="fixed", voting="soft").fit(binary.rf)
+    y, n = m.predict_batch(binary.X_test)
+    proba = np.stack([e.predict_proba(binary.X_test) for e in binary.rf.estimators_])
+    z = norm.ppf(0.95)
+    for i in range(len(y)):
+        expected = T
+        for k in range(15, T + 1):
+            p = proba[:k, i, :]
+            lead = int(p.mean(axis=0).argmax())
+            delta = z * p[:, lead].std() / math.sqrt(k)
+            if k > 0.05 * T:
+                delta *= math.sqrt((T - k) / (T - 1))
+            if p[:, lead].mean() - delta > 0.5:
+                expected = k
+                break
+        assert n[i] == expected
+        assert y[i] == binary.rf.classes_[proba[:n[i], i, :].mean(axis=0).argmax()]
+
+
+@pytest.mark.parametrize("order", ["fixed", "shuffled"])
+def test_glee_soft_batch_equals_online_and_proba(three, order):
+    m = Glee(pi=0.95, order=order, seed=2, voting="soft").fit(three.rf)
+    y, n = check_batch_equals_online(m, three.X_test)
+    assert n.min() >= 15 and n.mean() < T
+    proba = m.predict_proba_batch(three.X_test)
+    np.testing.assert_allclose(proba.sum(axis=1), 1)
+    np.testing.assert_array_equal(three.rf.classes_[proba.argmax(axis=1)], y)
+
+
 # ---------------------------------------------------------------------------------------
 # Margines (margin.py)
 # ---------------------------------------------------------------------------------------
@@ -673,6 +728,74 @@ def test_own_glee_variant_stops_at_first_of_both_rules(request, case, multiclass
     _, n_glee = glee.predict_batch(c.X_test)
     _, n = check_batch_equals_online(merged, c.X_test)
     np.testing.assert_array_equal(n, np.minimum(n_plain, n_glee))
+
+
+# ---------------------------------------------------------------------------------------
+# forest_memo: wyniki pośrednie wspólne dla metod jednego lasu
+# ---------------------------------------------------------------------------------------
+
+def test_forest_memo_computes_once_per_forest_and_key(binary):
+    rf = RandomForestClassifier(n_estimators=5, random_state=0).fit(binary.X_train,
+                                                                     binary.y_train)
+    calls = []
+
+    def compute():
+        calls.append(1)
+        return np.arange(3), [np.ones(2)]
+
+    first = forest_memo(rf, ("k", 1), compute)
+    assert forest_memo(rf, ("k", 1), compute) is first and len(calls) == 1
+    # tylko do odczytu, także w zagnieżdżonych listach i krotkach
+    assert not first[0].flags.writeable and not first[1][0].flags.writeable
+    forest_memo(rf, ("k", 2), compute)                      # inny klucz
+    forest_memo(binary.rf, ("k", 1), compute)               # inny las
+    assert len(calls) == 3
+    rf.fit(binary.X_train, binary.y_train)                  # ponowne uczenie: nowe estimators_
+    forest_memo(rf, ("k", 1), compute)
+    assert len(calls) == 4
+
+
+def test_array_key_depends_on_content_shape_and_dtype():
+    a = np.arange(6, dtype=np.int64)
+    assert array_key(a) == array_key(a.copy())
+    assert array_key(a) != array_key(a.reshape(2, 3))
+    assert array_key(a) != array_key(a.astype(np.int32))
+    b = a.copy()
+    b[0] = 9
+    assert array_key(a) != array_key(b)
+
+
+def test_calibration_shares_oob_and_val_predictions(three):
+    rows = sample_rows(three.rf, three.X_train, 200)
+    first = oob_predictions(three.rf, three.X_train, rows)
+    assert oob_predictions(three.rf, three.X_train, rows) is first
+    assert oob_predictions(three.rf, three.X_train, rows[:-1]) is not first   # inne wiersze
+    # zbiór walidacyjny: val_votes = głosowanie wprost, val_predictions z tej samej macierzy
+    votes = val_votes(three.rf, three.X_val)
+    expected = np.stack([(tree_index_predictions(three.rf, three.X_val) == c).sum(axis=0)
+                         for c in range(len(three.rf.classes_))], axis=1)
+    np.testing.assert_array_equal(votes, expected)
+    pred, y = val_predictions(three.rf, three.X_val, three.y_val)
+    np.testing.assert_array_equal(votes_from_predictions(pred, len(three.rf.classes_)), votes)
+    assert val_predictions(three.rf, three.X_val, three.y_val)[0] is pred
+
+
+def test_methods_share_calibration_results_of_one_forest(three):
+    # OWN z regułą GLEE i bez: to samo a priori, więc ta sama tablica progów HYPER
+    own, own_glee = (Own(pi=0.95, lam=0.5, glee=g).fit(three.rf, three.X_train, three.y_train)
+                     for g in (False, True))
+    assert own_glee.threshold is own.threshold
+    np.testing.assert_array_equal(own.threshold, hyper_table(own.prior, own.pi))
+    # MARGIN i MARGINPI na tym samym zbiorze kalibracyjnym: jeden ranking drzew
+    margin = MarginEarlyStop(k=0.0).fit(three.rf, three.X_train, three.y_train)
+    margin_pi = MarginPi(pi=0.95).fit(three.rf, three.X_train, three.y_train)
+    assert margin_pi.ranking_order is margin.ranking_order
+    margin_val = MarginEarlyStop(k=0.0, calib="val").fit(three.rf, three.X_train, three.y_train,
+                                                         three.X_val, three.y_val)
+    assert margin_val.ranking_order is not margin.ranking_order
+    # wspólne wyniki są tylko do odczytu: metoda nie może ich zmienić innym metodom
+    with pytest.raises(ValueError, match="read-only"):
+        own.threshold[0] = 0
 
 
 # ---------------------------------------------------------------------------------------

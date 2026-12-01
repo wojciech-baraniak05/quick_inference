@@ -8,7 +8,8 @@ aliases: [Cheatsheet]
 | Chcę… | Zrób |
 |---|---|
 | uruchomić benchmark | `cd src`, `python testing.py` |
-| uruchomić inny config | `python testing.py ../configs/classification_all.toml` albo zmienna `QI_CONFIG` |
+| uruchomić inny config | `python testing.py ../configs/binary_config_full.toml` albo zmienna `QI_CONFIG` |
+| dopisać metodę bez liczenia reszty od nowa | `python testing.py <config> --resume` (albo `skip_existing = true`) |
 | zmienić zbiory / las / metody | edytuj `config.toml` ([[Konfiguracja]]) |
 | nową tablicę IB | `from methods import generate_table; generate_table(T, l, pi)` (z `src/`) |
 | badać zbiory z 4+ klasami | `multiclass = 2` (albo `3`) w blokach `ib_pruning`, `hyper`, `own` |

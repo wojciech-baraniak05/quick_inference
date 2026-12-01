@@ -77,8 +77,18 @@ type = "glee"                       # GLEE_pi98_rand (dowolna liczba klas, zawsz
 pi = 0.98
 
 [[methods]]
+type = "glee"                       # GLEE_pi98_soft_rand: soft voting (sugestia własna)
+pi = 0.98
+voting = "soft"
+
+[[methods]]
 type = "margin"                     # MARGIN_k0
 k = 0.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm: poprawiony wzór T(1 - mu + k sigma)
+rule = "normal"
+k = 2.0
 
 [[methods]]
 type = "own"                        # OWN_lam0.5_pi98

@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 from numpy.typing import NDArray
 
 # kolumny, które zmieniają się w obrębie przebiegu (date też: metoda może być policzona
@@ -31,6 +32,44 @@ def run_columns(df: pd.DataFrame) -> list[str]:
     PROBA_COLS i PROVENANCE_COLS."""
     other = ROW_COLS + ARRAY_COLS + PROBA_COLS + PROVENANCE_COLS
     return [c for c in df.columns if c not in other]
+
+
+def _is_run_value(key: str, value: object) -> bool:
+    """Czy pozycja metadanych przebiegu trafia do pliku jako kolumna przebiegu: listy
+    i słowniki nie trafiają (Benchmark.to_frame), a kolumny ROW_COLS i inne nie są
+    kolumnami przebiegu (run_columns)."""
+    other = ROW_COLS + ARRAY_COLS + PROBA_COLS + PROVENANCE_COLS
+    return key not in other and not isinstance(value, (list, dict))
+
+
+class StoredRuns:
+    """Tożsamości wierszy zapisanych w pliku wyników (bez kolumn tablicowych, więc odczyt jest
+    szybki nawet dla dużego pliku): has() mówi, czy wiersz o danych ustawieniach przebiegu,
+    scenariuszu i metodzie już jest, czyli czy store_runs by go zastąpił. Do pomijania
+    policzonych metod (testing.py --resume)."""
+
+    def __init__(self, path: str | Path) -> None:
+        path = Path(path)
+        self.table = pd.DataFrame(columns=["mode", "method"])
+        if path.exists():
+            names = pq.read_schema(path).names
+            cols = [c for c in names if _is_run_value(c, None)] + ["mode", "method"]
+            self.table = pd.read_parquet(path, columns=cols)
+        self._ids: dict[tuple[str, ...], set[tuple[object, ...]]] = {}
+
+    def __len__(self) -> int:
+        return len(self.table)
+
+    def has(self, run: Mapping[str, Any], mode: str, method: str) -> bool:
+        """run: metadane przebiegu (jak Benchmark.metadata; listy, słowniki i kolumny spoza
+        przebiegu, np. config i git_rev, są pomijane). Brak kolumny liczy się jako None, jak
+        w store_runs."""
+        run = {k: v for k, v in run.items() if _is_run_value(k, v)}
+        cols = tuple(sorted({*run_columns(self.table), *run}))
+        if cols not in self._ids:
+            self._ids[cols] = set(_row_ids(self.table, [*cols, "mode", "method"]))
+        row = pd.DataFrame([{**run, "mode": mode, "method": method}])
+        return _row_ids(row, [*cols, "mode", "method"])[0] in self._ids[cols]
 
 
 def code_version(root: str | Path) -> str | None:
@@ -81,21 +120,34 @@ def _row_ids(df: pd.DataFrame, cols: list[str]) -> list[tuple[object, ...]]:
 def store_runs(path: str | Path, frames: Iterable[pd.DataFrame]) -> Path:
     """Dopisuje przebiegi (Benchmark.to_frame()) do pliku Parquet. Wiersz zastępuje zapisany
     wiersz o tych samych ustawieniach przebiegu (dataset, seed, n_trees...; bez date),
-    scenariuszu i metodzie. Pozostałe wiersze zostają, także metody, których nowy przebieg
-    nie liczył. Zapis przez plik tymczasowy i podmianę."""
+    scenariuszu i metodzie; z kilku nowych ramek o tej samej tożsamości wygrywa późniejsza.
+    Pozostałe wiersze zostają, także metody, których nowy przebieg nie liczył. Plik jest
+    czytany i zapisywany raz, niezależnie od liczby ramek; zapis przez plik tymczasowy
+    i podmianę."""
     path = Path(path)
-    table = pd.read_parquet(path) if path.exists() else None
-    for new in frames:                              # po kolei: późniejszy wygrywa
-        if table is not None:
-            _warn_new_columns(table, new)
-            cols = [*sorted({*run_columns(table), *run_columns(new)}), "mode", "method"]
-            replaced = set(_row_ids(new, cols))
-            table = table[[row not in replaced for row in _row_ids(table, cols)]]
-        table = new if table is None else pd.concat([table, new], ignore_index=True)
-    if table is None:
+    new = list(frames)
+    if not new:
         raise ValueError("store_runs: no runs to store")
+    table = pd.read_parquet(path) if path.exists() else None
+    if table is not None:
+        for frame in new:
+            _warn_new_columns(table, frame)
+    parts = ([table] if table is not None else []) + new
+    # brak kolumny w ramce liczy się jako None, więc suma kolumn wszystkich ramek nie zmienia
+    # porównania dwóch ramek, które którejś z tych kolumn nie mają
+    cols = [*sorted({c for f in parts for c in run_columns(f)}), "mode", "method"]
+    # od końca: wiersz zostaje, jeśli żadna późniejsza ramka nie ma wiersza o tej tożsamości
+    # (to samo, co zastępowanie ramka po ramce, ale bez kopiowania tabeli przy każdej ramce)
+    seen: set[tuple[object, ...]] = set()
+    kept: list[pd.DataFrame] = []
+    for frame in reversed(parts):
+        ids = _row_ids(frame, cols)
+        kept.append(frame[[row not in seen for row in ids]])
+        seen.update(ids)
+    # ramki w całości zastąpione pomijamy (pandas ostrzega przy łączeniu pustych ramek)
+    out = pd.concat([f for f in kept[::-1] if len(f)] or kept[:1], ignore_index=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    table.to_parquet(tmp, index=False, compression="zstd")
+    out.to_parquet(tmp, index=False, compression="zstd")
     tmp.replace(path)
     return path

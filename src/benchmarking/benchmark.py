@@ -14,6 +14,15 @@ from .forest_methods import ForestMethods
 from .modes import SUPPORTED_MODES, Mode, check_modes
 
 
+def run_settings(task: Task, T: int, l: int, n_test: int, n_online: int,
+                 n_repeats: int) -> dict[str, Any]:
+    """Ustawienia przebiegu, które Benchmark dopisuje do metadanych (kolumny przebiegu w pliku
+    wyników). Osobno, żeby tożsamość przebiegu dało się złożyć przed treningiem lasu
+    (testing.py --resume, StoredRuns)."""
+    return {"task": task, "T": T, "l": l, "n_test": n_test,
+            "n_online": min(n_online, n_test), "n_repeats": n_repeats}
+
+
 class Benchmark:
     """Uruchamia metody z ForestMethods w wybranych scenariuszach i zbiera surowe wyniki:
     predykcje, liczby odpytanych drzew i czasy. Metryk nie liczy (to robi analysis/)."""
@@ -38,9 +47,8 @@ class Benchmark:
         self._snapshot_methods(models)
         self.metadata: dict[str, Any] = dict(metadata or {})
         self.metadata.update(
-            task=self.task, T=models.T, l=models.l, n_test=self.n_test, n_online=self.n_online,
-            n_repeats=n_repeats, methods=self.names,
-            date=datetime.now().isoformat(timespec="seconds"),
+            run_settings(self.task, models.T, models.l, self.n_test, n_online, n_repeats),
+            methods=self.names, date=datetime.now().isoformat(timespec="seconds"),
         )
         self.Y_pred: dict[Mode, Labels] = {}
         self.N_used: dict[Mode, IntArray] = {}

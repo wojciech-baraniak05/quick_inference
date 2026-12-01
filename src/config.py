@@ -1,5 +1,5 @@
 """Konfiguracja projektu wczytana z config.toml w katalogu głównym repozytorium albo z pliku
-wskazanego zmienną środowiskową QI_CONFIG (np. configs/classification_all.toml)."""
+wskazanego zmienną środowiskową QI_CONFIG (np. configs/binary_config_full.toml)."""
 import os
 import tomllib
 from pathlib import Path
@@ -58,6 +58,9 @@ SKLEARN_SOFT_VOTING: bool = bool(_bench["sklearn_soft_voting"])
 # klasyfikacja: rozkład głosów odpytanych drzew w pliku wyników (batch i online), tylko do
 # metryk opartych na prawdopodobieństwach; liczony poza pomiarem czasu
 SAVE_PROBA: bool = bool(_bench.get("save_proba", True))
+# true: metody, których wiersze z tymi samymi ustawieniami przebiegu już są w out_file, nie są
+# liczone ponownie (jak python testing.py <config> --resume)
+SKIP_EXISTING: bool = bool(_bench.get("skip_existing", False))
 
 # [forest]
 FOREST_KEYS = ("n_trees", "max_depth")      # parametry lasu, które można nadpisać per zbiór

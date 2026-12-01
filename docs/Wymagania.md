@@ -23,21 +23,21 @@ Sprawdzone przy tej analizie:
 
 ## Podsumowanie
 
-| ID | Wymaganie | Status |
-|---|---|---|
-| WF-01 | Uruchomienie porównania jednym poleceniem | 🟡 |
-| WF-02 | Binarna, wieloklasowa, regresja | ✅ |
-| WF-03 | Cztery metody z literatury | ✅ |
-| WF-04 | Metoda własna | ✅ |
-| WF-05 | Metryki jakości | ✅ ([[report]]; AP z rozkładu głosów `y_proba`) |
-| WF-06 | Metryki kosztu inferencji | 🟡 (analiza ✅ [[report]]; rozgrzewka i rozrzut po powtórzeniach w benchmarku ❌) |
-| WF-07 | Testy statystyczne | ✅ ([[report]], [[stat_tests]]) |
-| WF-08 | Wieloetykietowa | ➖ (brak, zgodnie z planem) |
-| NF-01 | Powtarzalność wyników | 🟡 |
-| NF-02 | Pokrycie testami ≥ 50% | ✅ (71% całości, 92% biblioteki) |
-| NF-03 | Narzut ≤ 1,2× względem `predict` | ✅ (online), 🟡 (batch) |
-| MVP | Katalog 20 zbiorów | 🟡 |
-| MVP | Publikacja w PyPI | ⏳ / ❌ |
+| ID    | Wymaganie                                 | Status                                                                          |
+| ----- | ----------------------------------------- | ------------------------------------------------------------------------------- |
+| WF-01 | Uruchomienie porównania jednym poleceniem | 🟡                                                                              |
+| WF-02 | Binarna, wieloklasowa, regresja           | ✅                                                                               |
+| WF-03 | Cztery metody z literatury                | ✅                                                                               |
+| WF-04 | Metoda własna                             | ✅                                                                               |
+| WF-05 | Metryki jakości                           | ✅ ([[report]]; AP z rozkładu głosów `y_proba`)                                  |
+| WF-06 | Metryki kosztu inferencji                 | 🟡 (analiza ✅ [[report]]; rozgrzewka i rozrzut po powtórzeniach w benchmarku ❌) |
+| WF-07 | Testy statystyczne                        | ✅ ([[report]], [[stat_tests]])                                                  |
+| WF-08 | Wieloetykietowa                           | ➖ (brak, zgodnie z planem)                                                      |
+| NF-01 | Powtarzalność wyników                     | 🟡                                                                              |
+| NF-02 | Pokrycie testami ≥ 50%                    | ✅ (71% całości, 92% biblioteki)                                                 |
+| NF-03 | Narzut ≤ 1,2× względem `predict`          | ✅ (online), 🟡 (batch)                                                          |
+| MVP   | Katalog 20 zbiorów                        | 🟡                                                                              |
+| MVP   | Publikacja w PyPI                         | ⏳ / ❌                                                                           |
 
 ### Aktualizacja: `analysis/report.py` (24.11.2026)
 Raport [[report]] ([[evaluation]], [[stat_tests]]) zamyka po stronie analizy braki
@@ -45,8 +45,8 @@ opisane niżej w WF-05–WF-07:
 - **WF-05**: balanced accuracy, average precision (binarna: klasa mniejszościowa,
   wieloklasowa: makro), MSE / MAE / R² dla regresji — dla wszystkich grup zbiorów. AP
   z rozkładu głosów odpytanych drzew: benchmark zapisuje go (`save_proba`, kolumna
-  `y_proba`) osobnym przebiegiem po pomiarze czasu, więc `time_s` obejmuje tylko twarde
-  predykcje; dla starszych plików AP z twardych predykcji;
+  `y_proba`) z głosów mierzonego wywołania, liczony poza pomiarem czasu, więc `time_s`
+  obejmuje tylko predykcje; dla starszych plików AP z twardych predykcji;
 - **WF-06**: mediana i rozrzut (IQR, std, min, max po przebiegach i per zbiór po seedach)
   czasu, ms na próbkę w trybie online, średnia liczba drzew, przyspieszenie vs pełny
   zespół i vs `rf.predict`, odsetek zgodnych predykcji; w regresji zgodność w błędzie
@@ -69,12 +69,13 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 
 ### WF-01 — Uruchomienie porównania metod 🟡
 **Spełnione:**
-- jedno polecenie z plikiem konfiguracyjnym: `python testing.py ../configs/classification_all.toml`
+- jedno polecenie z plikiem konfiguracyjnym: `python testing.py ../configs/binary_config_full.toml`
   (z `src/`), albo zmienna `QI_CONFIG` — [[testing]] (`src/testing.py`), [[config]]
   (`src/config.py`);
 - konfiguracja obejmuje zbiory (`benchmark.datasets`), hiperparametry lasu (`[forest]`,
   `[forest.per_dataset.*]`), metody i ich parametry (`[[methods]]`), ziarna (`benchmark.seeds`)
-  — `config.toml`, `configs/classification_all.toml`, `configs/classification_quick.toml`;
+  — `config.toml` i gotowe pliki w `configs/` (`*_config_full`, `*_config_simple`,
+  `*_config_params` dla grup binarnej, wieloklasowej i regresji);
 - dla każdego zbioru i seeda trenowany jest las i uruchamiane wszystkie metody —
   pętla główna `src/testing.py`, [[benchmark]], [[forest_methods]];
 - surowe wyniki trafiają do jednego pliku Parquet (`benchmark.out_file`) i są dopisywane
@@ -132,8 +133,8 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
   z reguł, `nu0 = 0` ≡ `ib_reg` — testy `test_own_*` w `tests/test_methods.py` i
   `test_own_regression_nu0_zero_is_ib` w `tests/test_regression.py`.
 
-Brakuje: w `configs/classification_all.toml` metoda własna (i pozostałe) jest uruchamiana
-tylko dla `pi = 0.98` — do scenariusza „kilka progów” potrzebny jest config z siatką `pi`.
+Brakuje: w `configs/binary_config_full.toml` i `configs/multiclass_config_full.toml` metoda
+własna (i pozostałe) jest uruchamiana tylko dla `pi = 0.98` — do scenariusza „kilka progów” potrzebny jest config z siatką `pi`.
 
 ### WF-05 — Metryki jakości predykcji ✅
 | Metryka | Gdzie | Status |
@@ -146,8 +147,8 @@ tylko dla `pi = 0.98` — do scenariusza „kilka progów” potrzebny jest conf
 
 Average precision liczona jest z rozkładu głosów odpytanych drzew (patrz „Wizja systemu”):
 metody klasyfikacyjne mają `predict_proba_batch` / `predict_proba_one`, a benchmark zapisuje
-rozkład w kolumnie `y_proba` (`save_proba = true`) osobnym przebiegiem po pomiarze czasu
-([[forest_methods#run]]); dla starszych plików AP z twardych predykcji.
+rozkład w kolumnie `y_proba` (`save_proba = true`) z głosów mierzonego `predict_votes_*`,
+poza pomiarem czasu ([[forest_methods#run]]); dla starszych plików AP z twardych predykcji.
 
 Dodatkowo (ponad wymaganie) `analysis/binary.py` liczy MCC, F1 klasy rzadkiej i zgodność
 zbalansowaną.
@@ -179,13 +180,13 @@ osobno klasyfikacja i regresja, na przyspieszeniu i zgodności; statystyki, p-wa
 i decyzje w tabelach. Wcześniejsza analiza w `analysis/binary.py` (rozdział 9, [[binary]])
 dotyczy **tylko klasyfikacji binarnej**:
 
-| Test | Wymaganie | Stan w kodzie |
-|---|---|---|
-| McNemar | metoda vs pełny zespół, każdy zbiór | ✅ dokładny, per przebieg (seed × zbiór), Holm per metoda (9.2) |
-| Friedman + Nemenyi | wszystkie metody, osobno klasyfikacja i regresja, na przyspieszeniu i zgodności | 🟡 jest (9.4, diagram CD), ale na `bal_accuracy`, `trees_frac`, `ms_per_sample` — **brak zgodności**; brak regresji i wieloklasowej |
-| Wilcoxon | pary metod, przyspieszenie i zgodność | 🟡 tylko metoda vs `full_voting` (nie wszystkie pary), na Δ balanced accuracy i czasie — **brak zgodności** (9.5) |
-| Korekta Holma | porównania parami | ✅ `holm` w `binary.py` |
-| statystyki, p-wartości, decyzja | — | 🟡 p-wartości i decyzje są; statystyki testowe wypisywane tylko dla Friedmana |
+| Test                            | Wymaganie                                                                       | Stan w kodzie                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| McNemar                         | metoda vs pełny zespół, każdy zbiór                                             | ✅ dokładny, per przebieg (seed × zbiór), Holm per metoda (9.2)                                                                      |
+| Friedman + Nemenyi              | wszystkie metody, osobno klasyfikacja i regresja, na przyspieszeniu i zgodności | 🟡 jest (9.4, diagram CD), ale na `bal_accuracy`, `trees_frac`, `ms_per_sample` — **brak zgodności**; brak regresji i wieloklasowej |
+| Wilcoxon                        | pary metod, przyspieszenie i zgodność                                           | 🟡 tylko metoda vs `full_voting` (nie wszystkie pary), na Δ balanced accuracy i czasie — **brak zgodności** (9.5)                   |
+| Korekta Holma                   | porównania parami                                                               | ✅ `holm` w `binary.py`                                                                                                              |
+| statystyki, p-wartości, decyzja | —                                                                               | 🟡 p-wartości i decyzje są; statystyki testowe wypisywane tylko dla Friedmana                                                       |
 
 **W `binary.py` brakuje (uzupełnia to [[report]]):**
 - analizy statystycznej dla klasyfikacji wieloklasowej i regresji (odpowiedniki

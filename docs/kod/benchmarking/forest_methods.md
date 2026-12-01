@@ -31,17 +31,19 @@ def add_method(method) -> Self
 ```
 Odrzuca powtórzoną nazwę, wywołuje
 `method.fit(rf, X_train, y_train, X_val, y_val)` i dopisuje metodę. Wyjątki z `fit`
-przechodzą wyżej (w [[testing]] metoda jest wtedy pomijana).
+przechodzą wyżej (w [[testing]] metoda jest wtedy pomijana). Czas `fit` trafia do
+`fit_times[nazwa]` (tylko do logu [[testing]], nie do pliku wyników).
 
 ### index
 Pozycja metody o danej nazwie.
 
 ### _run_method
 ```python
-def _run_method(method, X, mode) -> (y, n_used)
+def _run_method(method, X, mode) -> (y, n_used, votes)
 ```
-`batch` → `method.predict_batch(X)`; `online` → `predict_one(x[None, :])` dla każdego
-wiersza i złożenie wyników w tablice.
+Klasyfikacja: `batch` → [[base#predict_votes_batch]], `online` →
+[[base#predict_votes_one]] dla każdego wiersza i złożenie wyników w tablice (głosy:
+`np.stack`). Regresja: `predict_batch` / `predict_one`, `votes = None`.
 
 ### run
 ```python
@@ -50,17 +52,16 @@ def run(X, mode="batch", n_repeats=1, proba=False) -> RunResult
 1. [[modes#check_modes]].
 2. Macierze `Y (metody × próbki)` w typie `classes` (w regresji `float64`), `N`, wektor
    `times`.
-3. Każda metoda jest uruchamiana `n_repeats` razy, czas `perf_counter`;
-   zapisywana jest **mediana** czasów (odporna na zakłócenia), a predykcje z ostatniego
-   powtórzenia.
+3. Każda metoda jest uruchamiana `n_repeats` razy ([[#_run_method]]), czas
+   `perf_counter`; zapisywana jest **mediana** czasów (odporna na zakłócenia),
+   a predykcje i głosy z ostatniego powtórzenia.
 4. Wyniki zapisywane też w `self.Y_pred[mode]`, `N_used[mode]`, `times[mode]`.
-5. `proba=True` (klasyfikacja): **po** pomiarach, poza mierzonym czasem, każda metoda
-   liczy rozkład głosów → `self.proba[mode]` (metody × próbki × klasy, `float32`):
-   `batch` — [[base#predict_proba_batch]], `online` — drugi przebieg próbka po próbce
-   ([[base#predict_proba_one]], `_proba_method`), który odtwarza pierwszy. Metody z generatorem (`order = "random"`) dostają stan generatora sprzed
-   ostatniego pomiaru (kopiowany przed startem stopera), więc rozkład dotyczy tych samych
-   drzew co zapisane predykcje; zgodność argmax z `y_pred` jest sprawdzana
-   (`RuntimeError`). Stan generatora po przebiegu jest taki sam jak bez `proba`.
+5. `proba=True` (klasyfikacja): **po** pomiarach, poza mierzonym czasem, rozkład głosów
+   z głosów ostatniego pomiaru ([[base#proba_from_votes]]) → `self.proba[mode]`
+   (metody × próbki × klasy, `float32`). Nie ma drugiego przebiegu: rozkład dotyczy tych
+   samych drzew co zapisane predykcje, także przy `order = "random"`, a stan generatora
+   po przebiegu jest taki sam jak bez `proba`. Zgodność argmax z `y_pred` jest sprawdzana
+   (`RuntimeError`).
 
 Wywoływana z [[benchmark#run]].
 
@@ -98,5 +99,11 @@ times[mode]    (n_metod,)            czas predykcji w s (mediana z n_repeats)
   las nie powstaje. `val_forest = "shared"` daje jeden las `"train_no_val"` dla wszystkich
   metod (porównanie samych kalibracji). Kolumny przebiegu `forest_data` i `n_train`
   rozdzielają lasy w pliku wyników i w podsumowaniu.
-- W trybie `online` każda próbka idzie osobnym wywołaniem `predict_one(x[None, :])`,
-  a mierzony czas obejmuje całą pętlę.
+- W trybie `online` każda próbka idzie osobnym wywołaniem
+  `predict_votes_one(x[None, :])` (regresja: `predict_one`), a mierzony czas obejmuje całą
+  pętlę.
+- W klasyfikacji mierzone jest `predict_votes_*`, a nie `predict_*`: to ten sam przebieg
+  (`predict_*` tylko odrzuca głosy), a zwrócenie gotowej tablicy głosów nic nie kosztuje.
+  Wcześniej rozkład głosów (`save_proba`) wymagał piątego przebiegu po `n_repeats`
+  pomiarach i odtwarzania stanu generatora kolejności; od 2026-11-30 jest brany z ostatniego
+  pomiaru. `time_s` mierzy praktycznie to samo co wcześniej, niezależnie od `save_proba`.

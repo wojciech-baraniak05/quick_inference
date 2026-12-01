@@ -9,8 +9,8 @@ import numpy as np
 from numpy.typing import ArrayLike
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (CALIBS, Calib, FixedVoting, FloatArray, IntArray, check_choice, check_pi,
-                   pi_tag)
+from .base import (CALIBS, Calib, FixedVoting, FloatArray, IntArray, array_key, check_choice,
+                   check_pi, forest_memo, pi_tag)
 from .oob import oob_predictions, sample_rows
 from .validation import val_predictions
 
@@ -183,7 +183,10 @@ class RankedVoting(FixedVoting):
                 raise ValueError(f"{self.name}: fit(rf, X_train, y_train) needs the forest's "
                                  f"labelled training data (margin calibration)")
             pred, y = calibration_predictions(self.rf, X_train, y_train, self.n_calib)
-        self.ranking_order = rank_trees(pred, y, self.l, self.ranking)
+        # ranking zależy tylko od zbioru kalibracyjnego: wspólny dla metod MARGIN* tego lasu
+        self.ranking_order = forest_memo(
+            self.rf, ("rank_trees", self.ranking, self.l, *array_key(pred, y)),
+            lambda: rank_trees(pred, y, self.l, self.ranking))
         return pred, y
 
     def _set_voters(self) -> None:

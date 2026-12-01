@@ -8,7 +8,8 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
-from .base import FloatArray, Forest, IntArray, fast_reg_trees, fast_trees, to_float32
+from .base import (Features, FloatArray, Forest, IntArray, array_key, fast_reg_trees,
+                   fast_trees, forest_memo, to_float32)
 
 
 def sample_rows(rf: Forest, X_train: ArrayLike, n_max: int | None = None,
@@ -25,13 +26,20 @@ def sample_rows(rf: Forest, X_train: ArrayLike, n_max: int | None = None,
 
 
 def oob_predictions(rf: Forest, X_train: ArrayLike,
-                  rows: IntArray) -> Iterator[tuple[IntArray, NDArray[Any]]]:
+                  rows: IntArray) -> list[tuple[IntArray, NDArray[Any]]]:
     """Dla każdego drzewa (w kolejności rf.estimators_): pozycje w rows, których drzewo
     nie widziało przy uczeniu, oraz jego predykcje dla tych próbek (indeksy klas,
-    a w lesie regresyjnym wartości)."""
+    a w lesie regresyjnym wartości). Liczone raz na las, wiersze i ich cechy (forest_memo):
+    kolejne metody kalibrowane na tych samych danych dostają tę samą listę (tylko do odczytu)."""
     X_train = np.asarray(X_train)
     n = len(X_train)
     X = to_float32(X_train[rows])
+    return forest_memo(rf, ("oob_predictions", n, *array_key(rows, X)),
+                       lambda: list(_oob_predictions(rf, X, n, rows)))
+
+
+def _oob_predictions(rf: Forest, X: Features, n: int,
+                     rows: IntArray) -> Iterator[tuple[IntArray, NDArray[Any]]]:
     # indeksy bootstrapu każdego drzewa; generator sklearn nie trzyma ich naraz w pamięci
     if hasattr(rf, "_get_estimators_indices"):
         bootstrap_indices = rf._get_estimators_indices()

@@ -1,0 +1,585 @@
+# Badanie parametrów metod na klasyfikacji binarnej: jak parametry wpływają na decyzje
+# (agree_full, agree_full_minclass, trees_frac, accuracy) i czasy (speedup_vs_full). Trzy
+# zbiory: binary_check, hard_nonlinear (głosy bliskie remisu) i imbalanced (6% klasy rzadkiej),
+# pi = 0.98 wszędzie, każdy wariant w trzech kolejnościach drzew (fixed / _shuf / _rand).
+# 77 metod, 3 seedy; zmierzone ok. 8 min na seed, ok. 24 min całość.
+# Uruchomienie z src/:
+#   python testing.py ../configs/binary_config_params.toml
+# podsumowanie z katalogu głównego:
+#   python analysis/summary.py data/results/binary_params.parquet
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = [
+    "generated/binary/binary_check.parquet",
+    "generated/binary/hard_nonlinear.parquet",
+    "generated/binary/imbalanced.parquet",
+]
+out_file = "results/binary_params.parquet"
+drop_columns = ["year", "CO"]
+
+# decyzje i czasy: oba scenariusze, mediana z 3 pomiarów
+modes = ["batch", "online"]
+seeds = [1, 2, 3]
+test_size = 0.3
+# zbiór walidacyjny dla wariantów _val: 10% całego zbioru (las tych metod uczy się na 60%
+# danych, pozostałych na 70%; kolumna forest_data)
+val_size = 0.1
+n_online = 500
+n_repeats = 3
+
+# bez rf_sklearn: rf.predict jednej próbki to ok. 10-17 ms, czyli 10-17 s na przebieg online
+# (x3 powtórzenia, x2 lasy); czasy porównujemy z full_voting / full_averaging (speedup_vs_full)
+sklearn_soft_voting = false
+
+
+[forest]
+n_trees = 501
+max_depth = 5
+
+
+# ---------------------------------------------------------------------------
+# metody: pi = 0.98 wszędzie. Każdy blok zmienia jeden parametr względem wariantu bazowego
+# metody (wartości domyślne) i jest w trzech kolejnościach drzew: fixed (rf.estimators_),
+# _shuf (jedna losowa permutacja lasu) i _rand (permutacja na próbkę), seed = 0.
+# Parametry, których nie ma w nazwie domyślnej, mają jawne name (przyrostek przed
+# przyrostkiem kolejności). MARGIN* nie mają kolejności (stała liczba drzew z rankingu).
+# ---------------------------------------------------------------------------
+
+[[methods]]
+type = "full_voting"                # full_voting: odniesienie dla agree_full i speedup_vs_full
+
+# --- IB pruning --------------------------------------------------------------------------
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98
+pi = 0.98
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_shuf
+pi = 0.98
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_rand
+pi = 0.98
+order = "random"
+seed = 0
+
+# --- HYPER (a priori z głosów out-of-bag) ------------------------------------------------
+
+# wariant bazowy: n_prior = 20000, smooth = 5, smooth_mode = "mean", calib = "oob"
+[[methods]]
+type = "hyper"                      # HYPER_pi98
+pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_shuf
+pi = 0.98
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_rand
+pi = 0.98
+order = "random"
+seed = 0
+
+# n_prior: ile próbek uczących daje a priori (1000000 = wszystkie)
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_np1000"
+pi = 0.98
+n_prior = 1000
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_np1000_shuf"
+pi = 0.98
+n_prior = 1000
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_np1000_rand"
+pi = 0.98
+n_prior = 1000
+order = "random"
+seed = 0
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_npall"
+pi = 0.98
+n_prior = 1000000
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_npall_shuf"
+pi = 0.98
+n_prior = 1000000
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_npall_rand"
+pi = 0.98
+n_prior = 1000000
+order = "random"
+seed = 0
+
+# smooth: okno wygładzania a priori (0 = bez wygładzania, domyślnie 5)
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_sm0"
+pi = 0.98
+smooth = 0
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_sm0_shuf"
+pi = 0.98
+smooth = 0
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_sm0_rand"
+pi = 0.98
+smooth = 0
+order = "random"
+seed = 0
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_sm20"
+pi = 0.98
+smooth = 20
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_sm20_shuf"
+pi = 0.98
+smooth = 20
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "hyper"
+name = "HYPER_pi98_sm20_rand"
+pi = 0.98
+smooth = 20
+order = "random"
+seed = 0
+
+# smooth_mode = "mass": wygładzanie zachowujące masę przy brzegu (sugestia własna)
+[[methods]]
+type = "hyper"                      # HYPER_pi98_mass
+pi = 0.98
+smooth_mode = "mass"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_mass_shuf
+pi = 0.98
+smooth_mode = "mass"
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_mass_rand
+pi = 0.98
+smooth_mode = "mass"
+order = "random"
+seed = 0
+
+# prior_balance = "balanced": każda klasa prowadząca waży tyle samo (chroni klasę rzadką)
+[[methods]]
+type = "hyper"                      # HYPER_pi98_bal
+pi = 0.98
+prior_balance = "balanced"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_bal_shuf
+pi = 0.98
+prior_balance = "balanced"
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_bal_rand
+pi = 0.98
+prior_balance = "balanced"
+order = "random"
+seed = 0
+
+# calib = "val": a priori z głosów na zbiorze walidacyjnym
+[[methods]]
+type = "hyper"                      # HYPER_pi98_val
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_val_shuf
+pi = 0.98
+calib = "val"
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_val_rand
+pi = 0.98
+calib = "val"
+order = "random"
+seed = 0
+
+# --- GLEE (gaussowski przedział ufności) -------------------------------------------------
+
+# wariant bazowy: min_votes domyślne (15), interval = "wald", fpc, przedział
+# jednostronny, voting = "hard". GLEE domyślnie ma order = "random", więc wariant
+# fixed ma order = "fixed" jawnie
+[[methods]]
+type = "glee"                       # GLEE_pi98
+pi = 0.98
+order = "fixed"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_shuf
+pi = 0.98
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand
+pi = 0.98
+order = "random"
+seed = 0
+
+# min_votes: najmniej odpytanych drzew przed stopem (domyślnie 15)
+[[methods]]
+type = "glee"
+name = "GLEE_pi98_mv5"
+pi = 0.98
+min_votes = 5
+order = "fixed"
+
+[[methods]]
+type = "glee"
+name = "GLEE_pi98_mv5_shuf"
+pi = 0.98
+min_votes = 5
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "glee"
+name = "GLEE_pi98_mv5_rand"
+pi = 0.98
+min_votes = 5
+order = "random"
+seed = 0
+
+[[methods]]
+type = "glee"
+name = "GLEE_pi98_mv30"
+pi = 0.98
+min_votes = 30
+order = "fixed"
+
+[[methods]]
+type = "glee"
+name = "GLEE_pi98_mv30_shuf"
+pi = 0.98
+min_votes = 30
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "glee"
+name = "GLEE_pi98_mv30_rand"
+pi = 0.98
+min_votes = 30
+order = "random"
+seed = 0
+
+# interval = "exact": przedział Cloppera-Pearsona (domyślnie min_votes = 1)
+[[methods]]
+type = "glee"                       # GLEE_pi98_cp
+pi = 0.98
+interval = "exact"
+order = "fixed"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_cp_shuf
+pi = 0.98
+interval = "exact"
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_cp_rand
+pi = 0.98
+interval = "exact"
+order = "random"
+seed = 0
+
+# fpc = false: bez poprawki na populację skończoną
+[[methods]]
+type = "glee"
+name = "GLEE_pi98_nofpc"
+pi = 0.98
+fpc = false
+order = "fixed"
+
+[[methods]]
+type = "glee"
+name = "GLEE_pi98_nofpc_shuf"
+pi = 0.98
+fpc = false
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "glee"
+name = "GLEE_pi98_nofpc_rand"
+pi = 0.98
+fpc = false
+order = "random"
+seed = 0
+
+# voting = "soft": odsetek lidera ze średnich prawdopodobieństw drzew
+[[methods]]
+type = "glee"                       # GLEE_pi98_soft
+pi = 0.98
+voting = "soft"
+order = "fixed"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_soft_shuf
+pi = 0.98
+voting = "soft"
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_soft_rand
+pi = 0.98
+voting = "soft"
+order = "random"
+seed = 0
+
+# --- MARGIN (stała liczba drzew z marginesu lasu) ----------------------------------------
+
+# k: N* = sufit z T * (mu + k * sigma); wariant bazowy k = 0, ranking = "mean_d_m"
+[[methods]]
+type = "margin"                     # MARGIN_k-1
+k = -1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k1
+k = 1.0
+
+# ranking = "none": drzewa w kolejności rf.estimators_ zamiast rankingu
+[[methods]]
+type = "margin"                     # MARGIN_k0_norank
+k = 0.0
+ranking = "none"
+
+# calib = "val"
+[[methods]]
+type = "margin"                     # MARGIN_k0_val
+k = 0.0
+calib = "val"
+
+# --- MARGINPI (N* dobrane pod zgodność pi na zbiorze kalibracyjnym, wariant własny) ------
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98_norank
+pi = 0.98
+ranking = "none"
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98_val
+pi = 0.98
+calib = "val"
+
+# --- MARGINWC (N* z pesymistycznego marginesu, wariant własny) ---------------------------
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98: kwantyl rzędu pi
+pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm: T * (1 - mu + k * sigma)
+rule = "normal"
+k = 2.0
+
+# --- OWN (HYPER z a priori lam * P_OOB + (1 - lam) * P_jednostajny) ----------------------
+
+# lam: 1 = HYPER, 0 = a priori jednostajne; wariant bazowy lam = 0.5
+[[methods]]
+type = "own"                        # OWN_lam0_pi98
+pi = 0.98
+lam = 0.0
+
+[[methods]]
+type = "own"                        # OWN_lam0_pi98_shuf
+pi = 0.98
+lam = 0.0
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0_pi98_rand
+pi = 0.98
+lam = 0.0
+order = "random"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98
+pi = 0.98
+lam = 0.5
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_shuf
+pi = 0.98
+lam = 0.5
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_rand
+pi = 0.98
+lam = 0.5
+order = "random"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam1_pi98
+pi = 0.98
+lam = 1.0
+
+[[methods]]
+type = "own"                        # OWN_lam1_pi98_shuf
+pi = 0.98
+lam = 1.0
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam1_pi98_rand
+pi = 0.98
+lam = 1.0
+order = "random"
+seed = 0
+
+# glee = true: stop, gdy pozwala HYPER albo GLEE (pi_glee = pi)
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee
+pi = 0.98
+lam = 0.5
+glee = true
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_shuf
+pi = 0.98
+lam = 0.5
+glee = true
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_rand
+pi = 0.98
+lam = 0.5
+glee = true
+order = "random"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_cp
+pi = 0.98
+lam = 0.5
+glee = true
+interval = "exact"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_cp_shuf
+pi = 0.98
+lam = 0.5
+glee = true
+interval = "exact"
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_cp_rand
+pi = 0.98
+lam = 0.5
+glee = true
+interval = "exact"
+order = "random"
+seed = 0
+
+# calib = "val"
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_val
+pi = 0.98
+lam = 0.5
+calib = "val"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_val_shuf
+pi = 0.98
+lam = 0.5
+calib = "val"
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_val_rand
+pi = 0.98
+lam = 0.5
+calib = "val"
+order = "random"
+seed = 0
+
+# prior_balance = "balanced"
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_bal
+pi = 0.98
+lam = 0.5
+prior_balance = "balanced"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_bal_shuf
+pi = 0.98
+lam = 0.5
+prior_balance = "balanced"
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_bal_rand
+pi = 0.98
+lam = 0.5
+prior_balance = "balanced"
+order = "random"
+seed = 0

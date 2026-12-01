@@ -12,8 +12,27 @@ potem w katalogu głównym repozytorium):
 
 ```powershell
 cd src
-python testing.py ../configs/classification_all.toml
+python testing.py ../configs/binary_config_full.toml
 ```
+
+Z `--resume` (albo `skip_existing = true` w `[benchmark]`) metody, których wiersze
+z tymi samymi ustawieniami przebiegu już są w `out_file`, nie są liczone ponownie, a las,
+dla którego nic nie zostało, nie jest nawet trenowany — po dopisaniu jednej metody do
+configu liczy się tylko ona:
+
+```powershell
+python testing.py ../configs/binary_config_full.toml --resume
+```
+
+Zastrzeżenie: `time_s` (i `speedup_vs_*`) metod doliczonych w ten sposób pochodzi z innej
+sesji niż czasy metod już zapisanych, więc do końcowych pomiarów czasu lepiej policzyć
+wszystko od nowa (bez `--resume`). Metody, które na danym zbiorze zawsze odpadają w `fit`
+(np. pełne tablice IB przy 20 klasach), nigdy nie trafiają do pliku, więc ich las jest
+trenowany przy każdym wznowieniu (i od razu pomijany).
+
+Przebiegi trafiają od razu po policzeniu do plików części (`<out_file>.parts/`), a na końcu
+są scalane z `out_file` jednym zapisem ([[suite]]). Przerwany benchmark nie traci gotowych
+przebiegów: następne uruchomienie z tym samym `out_file` najpierw je scala.
 
 Plik czyta [[config]] (`src/config.py`) i wystawia wartości jako stałe modułu
 (`from config import SEED, MODES, METHODS`).
@@ -37,6 +56,7 @@ n_online  = 500                       # pierwsze n_online próbek X_test w trybi
 n_repeats = 1                         # pomiar czasu: mediana z n_repeats uruchomień
 sklearn_soft_voting = true            # czy dodać rf_sklearn (i kolumny *_rf)
 save_proba = true                     # rozkład głosów do metryk probabilistycznych
+skip_existing = false                 # true = jak --resume: pomiń wiersze już zapisane w out_file
 
 [forest]
 n_trees   = 501
@@ -71,7 +91,7 @@ Parametry każdej metody: notatki w [[Przegląd metod]].
 | Sekcja | Klucze |
 |---|---|
 | poziom główny | `seed`: ziarno generowania zbiorów syntetycznych |
-| `[benchmark]` | `task` (domyślnie `classification`), `datasets`, `drop_columns` (domyślnie pusta lista), `out_file`, `modes`, `seeds`, `test_size`, `val_size` (domyślnie 0), `val_forest`, `n_online`, `n_repeats`, `sklearn_soft_voting`, `save_proba` (domyślnie `true`) |
+| `[benchmark]` | `task` (domyślnie `classification`), `datasets`, `drop_columns` (domyślnie pusta lista), `out_file`, `modes`, `seeds`, `test_size`, `val_size` (domyślnie 0), `val_forest`, `n_online`, `n_repeats`, `sklearn_soft_voting`, `save_proba` (domyślnie `true`), `skip_existing` (domyślnie `false`) |
 | `[forest]` | `n_trees`, `max_depth` |
 | `[forest.per_dataset.<zbiór>]` | opcjonalne nadpisanie `n_trees` i/lub `max_depth` dla jednego zbioru |
 | `[[methods]]` | `type`, opcjonalnie `name` i `enabled`, reszta to parametry konstruktora metody |
@@ -94,10 +114,10 @@ wartościami domyślnymi.
 - **`save_proba = true`** (klasyfikacja) zapisuje dla obu scenariuszy rozkład głosów drzew,
   które metoda odpytała (`y_proba`, `proba_classes`; dla `rf_sklearn`:
   `rf.predict_proba`). Służy tylko metrykom probabilistycznym (average precision
-  w [[report]]) i jest liczony w osobnym przebiegu po pomiarze czasu, więc `time_s`
-  obejmuje tylko predykcje twarde. W `online` drugi przebieg odtwarza pierwszy próbka po
-  próbce (z odtworzonym generatorem losowym), więc obejmuje te same drzewa. Plik wyników
-  rośnie kilkukrotnie; `false` to wyłącza.
+  w [[report]]) i jest liczony z głosów ostatniego mierzonego wywołania, poza pomiarem
+  czasu ([[forest_methods#run]]), więc obejmuje te same drzewa co zapisane predykcje, także
+  przy losowej kolejności, i nie wymaga drugiego przebiegu. Plik wyników rośnie
+  kilkukrotnie; `false` to wyłącza.
 - **Nowy parametr**: dopisz go do `config.toml` **i** wystaw jako stałą w `src/config.py`.
 
 ## Zbiór walidacyjny
@@ -123,10 +143,9 @@ wartościami domyślnymi.
 | Plik | Co zawiera |
 |---|---|
 | `config.toml` | domyślny: `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee` na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, bez limitu dla `binary_multi_features`, seedy 1–10, `n_repeats = 4`, bez `rf_sklearn` i bez zbioru walidacyjnego) + wyłączone warianty (`enabled = false`) i bloki regresyjne |
-| `configs/classification_all.toml` | pełny przebieg klasyfikacji: wszystkie metody i warianty (IB full / top-k / random, HYPER full / top-k / val, GLEE, MARGIN oob / val, MARGINPI oob / val, MARGINWC oob / val / normal, OWN zwykły / GLEE / top-k) na wszystkich binarnych i wieloklasowych zbiorach syntetycznych, jeden seed (`seeds = [1]`), `val_size = 0.1`, `rf_sklearn`, drzewa bez limitu głębokości dla dwóch zbiorów `*_multi_features`. Warianty `full` są pomijane dla zbiorów z 4+ klasami; pokrywają je warianty top-k |
-| `configs/classification_quick.toml` | te same metody co `classification_all.toml`, ale tylko trzy zbiory (`binary_check`, `multi_check`, `multi_many_classes`) i pięć seedów; wyniki w osobnym pliku |
 | `configs/binary_config_full.toml`, `configs/multiclass_config_full.toml` | pełny przebieg jednej grupy zbiorów: 10 seedów, `val_size = 0.1`, `rf_sklearn`, warianty kolejności (`shuffled`, `random`), `_val`, `_mass`, `_bal`, GLEE `fixed` / `_cp`, OWN `_glee_cp`; w binarnym także MARGINPI i MARGINWC, w wieloklasowym warianty top-k |
 | `configs/regression_config_full.toml` | regresja: `ib_reg`, `glee_reg`, `own_reg` dla `pi` 0,95 / 0,98 / 0,99, kalibracja `_ncal` / `_nocal`, kolejność `random`, `own_reg` z `nu0 = 5`; 10 seedów |
 | `configs/*_config_simple.toml` (binary, multiclass, regression) | szybkie sprawdzenie: jeden zbiór `*_check`, jeden seed, podstawowe metody |
+| `configs/*_config_params.toml` (binary, multiclass, regression) | badanie wpływu parametrów metod na decyzje (`agree_full`, `trees_frac`) i czasy: `*_check` + dwa zbiory (w wieloklasowym trzy), `pi = 0.98` wszędzie, jeden parametr zmieniony na wariant (`n_prior`, `smooth`, `_mass`, `_bal`, `_val`, `min_votes`, `_cp`, `fpc`, `_soft`, `lam`, `glee`, `k`, `ranking`, `delta_std`, `calibrate`, `t_min`, `nu0`), każdy w kolejnościach fixed / `_shuf` / `_rand`; 3 seedy, `n_repeats = 3`, bez `rf_sklearn`; każdy liczy się do 30 min |
 
 Zobacz też: [[config]] (kod), [[registry]] (bloki `[[methods]]` → obiekty).

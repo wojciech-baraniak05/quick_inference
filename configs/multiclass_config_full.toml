@@ -151,6 +151,11 @@ type = "glee"                       # GLEE_pi98_cp_rand: przedział Cloppera-Pea
 pi = 0.98
 interval = "exact"
 
+[[methods]]
+type = "glee"                       # GLEE_pi98_soft_rand: odsetek lidera ze średnich
+pi = 0.98                           # prawdopodobieństw drzew (soft voting, sugestia własna)
+voting = "soft"
+
 # --- MARGIN (dowolna liczba klas) --------------------------------------------
 [[methods]]
 type = "margin"                     # MARGIN_k0
@@ -160,6 +165,11 @@ k = 0.0
 type = "margin"                     # MARGIN_k0_val
 k = 0.0
 calib = "val"
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm: poprawiony wzór T(1 - mu + k sigma)
+rule = "normal"                     # (wariant własny; MARGIN_k0 to wzór z artykułu)
+k = 2.0
 
 # --- OWN ---------------------------------------------------------------------
 [[methods]]

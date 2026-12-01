@@ -2,6 +2,7 @@
 Munson, Kolda, Dixon, Kegelmeyer, "COMET: A Recipe for Learning and Using Large Ensembles
 on Massive Data" (ICDM 2011, arXiv:1103.2068), rozdz. II-C. Opis: docs/metody/Metoda GLEE.md, kod:
 docs/kod/methods/glee.md."""
+from functools import lru_cache
 from typing import Literal, Self, get_args
 
 import numpy as np
@@ -10,13 +11,19 @@ from scipy.special import ndtri
 from scipy.stats import binom
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (BoolArray, IntArray, Order, SequentialPruning, check_at_least, check_choice,
-                   check_pi, pi_tag, stop_pair, stop_pair_one)
+from .base import (BoolArray, Features, FloatArray, IntArray, Order, SequentialPruning,
+                   check_at_least, check_choice, check_pi, pi_tag, readonly, stop_pair,
+                   stop_pair_one)
 
 # przedział dla odsetka głosów lidera: "wald" jak w artykule | "exact" Clopper-Pearson,
 # sugestia własna (przy jednomyślnych głosach Wald ma szerokość 0 i decyduje samo min_votes)
 Interval = Literal["wald", "exact"]
 INTERVALS: tuple[Interval, ...] = get_args(Interval)
+
+# skąd odsetek dla lidera: "hard" głosy drzew jak w artykule | "soft" średnia prawdopodobieństw
+# klas z liści drzew, sugestia własna (soft_stop)
+Voting = Literal["hard", "soft"]
+VOTINGS: tuple[Voting, ...] = get_args(Voting)
 
 
 def alpha_from_pi(pi: float) -> float:
@@ -36,6 +43,7 @@ def default_min_votes(alpha: float, interval: Interval = "wald") -> int:
     return 30 if alpha >= 1e-3 else 45
 
 
+@lru_cache(maxsize=64)
 def glee_table(T: int, alpha: float, min_votes: int | None = None, fpc: bool = True,
                one_sided: bool = True, interval: Interval = "wald") -> IntArray:
     """threshold[t_2] = najmniejsze t_1, przy którym wolno przerwać (T + 1: nie da się);
@@ -62,14 +70,39 @@ def glee_table(T: int, alpha: float, min_votes: int | None = None, fpc: bool = T
             bound_ok = p - delta > 0.5                          # nan (alpha = 0) -> False
         stop = (n >= min_votes) & (n <= T) & bound_ok
     threshold = np.where(stop.any(axis=1), stop.argmax(axis=1), T + 1)
-    return threshold.astype(np.min_scalar_type(T + 1))
+    # cache (lru_cache): ta sama tablica dla wszystkich metod o tych parametrach
+    return readonly(threshold.astype(np.min_scalar_type(T + 1)))
+
+
+def soft_stop(S1: FloatArray, S2: FloatArray, n: int, T: int, alpha: float,
+              min_votes: int, fpc: bool = True, one_sided: bool = True) -> BoolArray:
+    """GLEE na soft votingu po n drzewach: S1 (m, l) to sumy prawdopodobieństw klas drzew,
+    S2 (m, l, l) sumy iloczynów p p^T. Lider a i druga klasa b według S1; na drzewo
+    d = p_a - p_b, stop, gdy dolna granica przedziału Walda dla średniej d > 0, z wariancją
+    z próby (dzielnik n, jak p(1-p) w wersji hard) i tą samą poprawką na populację skończoną.
+    Dla 2 klas to warunek p_a - z s / sqrt(n) > 0.5 dla średniego prawdopodobieństwa lidera."""
+    if n < min_votes:
+        return np.zeros(len(S1), dtype=bool)
+    rows = np.arange(len(S1))
+    top2 = np.argsort(-S1, axis=1, kind="stable")[:, :2]     # remis -> niższy indeks klasy
+    a, b = top2[:, 0], top2[:, 1]
+    mean = (S1[rows, a] - S1[rows, b]) / n
+    var = np.maximum((S2[rows, a, a] + S2[rows, b, b] - 2 * S2[rows, a, b]) / n - mean**2, 0)
+    a_level = alpha if one_sided else alpha / 2
+    with np.errstate(divide="ignore", invalid="ignore"):
+        delta = ndtri(1 - a_level) * np.sqrt(var / n)
+        if fpc and n > 0.05 * T:
+            delta = delta * np.sqrt(max(T - n, 0) / max(T - 1, 1))
+        return mean - delta > 0                                 # nan (alpha = 0) -> False
 
 
 class Glee(SequentialPruning):
     """Stop, gdy dolna granica przedziału ufności dla odsetka głosów lidera przekroczy 0.5.
     Przedział opisuje losową próbę drzew, więc domyślnie każda próbka odpytuje drzewa w
     kolejności losowej bez zwracania (algorytm 2 artykułu); seed = 0 daje powtarzalne wyniki.
-    min_votes liczy wszystkie odpytane drzewa, jak w artykule."""
+    min_votes liczy wszystkie odpytane drzewa, jak w artykule.
+    voting="soft" (sugestia własna): odsetek lidera z prawdopodobieństw klas w liściach drzew
+    (soft_stop), predykcja = argmax średnich prawdopodobieństw, czyli przybliżenie rf.predict."""
 
     pi: float
     threshold: IntArray
@@ -78,19 +111,23 @@ class Glee(SequentialPruning):
     def __init__(self, pi: float = 0.99, min_votes: int | None = None, fpc: bool = True,
                  one_sided: bool = True, name: str | None = None,
                  order: Order = "random", seed: int | None = 0,
-                 interval: Interval = "wald") -> None:
+                 interval: Interval = "wald", voting: Voting = "hard") -> None:
         owner = type(self).__name__
         check_pi(owner, pi, lower=0.5)
         check_choice(owner, "interval", interval, INTERVALS)
+        check_choice(owner, "voting", voting, VOTINGS)
+        if voting == "soft" and interval == "exact":
+            raise ValueError(f"{owner}: interval='exact' (Clopper-Pearson) needs vote counts, "
+                             f"use voting='hard' or interval='wald'")
         if min_votes is not None:
             check_at_least(owner, "min_votes", min_votes, 1)
         self.pi, self.alpha = pi, alpha_from_pi(pi)
         self.min_votes, self.fpc, self.one_sided = min_votes, fpc, one_sided
-        self.interval = interval
+        self.interval, self.voting = interval, voting
         super().__init__(name, order=order, seed=seed)
 
     def _default_name(self) -> str:
-        return f"GLEE_pi{pi_tag(self.pi)}{self._suffix('interval', 'order')}"
+        return f"GLEE_pi{pi_tag(self.pi)}{self._suffix('interval', 'voting', 'order')}"
 
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
@@ -110,3 +147,50 @@ class Glee(SequentialPruning):
 
     def _stop_one(self, votes: IntArray) -> bool:
         return bool(votes.sum() >= self.n_min) and stop_pair_one(votes, self.threshold)
+
+    # --- voting="soft": "głosy" to sumy prawdopodobieństw klas (n, l), więc predict_batch
+    # (argmax) i predict_proba_batch (podział przez n_used) z SequentialPruning działają bez zmian
+
+    def _soft_stop(self, S1: FloatArray, S2: FloatArray, n: int) -> BoolArray:
+        return soft_stop(S1, S2, n, self.T, self.alpha, self.n_min, self.fpc, self.one_sided)
+
+    def _votes_batch(self, X: Features) -> tuple[FloatArray, IntArray]:
+        if self.voting == "hard":
+            return super()._votes_batch(X)
+        n = len(X)
+        S1 = np.zeros((n, self.l))
+        S2 = np.zeros((n, self.l, self.l))
+        n_used = np.full(n, self.T)
+        perm = self._random_orders(n) if self.order == "random" else None
+        active = np.arange(n)                       # próbki jeszcze niezdecydowane
+        X_active = X                                # ich cechy (przy kolejności wspólnej)
+        for k in range(self.T):
+            if perm is None:
+                asked = [(active, self.trees[k].predict_proba(X_active))]
+            else:
+                asked = self._ask_trees(X, active, perm[active, k], proba=True)
+            for group, p in asked:
+                S1[group] += p
+                S2[group] += p[:, :, None] * p[:, None, :]
+            stop = self._soft_stop(S1[active], S2[active], k + 1)
+            if stop.any():
+                n_used[active[stop]] = k + 1
+                active = active[~stop]
+                if len(active) == 0:
+                    break
+                if perm is None:
+                    X_active = X_active[~stop]
+        return S1, n_used
+
+    def _votes_one(self, x: Features) -> tuple[FloatArray, int]:
+        if self.voting == "hard":
+            return super()._votes_one(x)
+        S1 = np.zeros(self.l)
+        S2 = np.zeros((self.l, self.l))
+        for k, tree in enumerate(self._trees_for_one()):
+            p = tree.predict_proba(x)[0]
+            S1 += p
+            S2 += p[:, None] * p[None, :]
+            if self._soft_stop(S1[None], S2[None], k + 1)[0]:
+                break
+        return S1, k + 1

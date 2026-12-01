@@ -9,8 +9,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from benchmarking import (DATA_DIR, Benchmark, BenchmarkSuite, ForestMethods, code_version,
-                          dataset_path, dropped_columns, run_columns, store_runs)
+from benchmarking import (DATA_DIR, Benchmark, BenchmarkSuite, ForestMethods, StoredRuns,
+                          code_version, dataset_path, dropped_columns, run_columns,
+                          run_settings, store_runs)
 from benchmarking import suite as suite_module
 from methods import (METHOD_TYPES, FullAveraging, FullVoting, Glee, IBPruning, IBRegression,
                      SklearnRF, SklearnRFReg, build_method, build_methods, methods_for_forest)
@@ -215,6 +216,27 @@ def test_store_runs_ignores_provenance_in_identity(tmp_path):
     assert len(pd.read_parquet(path)) == 4
 
 
+def test_stored_runs_matches_identity_built_before_training(tmp_path, binary):
+    """--resume składa tożsamość przebiegu z metadanych i run_settings przed treningiem lasu;
+    musi się zgadzać z tym, co Benchmark zapisuje do pliku."""
+    meta = {"dataset": "d", "seed": 1, "max_depth": None, "test_size": 0.3,
+            "config": "configs/a.toml", "git_rev": "abc"}
+    m = ForestMethods(binary.rf, X_train=binary.X_train, y_train=binary.y_train)
+    b = Benchmark(m, binary.X_test, binary.y_test, metadata=meta, n_online=10_000)
+    store_runs(tmp_path / "r.parquet", [b.run(["batch"]).release().to_frame()])
+    stored = StoredRuns(tmp_path / "r.parquet")
+    run = {**meta, **run_settings("classification", m.T, len(np.unique(binary.y_train)),
+                                  len(binary.X_test), 10_000, 1)}
+    assert stored.has(run, "batch", "full_voting") and stored.has(run, "batch", "rf_sklearn")
+    assert not stored.has(run, "online", "full_voting")             # inny scenariusz
+    assert not stored.has(run, "batch", "IB_pi95")                  # metoda spoza pliku
+    assert not stored.has({**run, "seed": 2}, "batch", "full_voting")
+    assert not stored.has({**run, "val_size": 0.1}, "batch", "full_voting")  # nowa kolumna
+    # pochodzenie (config, git_rev) nie należy do tożsamości, jak w store_runs
+    assert stored.has({**run, "git_rev": "zzz", "config": "x"}, "batch", "full_voting")
+    assert len(StoredRuns(tmp_path / "missing.parquet")) == 0
+
+
 def test_code_version_and_dataset_ids(tmp_path):
     rev = code_version(ROOT)
     assert rev is None or len(rev.removesuffix("-dirty")) == 12
@@ -227,30 +249,80 @@ def test_code_version_and_dataset_ids(tmp_path):
     assert dropped_columns(data, ["year", "CO"]) == ["year"]
 
 
-def test_suite_retries_failed_write(tmp_path, monkeypatch, capsys):
-    class FakeBenchmark:
-        def __init__(self, seed):
-            self.seed = seed
+class FakeBenchmark:
+    def __init__(self, seed, time_s=1.0):
+        self.seed, self.time_s = seed, time_s
 
-        def to_frame(self):
-            return frame(seed=self.seed)
+    def to_frame(self):
+        return frame(seed=self.seed, time_s=self.time_s)
 
+
+def test_suite_writes_parts_and_merges_once(tmp_path, monkeypatch):
     calls = {"n": 0}
     real = suite_module.store_runs
 
-    def flaky(path, frames):
+    def counting(path, frames):
         calls["n"] += 1
-        if calls["n"] == 1:
-            raise PermissionError("file locked")
         return real(path, frames)
 
-    monkeypatch.setattr(suite_module, "store_runs", flaky)
+    monkeypatch.setattr(suite_module, "store_runs", counting)
     s = BenchmarkSuite(tmp_path / "r.parquet")
-    s.add(FakeBenchmark(1))                         # zapis się nie udał, benchmark trwa dalej
-    assert "results not written" in capsys.readouterr().out
-    s.add(FakeBenchmark(2))                         # zaległy przebieg dopisany razem z nowym
-    assert len(s) == 2
+    for seed, time_s in ((1, 1.0), (2, 1.0), (1, 5.0)):     # seed 1 drugi raz: późniejszy wygrywa
+        s.add(FakeBenchmark(seed, time_s))
+    assert calls["n"] == 0 and not s.out_file.exists() and len(s.parts()) == 3
+    s.save()
+    assert calls["n"] == 1 and len(s) == 3
+    table = pd.read_parquet(s.out_file)
+    assert len(table) == 4
+    assert (table.loc[table["seed"] == 1, "time_s"] == 5.0).all()
+    assert [p.name for p in tmp_path.iterdir()] == ["r.parquet"]   # części usunięte
+
+
+def test_suite_keeps_parts_when_merge_fails_and_merges_them_later(tmp_path, monkeypatch, capsys):
+    real = suite_module.store_runs
+
+    def locked(path, frames):
+        raise PermissionError("file locked")
+
+    monkeypatch.setattr(suite_module, "store_runs", locked)
+    s = BenchmarkSuite(tmp_path / "r.parquet")
+    s.add(FakeBenchmark(1))
+    with pytest.raises(PermissionError):
+        s.save()
+    assert len(s.parts()) == 1                      # przebieg nie zginął
+    monkeypatch.setattr(suite_module, "store_runs", real)
+    s2 = BenchmarkSuite(tmp_path / "r.parquet")     # następne uruchomienie scala części
+    assert "merging 1 runs" in capsys.readouterr().out
+    assert not s2.parts() and list(pd.read_parquet(s2.out_file)["seed"].unique()) == [1]
+
+
+def test_suite_retries_failed_part_write(tmp_path, monkeypatch, capsys):
+    calls = {"n": 0}
+    real = pd.DataFrame.to_parquet
+
+    def flaky(self, *args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise PermissionError("disk busy")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(pd.DataFrame, "to_parquet", flaky)
+    s = BenchmarkSuite(tmp_path / "r.parquet")
+    s.add(FakeBenchmark(1))                         # zapis części się nie udał, benchmark trwa
+    assert "run not written" in capsys.readouterr().out
+    s.add(FakeBenchmark(2))                         # zaległy przebieg zapisany razem z nowym
+    assert len(s.parts()) == 2
+    s.save()
     assert sorted(pd.read_parquet(s.out_file)["seed"].unique()) == [1, 2]
+
+
+def test_store_runs_later_frame_wins_within_one_call(tmp_path):
+    path = tmp_path / "r.parquet"
+    store_runs(path, [frame(time_s=1.0), frame(seed=2), frame(methods=("IB_pi98",), time_s=7.0)])
+    table = pd.read_parquet(path).set_index(["seed", "method"])
+    assert len(table) == 4
+    assert table.loc[(1, "IB_pi98"), "time_s"] == 7.0
+    assert table.loc[(1, "full_voting"), "time_s"] == 1.0
 
 
 # ---------------------------------------------------------------------------------------

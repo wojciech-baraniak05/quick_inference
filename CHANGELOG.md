@@ -1,3 +1,139 @@
+# Changes: demo, IB tables, config cleanup (2026-12-01)
+
+- `demo/demo.py`: the smallest use of the methods without the benchmark: trains a 501-tree
+  forest on `make_classification`, compares `FullVoting`, `IBPruning`, `Hyper`, `Glee`,
+  `MarginEarlyStop` and `Own` (accuracy, agreement with the full forest, mean trees) and
+  predicts one sample. Run from the repo root: `python demo/demo.py`.
+- `data/tablice/`: 14 more IB threshold tables in the trimmed format (`t_i <= T/i`):
+  `T501_L2` and `T501_L3` for `pi` 0.95 / 0.99 / 0.995, `T501_L4` and `T201_L5` for
+  0.95 / 0.98 / 0.99 / 0.995, so configs with other `pi` or 4 classes do not need
+  `generate_table` first.
+- `configs/classification_all.toml` and `configs/classification_quick.toml` removed; the
+  per-group configs (`*_config_full`, `*_config_simple`, `*_config_params`) replace them.
+  README, docs and module docstrings now use `configs/binary_config_full.toml` as the example.
+- Docs: `SKIP_EXISTING` in the config module note; `forest_memo` sharing in the HYPER,
+  MARGIN, regression and own_reg notes; `glee_table` cache; `SklearnRF.predict_votes_*`.
+
+### Merge with `main`
+- IB tables: both branches stored them in the `t_k <= T/k` box. `main`'s implementation
+  (`24b0e25`, extended by `multiclass = k` in `031242c`) is kept, since taking this
+  branch's would have meant redoing `031242c`. The tables in `data/tablice/` already have
+  this shape. This branch's `sorted_rests` / `table_info` and the test rejecting dense
+  tables are dropped, because `main` crops dense tables on load.
+- HYPER / OWN: `main`'s `full` / `anonymous` / `identified` tables are computed through
+  `forest_memo`; the key adds the mode, `T` and `k`.
+- `configs/multiclass_config_params.toml`: `multiclass = 2` instead of `"pair"`, so the names
+  are `_top2` like in the other configs. `data/results/multiclass_params.parquet` was computed
+  before the merge and still has the `_pair` names.
+
+# Changes: parameter-study configs (2026-11-30)
+
+- `configs/binary_config_params.toml`, `configs/multiclass_config_params.toml` and
+  `configs/regression_config_params.toml`: how method parameters affect the decisions
+  (`agree_full`, `agree_full_minclass`, `trees_frac`) and timings (`speedup_vs_full`).
+  `pi = 0.98` everywhere; each block changes one parameter of a method's base variant
+  (`n_prior`, `smooth`, `_mass`, `_bal`, `_val`, `min_votes`, `_cp`, `fpc`, `_soft`, `lam`,
+  `glee`, MARGIN `k` / `ranking`, `delta_std`, `calibrate`, `t_min`, `nu0`, own_reg
+  `n_prior`) and comes in all three tree orders (fixed, `_shuf`, `_rand`); MARGIN* have no
+  order.
+- Datasets: `*_check` + `hard_nonlinear` / `imbalanced` (binary), `multi_hard_nonlinear` /
+  `multi_imbalanced` / `multi_noisy_labels` (multi-class), `reg_hard_nonlinear` /
+  `reg_noisy` (regression). 3 seeds, `n_repeats = 3`, `n_online = 500`, no `rf_sklearn`
+  (its online pass is 10–17 s); results in `results/*_params.parquet`.
+- Sized to 30 minutes each from a measured seed-1 run; full runs took about 8 / 9.5 / 9
+  minutes per seed (about 24 / 28 / 27 minutes per config). Variants that did not fit were dropped (binary: `HYPER n_prior = 5000`, GLEE
+  `one_sided = false`, MARGIN `k = ±0.5` / `_acc`, `MARGINWC_pi98_val`, OWN `lam = 0.25 / 0.75`).
+- `glee_reg` with `t_min = 2` is left out: its calibration gives `pi_adj = 1`, so it never
+  stops before all 501 trees; the config has `t_min = 30` instead.
+
+# Changes: faster benchmark runs (2026-11-30)
+
+Results (`y_pred`, `n_used`, `y_proba`) are bit-for-bit identical to the previous code
+(checked on `classification_quick` and `regression_config_full` with seed 1); only the
+work that was repeated is gone.
+
+### Shared calibration per forest (`forest_memo`)
+- `methods.base.forest_memo(rf, key, compute)`: a result computed once per forest and key,
+  stored in a `WeakKeyDictionary` (freed with the forest, recomputed after refitting) and
+  marked read-only, so a method cannot change it for the others. `array_key` fingerprints
+  the data in the key (shape, dtype, blake2b of the bytes).
+- Out-of-bag predictions (`oob_predictions`) are computed once per forest and row sample.
+  Before, HYPER, every OWN variant and every MARGIN* method passed all trees over the same
+  20 000 training rows again (about 10 passes per forest in `classification_quick`, about
+  19 in `regression_config_full`); now it is one pass per distinct `n_max`.
+- Validation-set predictions (`val_votes`, `val_predictions`): one pass per forest instead
+  of one per `calib = "val"` method.
+- Also shared: MARGIN's tree ranking (`rank_trees`), HYPER / OWN threshold tables for the
+  same prior (OWN with and without `glee`), regression `oob_paths`, and `pi_adj` of
+  variants that differ only in tree order (`_rand`). `glee_table` is cached by its
+  arguments.
+
+### Results file: parts, one merge
+- `BenchmarkSuite.add` writes each run to a small part file in `<out_file>.parts/`;
+  `save()` merges all parts into the results file with one read and one write. Before,
+  every run re-read and rewrote the whole file (hundreds of MB with `y_proba`), so the cost
+  grew quadratically. Parts left by an interrupted run are merged by the next
+  `BenchmarkSuite` for the same file.
+- `store_runs` merges any number of frames in one pass (later frame wins, as before).
+
+### Resume: `--resume` / `skip_existing = true`
+- `python testing.py <config> --resume` (or `[benchmark] skip_existing = true`) skips
+  methods whose rows with the same run settings are already in `out_file`; a forest with
+  nothing left to compute is not even trained. `StoredRuns` reads only the identity columns;
+  the identity is built before training from the metadata and `run_settings` (shared with
+  `Benchmark`). Timings of methods added this way come from another session.
+
+### `y_proba` from the timed call
+- Classification methods have `predict_votes_batch` / `predict_votes_one` (predictions plus
+  the queried trees' votes, the same pass as `predict_*`) and `proba_from_votes`.
+  `ForestMethods.run` times `predict_votes_*` and builds the vote distribution from the last
+  timed repetition, outside the timer. The extra pass after the `n_repeats` measurements
+  and the RNG-state replay are gone.
+
+### Log
+- The per-forest line shows train, fit (sum) and run time and the three slowest fits.
+
+### Measured (seed 1, `n_repeats = 1`, old and new code run back to back on an idle machine)
+- `classification_quick` (3 datasets, 2 forests each): 5 min 48 s → 2 min 41 s.
+- `regression_config_full` on `reg_check` and `reg_small`: 2 min 16 s → 1 min 41 s; most
+  of the remaining fit time is calibrations that really differ (other `pi`, `_ncal`).
+- `time_s` unchanged (median ratio new/old 0.92–0.99 per mode). Configs with
+  `n_repeats = 4` and large results files gain more from the single merge.
+
+
+# Changes: review remarks (2026-11-30)
+
+### IB pruning: tables only for possible states
+- Sorted votes with a sum `<= T` satisfy `i * t_i <= T`, so the threshold table now has shape
+  `(T//2+1, T//3+1, ..., T//l+1)` instead of `(T+1,)^(l-1)` (`table_shape`), and
+  `generate_table` loops only over rival tuples that some vote state can reach
+  (`2 t_2 + t_3 + ... <= T`). The recursion (already sorting the rivals) is
+  unchanged. All tables in `data/tablice/` were recomputed; on every reachable cell they are
+  identical to the old ones (`T501_L3_pi98`: 251 × 168 cells instead of 502 × 502).
+- `IBPruning.fit` checks `T` and `l` stored in the file and the shape `table_shape(T, l)`.
+- Superseded by the merge with `main` (2026-12-01): `main` had the same table format from
+  `24b0e25` (`sorted_states`, `fit_table`, `IBTable`), and its code was kept. Old dense
+  tables are cropped on load instead of being rejected.
+
+### New option (own suggestion): GLEE with soft voting
+- **`Glee(voting="soft")`** (name suffix `_soft`, e.g. `GLEE_pi98_soft_rand`): `p̂` is the
+  mean class probability of the queried trees' leaves instead of the vote share. The Wald
+  interval uses the sample variance of `d = p_leader - p_runner_up` per tree (for 2 classes
+  exactly `p̂ - z s / sqrt(n) > 0.5`), with the same FPC and `min_votes`; the prediction is
+  the argmax of the mean probabilities, i.e. an approximation of `rf.predict`. With pure
+  leaves (unlimited depth) and 2 classes it equals hard GLEE (tested). On a 2-class test
+  forest (51 trees, `max_depth = 4`, `pi = 0.95`): about the same number of trees, `agree_rf`
+  0.994–0.998 instead of 0.976–0.982. `voting = "soft"` with `interval = "exact"` is an error.
+- `FastTree` gained `leaf_proba` / `predict_proba`; `_ask_trees(..., proba=True)`.
+- Added `GLEE_pi98_soft_rand` to `classification_all`, `binary_config_full`,
+  `multiclass_config_full` and `multiclass_config_simple`.
+
+### MARGIN
+- The variant with the corrected formula is `margin_wc` with `rule = "normal"`
+  (`T (1 - mu + k sigma)`); the paper's `margin` stays. `MARGINWC_k2_norm` is now also in
+  `multiclass_config_full` and `multiclass_config_simple`.
+
+
 # Changes: MARGINPI (2026-11-29)
 
 ### New method (own suggestion, not from the paper)

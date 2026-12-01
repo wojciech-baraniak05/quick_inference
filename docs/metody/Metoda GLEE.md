@@ -47,6 +47,7 @@ Dla wielu klas lider to „klasa 1”, druga w kolejności to „klasa 0”:
 | `fpc` | `true` | poprawka na populację skończoną `ρ` (przedział zwęża się, gdy zostaje mało drzew) | `false` | — | artykuł (warianty G1 / G1-FPC) |
 | `one_sided` | `true` | `false`: przedział dwustronny (`z_{α/2}`) | `false` | — | artykuł (G2 / G2-FPC) |
 | `interval` | `"wald"` | `"exact"`: przedział Cloppera-Pearsona, sam nie pozwala przerwać za wcześnie, więc bez minimum | łatwe zbiory: `wald`; trudne: `exact` | `_cp` | **sugestia własna** (`exact`) |
+| `voting` | `"hard"` | `"soft"`: `p̂` ze średnich prawdopodobieństw klas w liściach drzew zamiast z głosów ([[#Wariant własny: soft voting]]); tylko z `interval = "wald"` | — (podobnie) | `_soft` | **sugestia własna** (zgłoszenie projektu) |
 | `order` | `"random"` | kolejność drzew; przedział zakłada losową próbę | — | `_rand` (domyślnie), `_shuf`, brak dla `fixed` | artykuł (algorytm 2), [[Opcje wspólne#order]] |
 | `seed` | `0` | ziarno losowej kolejności (powtarzalne wyniki) | — | — | kod |
 | `name` | auto | własna nazwa | — | — | kod |
@@ -59,6 +60,7 @@ nazywa GLEE.
 type = "glee"
 pi = 0.98                 # GLEE_pi98_rand
 # interval = "exact"      # GLEE_pi98_cp_rand
+# voting = "soft"         # GLEE_pi98_soft_rand
 # order = "fixed"         # GLEE_pi98: szybszy batch
 ```
 
@@ -73,6 +75,7 @@ pi = 0.98                 # GLEE_pi98_rand
 | losowe drzewo bez zwracania dla każdej próbki; autorzy w kodzie permutują zespół raz i startują od losowego indeksu | `order = "random"` (permutacja na próbkę); wariant autorów nie jest zaimplementowany; `fixed` i `shuffled` dostępne | zmiana domyślna względem reszty projektu | `random` jest wolniejszy w batchu |
 | — | brak skrótu „wynik już przesądzony” (gdy reszta drzew nie zmieni zwycięzcy) | wierność artykułowi | czasem o kilka drzew więcej niż konieczne |
 | — | `interval = "exact"` (Clopper-Pearson) | **sugestia własna** | patrz niżej |
+| odsetek **głosów** lidera | `voting = "soft"`: średnie prawdopodobieństwo z liści, wariancja z próby | **sugestia własna** | przybliża `rf.predict` zamiast hard votingu |
 | COMET: uczenie (MapReduce, lasy IVoting) | tylko reguła inferencji | zakres | projekt bada gotowy las ze scikit-learn |
 
 ## Czego się spodziewać
@@ -89,8 +92,36 @@ pi = 0.98                 # GLEE_pi98_rand
 - Działa na zbiorach z wieloma klasami, gdzie IB i HYPER (`full`) są pomijane.
 - `pi = 1` daje metodę, która nigdy nie przerywa.
 
+## Wariant własny: soft voting
+
+**Sugestia własna, nie z artykułu** (`voting = "soft"`, nazwa `GLEE_pi98_soft_rand`;
+zapowiedziana w zgłoszeniu projektu, do porównania z hard votingiem).
+
+**Jak działa.** Drzewo zamiast głosu daje rozkład klas ze swojego liścia. `p̂` lidera to
+średnia tych prawdopodobieństw, a ponieważ nie jest to już zmienna Bernoulliego, zamiast
+`p̂(1 − p̂)` bierze się wariancję z próby. Dla wielu klas reguła patrzy na różnicę
+`d = p_lider − p_druga` na drzewo:
+
+```
+stop, gdy  d̄ − ρ · z_α · sqrt(var(d) / n) > 0      i  n ≥ min_votes
+```
+
+Dla 2 klas to dokładnie `p̂ − ρ · z_α · s / √n > 0,5`. Lider i predykcja to argmax średnich
+prawdopodobieństw odpytanych drzew, czyli to, co liczy `rf.predict` (`rf_sklearn`).
+
+**Czego się spodziewać.**
+- Drzewa bez ograniczenia głębokości mają czyste liście (0/1): przy 2 klasach wynik jest
+  identyczny z `voting = "hard"`.
+- Przy płytszych drzewach (`max_depth`) podobna liczba drzew, ale wyraźnie wyższe
+  `agree_rf`: na teście (2 klasy, 51 drzew, `max_depth = 4`, `pi = 0.95`) 0,994–0,998
+  zamiast 0,976–0,982. Właściwa miara to `agree_rf`, a nie `agree_full` (pełny las w hard
+  votingu może się różnić od soft).
+- Koszt predykcji nieco wyższy: drzewo zwraca wektor `l` prawdopodobieństw, a reguła trzyma
+  sumy iloczynów (`l²` liczb na próbkę).
+- `interval = "exact"` (Clopper-Pearson) wymaga liczby głosów, więc z `soft` jest błędem.
+
 ## W kodzie
 
-- [[glee]] — `glee_table`, `default_min_votes`, `alpha_from_pi`, `Glee`
+- [[glee]] — `glee_table`, `soft_stop`, `default_min_votes`, `alpha_from_pi`, `Glee`
 - [[base#stop_pair]] — odczyt pary lider – druga klasa ([[base#stop_top]] z `k = 2`)
 - Wykorzystywany też w [[Metoda własna OWN|OWN]] (`glee = true`) i [[Metody regresyjne|glee_reg]]

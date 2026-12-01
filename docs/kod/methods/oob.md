@@ -27,13 +27,22 @@ Wybiera wiersze `X_train` do kalibracji:
 
 ## oob_predictions
 ```python
-def oob_predictions(rf, X_train, rows) -> Iterator[(oob, pred)]
+def oob_predictions(rf, X_train, rows) -> list[(oob, pred)]
 ```
-Generator: dla każdego drzewa (kolejność `rf.estimators_`) zwraca
+Lista par, po jednej na drzewo (kolejność `rf.estimators_`):
 - `oob` — pozycje w `rows`, których drzewo nie widziało,
 - `pred` — predykcje drzewa dla tych próbek (indeksy klas albo wartości w regresji).
 
-Jak:
+Liczona **raz na las** ([[base#forest_memo]]) z kluczem: liczba wierszy `X_train`
+i odcisk ([[base#array_key]]) `rows` oraz cech `X_train[rows]`. Wszystkie metody
+kalibrowane out-of-bag na tych samych wierszach (HYPER, OWN, MARGIN*, metody regresyjne)
+dostają tę samą listę (tablice tylko do odczytu), a [[#oob_votes]], [[#oob_outputs]],
+[[#oob_variance_stats]] i [[margin#calibration_predictions]] iterują po niej jak wcześniej
+po generatorze, więc wyniki są identyczne. Różne `n_max` (np. `n_prior = 20000`
+i `n_calib = 5000`) to różne wiersze, więc osobne wpisy. Pamięć: przy 20 000 wierszy
+i 501 drzewach ok. 60 MB na las, zwalniane razem z lasem.
+
+Jak (w `_oob_predictions`):
 - indeksy bootstrapu: `rf._get_estimators_indices()` (generator sklearn, nie trzyma
   wszystkich naraz) albo `rf.estimators_samples_` w starszych wersjach,
 - `np.bincount(in_bag, minlength=n)[rows] == 0` → próbki spoza bootstrapu,
