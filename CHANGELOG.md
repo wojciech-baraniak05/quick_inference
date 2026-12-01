@@ -1,3 +1,23 @@
+# Changes: parameter-study configs (2026-11-30)
+
+- `configs/binary_config_params.toml`, `configs/multiclass_config_params.toml` and
+  `configs/regression_config_params.toml`: how method parameters affect the decisions
+  (`agree_full`, `agree_full_minclass`, `trees_frac`) and timings (`speedup_vs_full`).
+  `pi = 0.98` everywhere; each block changes one parameter of a method's base variant
+  (`n_prior`, `smooth`, `_mass`, `_bal`, `_val`, `min_votes`, `_cp`, `fpc`, `_soft`, `lam`,
+  `glee`, MARGIN `k` / `ranking`, `delta_std`, `calibrate`, `t_min`, `nu0`, own_reg
+  `n_prior`) and comes in all three tree orders (fixed, `_shuf`, `_rand`); MARGIN* have no
+  order.
+- Datasets: `*_check` + `hard_nonlinear` / `imbalanced` (binary), `multi_hard_nonlinear` /
+  `multi_imbalanced` / `multi_noisy_labels` (multi-class), `reg_hard_nonlinear` /
+  `reg_noisy` (regression). 3 seeds, `n_repeats = 3`, `n_online = 500`, no `rf_sklearn`
+  (its online pass is 10–17 s); results in `results/*_params.parquet`.
+- Sized to 30 minutes each from a measured seed-1 run; full runs took about 8 / 9.5 / 9
+  minutes per seed (about 24 / 28 / 27 minutes per config). Variants that did not fit were dropped (binary: `HYPER n_prior = 5000`, GLEE
+  `one_sided = false`, MARGIN `k = ±0.5` / `_acc`, `MARGINWC_pi98_val`, OWN `lam = 0.25 / 0.75`).
+- `glee_reg` with `t_min = 2` is left out: its calibration gives `pi_adj = 1`, so it never
+  stops before all 501 trees; the config has `t_min = 30` instead.
+
 # Changes: faster benchmark runs (2026-11-30)
 
 Results (`y_pred`, `n_used`, `y_proba`) are bit-for-bit identical to the previous code
