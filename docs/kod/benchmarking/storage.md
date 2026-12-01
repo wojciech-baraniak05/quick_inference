@@ -15,13 +15,17 @@ Wiersz = (przebieg, scenariusz, metoda); tylko dane surowe.
 |---|---|
 | `ARRAY_COLS` | `y_true`, `y_pred`, `n_used` — tablice, wartość na próbkę |
 | `PROBA_COLS` | `y_proba`, `proba_classes` — opcjonalne: rozkład głosów (n · l, `float32`, tylko klasyfikacja / `save_proba`) i kolejność jego kolumn; tylko do metryk |
-| `ROW_COLS` | `mode`, `method`, `pi`, `delta`, `time_s`, `date` — zmieniają się w obrębie przebiegu |
+| `ROW_COLS` | `mode`, `method`, `method_type`, `params`, `pi`, `delta`, `time_s`, `date` — zmieniają się w obrębie przebiegu |
 | `PROVENANCE_COLS` | `config`, `git_rev` — skąd pochodzi wiersz (plik konfiguracji, [[#code_version]]) |
 | kolumny przebiegu | wszystkie pozostałe: `dataset`, `dataset_path`, `seed`, `task`, `T`, `l`, `n_trees`, `max_depth`, `test_size`, `val_size`, `drop_columns`, `forest_data`, `n_train`, … |
 
 `date` należy do `ROW_COLS`, bo metoda może być doliczona w późniejszym uruchomieniu.
 `config` i `git_rev` nie należą do tożsamości przebiegu: ten sam przebieg z innego configu
 albo commita zastępuje zapisany.
+
+`method_type` i `params` opisują metodę (typ i wszystkie argumenty konstruktora jako JSON,
+[[base#method_params / params_json]]), ale tożsamością wiersza zostaje nazwa `method`: muszą
+być w `ROW_COLS`, inaczej byłyby kolumnami przebiegu i rozdzielałyby przebieg na metody.
 
 ## run_columns
 ```python
@@ -44,6 +48,16 @@ def proba_matrix(row) -> ndarray (n, l) | None
 ```
 Rozkład głosów wiersza jako macierz; `None`, gdy go nie ma (regresja,
 `save_proba = false`, starszy plik; w plikach sprzed 2026-11-28 także `online`). Używana przez [[evaluation]].
+
+## parse_params / expand_params
+```python
+def parse_params(value) -> dict
+def expand_params(df, prefix="p_") -> pd.DataFrame
+```
+`parse_params`: wartość kolumny `params` jako słownik (brak → `{}`). `expand_params`: kopia
+`df` z kolumną `p_<parametr>` dla każdego parametru występującego w `params` (wiersze bez
+niego mają brak), np. `expand_params(raw).query("p_order == 'random'")`. Bez kolumny
+`params` — kopia bez zmian.
 
 ## _row_ids
 ```python

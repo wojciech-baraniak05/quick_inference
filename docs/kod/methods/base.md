@@ -102,6 +102,16 @@ walidacyjnym ([[validation]]), ranking drzew MARGIN ([[margin#RankedVoting]]), t
 progów HYPER / OWN ([[hyper#Hyper]]), ścieżki i poziom `pi_adj` metod regresyjnych
 ([[regression#SequentialRegression]], [[own_regression]]).
 
+### method_params / params_json
+```python
+def method_params(method) -> dict
+def params_json(method) -> str
+```
+`init_params` metody w postaci dla JSON (ścieżki → napis posix, skalary numpy → liczby,
+krotki → listy, tablice, np. `IBPruning(threshold=...)`, → `None`) oraz ten słownik jako
+JSON z posortowanymi kluczami: te same parametry dają zawsze ten sam napis. Kolumna `params`
+pliku wyników ([[storage]]).
+
 ### array_key
 ```python
 def array_key(*arrays) -> tuple
@@ -176,6 +186,13 @@ Klasa bazowa. Atrybuty klasy: `name`, `task = "classification"`, `pi = None`,
 #### InferenceMethod — konstruktor
 `name` podane → ta nazwa; `name=None` → [[#_default_name]]. Podklasy zapisują więc swoje
 parametry **przed** `super().__init__`, bo domyślna nazwa jest z nich składana.
+
+#### `__new__` i init_params
+`__new__` wiąże argumenty wywołania z sygnaturą `__init__` klasy (`inspect.signature`,
+`apply_defaults`) i zapisuje je w `init_params` — bez `name`, z wartościami domyślnymi.
+Podklasa nic nie musi robić, a parametry są znane niezależnie od tego, czy nazwa jest
+domyślna, czy nadana ręcznie. Gdy wiązanie się nie uda (np. `pickle` woła `__new__` bez
+argumentów), `init_params = {}`, a `pickle` odtwarza je potem ze stanu obiektu.
 
 #### _default_name
 Domyślnie atrybut klasy `name` (np. `full_voting`). Metody z parametrami nadpisują ją

@@ -1,6 +1,9 @@
 """Wspólny interfejs metod inferencji dla lasu losowego (opis: docs/kod/methods/base.md)."""
 import hashlib
+import inspect
+import json
 from collections.abc import Callable, Hashable, Iterator
+from pathlib import PurePath
 from typing import Any, Literal, Self, get_args
 from weakref import WeakKeyDictionary
 
@@ -255,6 +258,24 @@ class InferenceMethod:
     l: int                      # liczba klas
     n_features: int
 
+    init_params: dict[str, Any]     # argumenty konstruktora z domyślnymi, bez name (__new__)
+
+    def __new__(cls, *args: Any, **kwargs: Any) -> Self:
+        """Zapamiętuje argumenty konstruktora (z wartościami domyślnymi, bez name) w
+        init_params: z nich method_params i kolumna params pliku wyników. Wiązane z sygnaturą
+        __init__ klasy, więc podklasa nie musi nic robić, a nazwa metody (także nadana
+        ręcznie) nie jest jedynym zapisem parametrów."""
+        obj = super().__new__(cls)
+        try:
+            bound = inspect.signature(cls.__init__).bind(obj, *args, **kwargs)
+        except TypeError:           # np. pickle woła __new__ bez argumentów
+            obj.init_params = {}
+            return obj
+        bound.apply_defaults()
+        obj.init_params = {k: v for k, v in list(bound.arguments.items())[1:]
+                           if k != "name"}
+        return obj
+
     def __init__(self, name: str | None = None) -> None:
         """Podklasy ustawiają swoje parametry przed wywołaniem, bo name=None oznacza
         nazwę z _default_name(), która z nich korzysta."""
@@ -335,6 +356,34 @@ class InferenceMethod:
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(name={self.name!r})"
+
+
+def _json_value(value: Any) -> Any:
+    """Wartość parametru metody w postaci dla JSON: ścieżka -> napis (posix), skalar numpy ->
+    liczba Pythona, krotka -> lista; tablica (np. próg IBPruning(threshold=...)) -> None,
+    bo nie jest parametrem do porównywania przebiegów."""
+    if isinstance(value, PurePath):
+        return value.as_posix()
+    if isinstance(value, np.ndarray):
+        return None
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, (list, tuple)):
+        return [_json_value(v) for v in value]
+    if isinstance(value, dict):
+        return {str(k): _json_value(v) for k, v in value.items()}
+    return value
+
+
+def method_params(method: InferenceMethod) -> dict[str, Any]:
+    """Wszystkie argumenty konstruktora metody (z domyślnymi, bez name) w postaci dla JSON."""
+    return {k: _json_value(v) for k, v in getattr(method, "init_params", {}).items()}
+
+
+def params_json(method: InferenceMethod) -> str:
+    """method_params jako JSON z posortowanymi kluczami: te same parametry dają zawsze ten
+    sam napis (kolumna params pliku wyników)."""
+    return json.dumps(method_params(method), sort_keys=True)
 
 
 class FixedVoting(InferenceMethod):

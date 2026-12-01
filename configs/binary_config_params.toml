@@ -49,6 +49,7 @@ max_depth = 5
 # _shuf (jedna losowa permutacja lasu) i _rand (permutacja na próbkę), seed = 0.
 # Parametry, których nie ma w nazwie domyślnej, mają jawne name (przyrostek przed
 # przyrostkiem kolejności). MARGIN* nie mają kolejności (stała liczba drzew z rankingu).
+# name to tylko etykieta: wszystkie parametry metody trafiają do kolumny params pliku wyników.
 # ---------------------------------------------------------------------------
 
 [[methods]]
