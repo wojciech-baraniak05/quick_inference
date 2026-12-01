@@ -62,6 +62,10 @@ Cloppera-Pearsona > 0.5), bez FPC.
 
 Tablica ma tylko `T//2 + 1` wierszy — druga klasa nie może mieć więcej niż połowy głosów.
 
+Wynik jest w cache po argumentach (`lru_cache(maxsize=64)`): wszystkie metody GLEE i OWN
+z regułą GLEE o tych samych `T`, `alpha` i opcjach dostają **tę samą** tablicę, oznaczoną
+[[base#readonly]] (zapis → `ValueError`), więc żadna nie może jej zmienić pozostałym.
+
 ## soft_stop
 ```python
 def soft_stop(S1, S2, n, T, alpha, min_votes, fpc=True, one_sided=True) -> BoolArray

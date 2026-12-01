@@ -7,7 +7,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import Features, IntArray, fast_trees, to_float32
+from .base import Features, IntArray, array_key, fast_trees, forest_memo, to_float32
 
 
 def val_rows(X_val: ArrayLike, n_max: int | None = None, seed: int = 0) -> IntArray:
@@ -29,17 +29,26 @@ def _features(rf: RandomForestClassifier, X_val: ArrayLike, rows: IntArray) -> F
     return X
 
 
+def _tree_predictions(rf: RandomForestClassifier, X: Features) -> NDArray[np.int16]:
+    """pred[i, n] = indeks klasy drzewa i (kolejność rf.estimators_) dla próbki n. Liczone raz
+    na las i cechy (forest_memo): val_votes i val_predictions kolejnych metod z calib="val"
+    korzystają z tej samej macierzy (tylko do odczytu)."""
+    def compute() -> NDArray[np.int16]:
+        trees = fast_trees(rf)
+        pred = np.empty((len(trees), len(X)), dtype=np.int16)
+        for i, tree in enumerate(trees):
+            pred[i] = tree.predict(X)
+        return pred
+    return forest_memo(rf, ("val_predictions", *array_key(X)), compute)
+
+
 def val_votes(rf: RandomForestClassifier, X_val: ArrayLike, n_max: int | None = None,
               seed: int = 0) -> IntArray:
     """votes[n, i] = ile drzew głosuje na klasę i dla próbki walidacyjnej n (w wierszu
     suma T)."""
     rows = val_rows(X_val, n_max, seed)
-    X = _features(rf, X_val, rows)
-    votes = np.zeros((len(rows), len(rf.classes_)), dtype=int)
-    r = np.arange(len(rows))
-    for tree in fast_trees(rf):
-        votes[r, tree.predict(X)] += 1
-    return votes
+    pred = _tree_predictions(rf, _features(rf, X_val, rows))
+    return np.stack([(pred == c).sum(axis=0) for c in range(len(rf.classes_))], axis=1)
 
 
 def val_predictions(rf: RandomForestClassifier, X_val: ArrayLike, y_val: ArrayLike,
@@ -51,10 +60,9 @@ def val_predictions(rf: RandomForestClassifier, X_val: ArrayLike, y_val: ArrayLi
     if len(y_val) != len(X_val):
         raise ValueError(f"X_val has {len(X_val)} rows, y_val {len(y_val)}")
     rows = val_rows(X_val, n_max, seed)
-    rows = rows[np.isin(y_val[rows], rf.classes_)]
-    X = _features(rf, X_val, rows)
-    trees = fast_trees(rf)
-    pred = np.empty((len(trees), len(rows)), dtype=np.int16)
-    for i, tree in enumerate(trees):
-        pred[i] = tree.predict(X)
-    return pred, np.searchsorted(rf.classes_, y_val[rows])
+    known = np.isin(y_val[rows], rf.classes_)
+    # predykcje dla wszystkich wylosowanych wierszy (wspólne z val_votes), potem wybór
+    pred = _tree_predictions(rf, _features(rf, X_val, rows))
+    if not known.all():
+        pred = pred[:, known]
+    return pred, np.searchsorted(rf.classes_, y_val[rows[known]])

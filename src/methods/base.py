@@ -1,5 +1,6 @@
 """Wspólny interfejs metod inferencji dla lasu losowego (opis: docs/kod/methods/base.md)."""
-from collections.abc import Callable, Iterator
+import hashlib
+from collections.abc import Callable, Hashable, Iterator
 from typing import Any, Literal, Self, get_args
 from weakref import WeakKeyDictionary
 
@@ -131,6 +132,51 @@ def fast_reg_trees(rf: RandomForestRegressor) -> list[FastRegTree]:
     return _fast_trees(rf, FastRegTree)
 
 
+# --- wyniki pośrednie wspólne dla metod tego samego lasu (opis: docs/kod/methods/base.md) ----
+# Kilka metod jednego lasu kalibruje się na tych samych danych: predykcje out-of-bag (HYPER,
+# OWN, MARGIN*, metody regresyjne), predykcje na zbiorze walidacyjnym, ranking drzew MARGIN,
+# tablice progów. forest_memo liczy każdą taką wielkość raz na las; wpis znika razem z lasem
+# (albo po ponownym uczeniu, gdy zmienia się rf.estimators_). Klucz musi zawierać wszystko,
+# od czego zależy wynik poza samym lasem (dane: array_key).
+
+_FOREST_MEMO: WeakKeyDictionary[Forest, tuple[list[Any], dict[Hashable, Any]]] = \
+    WeakKeyDictionary()
+
+
+def readonly[V](value: V) -> V:
+    """Tablice numpy w value (także w krotkach i listach) tylko do odczytu: wynik wspólny dla
+    kilku metod nie może zostać zmieniony przez jedną z nich."""
+    if isinstance(value, np.ndarray):
+        value.flags.writeable = False
+    elif isinstance(value, (tuple, list)):
+        for v in value:
+            readonly(v)
+    return value
+
+
+def array_key(*arrays: ArrayLike) -> tuple[Any, ...]:
+    """Odcisk zawartości tablic do klucza forest_memo: kształt, typ i skrót bajtów."""
+    key: list[Any] = []
+    for a in arrays:
+        a = np.ascontiguousarray(a)
+        key += [a.shape, a.dtype.str, hashlib.blake2b(a.view(np.uint8).ravel(),
+                                                       digest_size=16).hexdigest()]
+    return tuple(key)
+
+
+def forest_memo[V](rf: Forest, key: Hashable, compute: Callable[[], V]) -> V:
+    """compute() raz na las i klucz; wynik (tylko do odczytu, readonly) jest wspólny dla
+    wszystkich wywołań z tym samym lasem i kluczem."""
+    entry = _FOREST_MEMO.get(rf)
+    if entry is None or entry[0] is not rf.estimators_:     # nowy las albo uczony ponownie
+        entry = (rf.estimators_, {})
+        _FOREST_MEMO[rf] = entry
+    memo = entry[1]
+    if key not in memo:
+        memo[key] = readonly(compute())
+    return memo[key]
+
+
 def stop_pair(votes: IntArray, threshold: IntArray) -> BoolArray:
     """Reguła dla pary lider - druga klasa: stop, gdy t_1 >= threshold[t_2]."""
     t = np.partition(votes, -2, axis=1)             # dwie ostatnie kolumny: t_2, t_1
@@ -203,18 +249,36 @@ class InferenceMethod:
         """Predykcja jednej próbki o kształcie (1, n_cech): (etykieta, liczba odpytanych drzew)."""
         raise NotImplementedError
 
+    def predict_votes_batch(self, X: ArrayLike) -> tuple[Labels, IntArray, NDArray[Any]]:
+        """Klasyfikacja: (y_pred, n_used, votes) - predict_batch razem z głosami odpytanych
+        drzew (n, l), z których metoda wzięła predykcję (soft voting: sumy albo średnie
+        prawdopodobieństw). Ten sam przebieg co predict_batch, więc benchmark mierzy czas tego
+        wywołania, a rozkład (proba_from_votes) liczy poza pomiarem, bez drugiego przebiegu."""
+        raise NotImplementedError
+
+    def predict_votes_one(self, x: ArrayLike) -> tuple[Any, int, NDArray[Any]]:
+        """predict_votes_batch dla jednej próbki (1, n_cech): (etykieta, n_used, votes (l,))."""
+        raise NotImplementedError
+
+    def proba_from_votes(self, votes: NDArray[Any], n_used: ArrayLike) -> FloatArray:
+        """Rozkład głosów z wyniku predict_votes_*: głosy / liczba odpytanych drzew (wiersze
+        (n, l) i n_used (n,) albo jedna próbka (l,) i liczba)."""
+        return votes / np.asarray(n_used)[..., None]
+
     def predict_proba_batch(self, X: ArrayLike) -> FloatArray:
         """Rozkład głosów drzew odpytanych dla każdej próbki, kształt (n, l), kolumny
         w kolejności self.classes; argmax wiersza to predykcja predict_batch.
 
-        Tylko do metryk (average precision): benchmark woła ją poza pomiarem czasu,
-        po odtworzeniu stanu generatora kolejności z ostatniego pomiaru."""
-        raise NotImplementedError
+        Tylko do metryk (average precision); benchmark bierze go z mierzonego wywołania
+        predict_votes_batch (proba_from_votes)."""
+        y, n_used, votes = self.predict_votes_batch(X)
+        return self.proba_from_votes(votes, n_used)
 
     def predict_proba_one(self, x: ArrayLike) -> FloatArray:
         """predict_proba_batch dla jednej próbki (1, n_cech), kształt (l,). Zużywa generator
-        kolejności tak samo jak predict_one, więc odtwarza przebieg online."""
-        raise NotImplementedError
+        kolejności tak samo jak predict_one."""
+        y, n_used, votes = self.predict_votes_one(x)
+        return self.proba_from_votes(votes, n_used)
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(name={self.name!r})"
@@ -239,12 +303,14 @@ class FixedVoting(InferenceMethod):
             votes[rows, tree.predict(X)] += 1
         return votes
 
-    def predict_batch(self, X: ArrayLike) -> Prediction:
+    def predict_votes_batch(self, X: ArrayLike) -> tuple[Labels, IntArray, IntArray]:
         votes = self._votes_batch(self._X32(X))
-        return self.classes[votes.argmax(axis=1)], np.full(len(votes), len(self.voters))
+        return (self.classes[votes.argmax(axis=1)], np.full(len(votes), len(self.voters)),
+                votes)
 
-    def predict_proba_batch(self, X: ArrayLike) -> FloatArray:
-        return self._votes_batch(self._X32(X)) / len(self.voters)
+    def predict_batch(self, X: ArrayLike) -> Prediction:
+        y, n_used, _ = self.predict_votes_batch(X)
+        return y, n_used
 
     def _votes_one(self, x: Features) -> IntArray:
         votes = np.zeros(self.l, dtype=int)
@@ -252,12 +318,13 @@ class FixedVoting(InferenceMethod):
             votes[tree.predict(x)[0]] += 1
         return votes
 
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
+    def predict_votes_one(self, x: ArrayLike) -> tuple[Any, int, IntArray]:
         votes = self._votes_one(self._X32(x))
-        return self.classes[votes.argmax()], len(self.voters)
+        return self.classes[votes.argmax()], len(self.voters), votes
 
-    def predict_proba_one(self, x: ArrayLike) -> FloatArray:
-        return self._votes_one(self._X32(x)) / len(self.voters)
+    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
+        y, n_used, _ = self.predict_votes_one(x)
+        return y, n_used
 
 
 class TreeOrder:
@@ -332,13 +399,13 @@ class SequentialPruning(TreeOrder, InferenceMethod):
         szybszą wersję skalarną."""
         return bool(self._stop_batch(votes[None, :])[0])
 
-    def predict_batch(self, X: ArrayLike) -> Prediction:
+    def predict_votes_batch(self, X: ArrayLike) -> tuple[Labels, IntArray, NDArray[Any]]:
         votes, n_used = self._votes_batch(self._X32(X))
-        return self.classes[votes.argmax(axis=1)], n_used
+        return self.classes[votes.argmax(axis=1)], n_used, votes
 
-    def predict_proba_batch(self, X: ArrayLike) -> FloatArray:
-        votes, n_used = self._votes_batch(self._X32(X))
-        return votes / n_used[:, None]
+    def predict_batch(self, X: ArrayLike) -> Prediction:
+        y, n_used, _ = self.predict_votes_batch(X)
+        return y, n_used
 
     def _votes_batch(self, X: Features) -> tuple[IntArray, IntArray]:
         """(głosy (n, l), liczba odpytanych drzew (n,)); suma głosów w wierszu = n_used."""
@@ -384,10 +451,10 @@ class SequentialPruning(TreeOrder, InferenceMethod):
                 break
         return votes, k + 1
 
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
+    def predict_votes_one(self, x: ArrayLike) -> tuple[Any, int, NDArray[Any]]:
         votes, n_used = self._votes_one(self._X32(x))
-        return self.classes[votes.argmax()], n_used
+        return self.classes[votes.argmax()], n_used, votes
 
-    def predict_proba_one(self, x: ArrayLike) -> FloatArray:
-        votes, n_used = self._votes_one(self._X32(x))
-        return votes / n_used
+    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
+        y, n_used, _ = self.predict_votes_one(x)
+        return y, n_used

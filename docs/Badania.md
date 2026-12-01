@@ -17,6 +17,7 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | rzetelne czasy | `n_repeats = 3–5`, większe `n_online` |
 | out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` / `margin_pi` / `margin_wc` bez `calib` i z `calib = "val"` |
 | koszt przy tej samej zgodności | kilka bloków każdej metody z różnym `pi` (MARGIN: różnym `k`) |
+| wpływ parametrów metod (przy `pi = 0.98`) i kolejności drzew | gotowe `configs/{binary,multiclass,regression}_config_params.toml`, każdy do 30 min |
 
 `out_file` nie trzeba zmieniać przy nowym eksperymencie: ustawienia przebiegu są kolumnami
 pliku, więc przebiegi z innym `n_trees`, `max_depth` czy `val_size` dopisują się obok.
@@ -28,7 +29,7 @@ powtórzenia.
 
 ```powershell
 cd src
-python testing.py                                   # albo: python testing.py ../configs/classification_all.toml
+python testing.py                                   # albo: python testing.py ../configs/binary_config_full.toml
 cd ..
 python analysis/summary.py                          # domyślnie out_file z configu
 python analysis/summary.py data/results/regression.parquet 0.98 0.99   # + koszt przy tych agree_full

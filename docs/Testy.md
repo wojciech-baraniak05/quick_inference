@@ -27,19 +27,19 @@ Lasy są małe (`T = 51` — nieparzyste, a tablica `T51_L2_pi95.npz` jest w rep
 zestaw liczył się w kilkanaście sekund. Etykiety klas celowo **nie są** `0..l-1` (napisy,
 liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
 
-| Nazwa | Co robi |
-|---|---|
-| `Case` | dataclass: `rf, X_train, y_train, X_val, y_val, X_test, y_test` |
-| `_split` | test 30%, potem walidacja 20% części uczącej |
-| `_classification` | `make_classification` (8 cech), etykiety z `labels`, las 51 drzew, `max_depth=4` |
-| `binary` | fixture: 2 klasy `"neg"`, `"pos"` |
-| `three` | fixture: 3 klasy `3, 7, 10` |
-| `five` | fixture: 5 klas — za dużo stanów dla pełnych tablic IB / HYPER |
-| `regression` | fixture: las regresyjny (`make_regression`, `max_depth=5`) |
-| `all_vote_states` | wszystkie stany głosów `(l,)` o sumie w `[s_min, s_max]` |
-| `tree_index_predictions` | predykcje każdego drzewa jako indeksy klas (przez sklearn) |
-| `full_vote` | hard voting liczony wprost (opcjonalnie podzbiór drzew) |
-| `check_batch_equals_online` | sprawdza, że `predict_batch` = `predict_one` próbka po próbce |
+| Nazwa                       | Co robi                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| `Case`                      | dataclass: `rf, X_train, y_train, X_val, y_val, X_test, y_test`                  |
+| `_split`                    | test 30%, potem walidacja 20% części uczącej                                     |
+| `_classification`           | `make_classification` (8 cech), etykiety z `labels`, las 51 drzew, `max_depth=4` |
+| `binary`                    | fixture: 2 klasy `"neg"`, `"pos"`                                                |
+| `three`                     | fixture: 3 klasy `3, 7, 10`                                                      |
+| `five`                      | fixture: 5 klas — za dużo stanów dla pełnych tablic IB / HYPER                   |
+| `regression`                | fixture: las regresyjny (`make_regression`, `max_depth=5`)                       |
+| `all_vote_states`           | wszystkie stany głosów `(l,)` o sumie w `[s_min, s_max]`                         |
+| `tree_index_predictions`    | predykcje każdego drzewa jako indeksy klas (przez sklearn)                       |
+| `full_vote`                 | hard voting liczony wprost (opcjonalnie podzbiór drzew)                          |
+| `check_batch_equals_online` | sprawdza, że `predict_batch` = `predict_one` próbka po próbce                    |
 
 ## test_methods.py — metody klasyfikacyjne
 - **[[base]]**: `FastTree` = sklearn; `_X32` odrzuca zły kształt; `full_voting` = głosowanie
@@ -73,6 +73,12 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   pierwszej z dwóch reguł.
 - **[[hyper]] `prior_balance`**: wagi klas prowadzących równe; na głosach 98/2 jeden głos
   na klasę częstą już nie wystarcza (próg > 1); nazwa `_bal`, batch = online.
+- **[[base#forest_memo]]**: raz na las i klucz, wynik tylko do odczytu (także zagnieżdżony),
+  osobne wpisy dla innego klucza i lasu, nowy wpis po ponownym uczeniu; `array_key` zależy
+  od zawartości, kształtu i typu; ta sama lista `oob_predictions` dla tych samych wierszy;
+  `val_votes` = głosowanie wprost i `val_predictions` z tej samej macierzy; OWN z GLEE i bez
+  dzielą tablicę progów (= `hyper_table` wprost), MARGIN i MARGINPI ranking drzew (`_val`
+  osobny); zapis do wspólnej tablicy → `ValueError`.
 
 ## test_regression.py — regresja
 - `direct_stop` — reguła stopu liczona wprost ze wzoru.
@@ -92,6 +98,9 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
 - `own_reg`: `nu0 = 0` = `ib_reg`; skalibrowany (`oob`, `normal`) i batch = online;
   `fit_variance_prior` odzyskuje `nu0`, `sigma0_2` z symulacji (i rośnie do granicy przy
   równych wariancjach); `nu0 = "auto"` → nazwa `nuEB`, `t_min = 2`.
+- Wspólna kalibracja: `IBREG` i `IBREG_rand` (oraz `OWNREG` i `OWNREG_rand`) liczą `pi_adj`
+  raz na las, inne `pi` osobno na tych samych ścieżkach `oob_paths`; wynik = obliczenie
+  wprost.
 
 ## test_pipeline.py — konfiguracja i benchmark
 - **[[config]]** (fixture `load_config` wczytuje TOML z tekstu): wartości domyślne
@@ -100,9 +109,13 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   `calib` i zostawia odniesienia; wszystkie configi z repo się budują.
 - **[[benchmark]]**: układ `to_frame` i `release`.
 - **[[storage]]**: `store_runs` zastępuje tylko policzone metody i dopisuje inne
-  ustawienia; brakująca kolumna w starych wierszach = `None`; `config` i `git_rev` nie
-  należą do tożsamości przebiegu; `code_version` i `dataset_path`.
-- **[[suite]]**: ponowienie nieudanego zapisu.
+  ustawienia; przy kilku ramkach w jednym wywołaniu wygrywa późniejsza; brakująca kolumna
+  w starych wierszach = `None`; `config` i `git_rev` nie należą do tożsamości przebiegu;
+  `StoredRuns` rozpoznaje wiersze z tożsamością złożoną przed treningiem
+  (`run_settings`); `code_version` i `dataset_path`.
+- **[[suite]]**: części scalane jednym `store_runs` w `save()` (późniejszy przebieg
+  wygrywa, części usunięte); nieudane scalanie zostawia części, a następny
+  `BenchmarkSuite` je scala; ponowienie nieudanego zapisu części.
 - **[[metrics]]**: `method_metrics` (klasyfikacja, regresja z `delta`), `compute_metrics`
   grupuje przebiegi i zachowuje kolejność; test end-to-end plik → metryki.
 - **[[tradeoff]]**: `method_family` usuwa `_pi` / `_k`; `cost_at` na krzywej
@@ -114,7 +127,9 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   klasyfikacyjnych (IB, HYPER, GLEE, MARGIN, MARGINPI, MARGINWC, OWN): argmax = twarda
   predykcja, suma głosów = `n_used`; `predict_proba_one` odtwarza przebieg `predict_one`;
   `rf_sklearn` = `rf.predict_proba`.
-- **[[forest_methods]]**: rozkład liczony poza pomiarem czasu; przy `order = "random"`
+- **[[forest_methods]]**: rozkład liczony poza pomiarem czasu z głosów mierzonego
+  wywołania, bez drugiego przebiegu (`predict_proba_*` nie są wołane); równy co do bitu
+  `predict_proba_*` (także `rf_sklearn` i GLEE z soft votingiem); przy `order = "random"`
   dotyczy permutacji z ostatniego mierzonego powtórzenia (batch i online); tylko
   klasyfikacja.
 - **[[storage]]**: zapis i odczyt `y_proba` / `proba_classes` (`proba_matrix`).

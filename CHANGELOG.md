@@ -1,3 +1,58 @@
+# Changes: faster benchmark runs (2026-11-30)
+
+Results (`y_pred`, `n_used`, `y_proba`) are bit-for-bit identical to the previous code
+(checked on `classification_quick` and `regression_config_full` with seed 1); only the
+work that was repeated is gone.
+
+### Shared calibration per forest (`forest_memo`)
+- `methods.base.forest_memo(rf, key, compute)`: a result computed once per forest and key,
+  stored in a `WeakKeyDictionary` (freed with the forest, recomputed after refitting) and
+  marked read-only, so a method cannot change it for the others. `array_key` fingerprints
+  the data in the key (shape, dtype, blake2b of the bytes).
+- Out-of-bag predictions (`oob_predictions`) are computed once per forest and row sample.
+  Before, HYPER, every OWN variant and every MARGIN* method passed all trees over the same
+  20 000 training rows again (about 10 passes per forest in `classification_quick`, about
+  19 in `regression_config_full`); now it is one pass per distinct `n_max`.
+- Validation-set predictions (`val_votes`, `val_predictions`): one pass per forest instead
+  of one per `calib = "val"` method.
+- Also shared: MARGIN's tree ranking (`rank_trees`), HYPER / OWN threshold tables for the
+  same prior (OWN with and without `glee`), regression `oob_paths`, and `pi_adj` of
+  variants that differ only in tree order (`_rand`). `glee_table` is cached by its
+  arguments.
+
+### Results file: parts, one merge
+- `BenchmarkSuite.add` writes each run to a small part file in `<out_file>.parts/`;
+  `save()` merges all parts into the results file with one read and one write. Before,
+  every run re-read and rewrote the whole file (hundreds of MB with `y_proba`), so the cost
+  grew quadratically. Parts left by an interrupted run are merged by the next
+  `BenchmarkSuite` for the same file.
+- `store_runs` merges any number of frames in one pass (later frame wins, as before).
+
+### Resume: `--resume` / `skip_existing = true`
+- `python testing.py <config> --resume` (or `[benchmark] skip_existing = true`) skips
+  methods whose rows with the same run settings are already in `out_file`; a forest with
+  nothing left to compute is not even trained. `StoredRuns` reads only the identity columns;
+  the identity is built before training from the metadata and `run_settings` (shared with
+  `Benchmark`). Timings of methods added this way come from another session.
+
+### `y_proba` from the timed call
+- Classification methods have `predict_votes_batch` / `predict_votes_one` (predictions plus
+  the queried trees' votes, the same pass as `predict_*`) and `proba_from_votes`.
+  `ForestMethods.run` times `predict_votes_*` and builds the vote distribution from the last
+  timed repetition, outside the timer. The extra pass after the `n_repeats` measurements
+  and the RNG-state replay are gone.
+
+### Log
+- The per-forest line shows train, fit (sum) and run time and the three slowest fits.
+
+### Measured (seed 1, `n_repeats = 1`, old and new code run back to back on an idle machine)
+- `classification_quick` (3 datasets, 2 forests each): 5 min 48 s → 2 min 41 s.
+- `regression_config_full` on `reg_check` and `reg_small`: 2 min 16 s → 1 min 41 s; most
+  of the remaining fit time is calibrations that really differ (other `pi`, `_ncal`).
+- `time_s` unchanged (median ratio new/old 0.92–0.99 per mode). Configs with
+  `n_repeats = 4` and large results files gain more from the single merge.
+
+
 # Changes: review remarks (2026-11-30)
 
 ### IB pruning: tables only for possible states

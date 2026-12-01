@@ -1,6 +1,6 @@
-"""Rozkład głosów odpytanych drzew (predict_proba_batch, predict_proba_one): zgodność
-z twardymi predykcjami, liczenie poza pomiarem czasu (online: drugi przebieg odtwarzający
-pierwszy), zapis w pliku wyników i average precision w analizie."""
+"""Rozkład głosów odpytanych drzew (predict_proba_batch, predict_proba_one, w benchmarku
+z głosów mierzonego wywołania predict_votes_*): zgodność z twardymi predykcjami, liczenie
+poza pomiarem czasu, zapis w pliku wyników i average precision w analizie."""
 import sys
 import time
 from pathlib import Path
@@ -81,17 +81,20 @@ def test_sklearn_rf_proba_is_predict_proba(binary):
 
 
 class SlowProba(FixedVoting):
-    """Hard voting z bardzo wolnym predict_proba_batch: czas metody nie może go zawierać."""
+    """Hard voting z bardzo wolnym liczeniem rozkładu z głosów: czas metody nie może go
+    zawierać, a predict_proba_* (drugi przebieg) nie może być wołane."""
 
     name = "slow_proba"
 
-    def predict_proba_batch(self, X):
+    def proba_from_votes(self, votes, n_used):
         time.sleep(0.3)
-        return super().predict_proba_batch(X)
+        return super().proba_from_votes(votes, n_used)
+
+    def predict_proba_batch(self, X):
+        raise AssertionError("the benchmark must not run a second pass for the vote distribution")
 
     def predict_proba_one(self, x):
-        time.sleep(0.03)
-        return super().predict_proba_one(x)
+        raise AssertionError("the benchmark must not run a second pass for the vote distribution")
 
 
 def test_proba_is_computed_outside_the_timed_run(binary):
@@ -100,8 +103,30 @@ def test_proba_is_computed_outside_the_timed_run(binary):
     assert times[1] < 0.15
     assert m.proba["batch"].shape == (2, len(binary.X_test), 2)
     _, _, times = m.run(binary.X_test[:10], "online", n_repeats=2, proba=True)
-    assert times[1] < 0.15                          # 10 x 0.03 s tylko w drugim przebiegu
+    assert times[1] < 0.15
     assert m.proba["online"].shape == (2, 10, 2)
+
+
+@pytest.mark.parametrize("mode", ["batch", "online"])
+def test_benchmark_proba_equals_predict_proba(three, mode):
+    """Rozkład z mierzonego wywołania (predict_votes_*) = predict_proba_* co do bitu, także
+    dla rf_sklearn (soft voting) i GLEE z soft votingiem."""
+    methods = methods_for(three)[1:] + [Glee(pi=0.95, order="fixed", voting="soft")]
+    # domyślne metody ForestMethods (rf_sklearn, full_voting) + reszta methods_for
+    m = ForestMethods(three.rf, X_train=three.X_train, y_train=three.y_train)
+    for method in methods:
+        m.add_method(method)
+    X = three.X_test if mode == "batch" else three.X_test[:25]
+    m.run(X, mode, proba=True)
+    for i, method in enumerate(m.methods):
+        if getattr(method, "order", "fixed") == "random":
+            continue                            # kolejność zależy od stanu generatora
+        if mode == "batch":
+            ref = method.predict_proba_batch(X)
+        else:
+            ref = np.stack([method.predict_proba_one(x[None, :]) for x in X])
+        np.testing.assert_array_equal(m.proba[mode][i], ref.astype(np.float32),
+                                      err_msg=method.name)
 
 
 @pytest.mark.parametrize("mode", ["batch", "online"])

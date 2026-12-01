@@ -2,6 +2,7 @@
 Munson, Kolda, Dixon, Kegelmeyer, "COMET: A Recipe for Learning and Using Large Ensembles
 on Massive Data" (ICDM 2011, arXiv:1103.2068), rozdz. II-C. Opis: docs/metody/Metoda GLEE.md, kod:
 docs/kod/methods/glee.md."""
+from functools import lru_cache
 from typing import Literal, Self, get_args
 
 import numpy as np
@@ -11,7 +12,8 @@ from scipy.stats import binom
 from sklearn.ensemble import RandomForestClassifier
 
 from .base import (BoolArray, Features, FloatArray, IntArray, Order, SequentialPruning,
-                   check_at_least, check_choice, check_pi, pi_tag, stop_pair, stop_pair_one)
+                   check_at_least, check_choice, check_pi, pi_tag, readonly, stop_pair,
+                   stop_pair_one)
 
 # przedział dla odsetka głosów lidera: "wald" jak w artykule | "exact" Clopper-Pearson,
 # sugestia własna (przy jednomyślnych głosach Wald ma szerokość 0 i decyduje samo min_votes)
@@ -41,6 +43,7 @@ def default_min_votes(alpha: float, interval: Interval = "wald") -> int:
     return 30 if alpha >= 1e-3 else 45
 
 
+@lru_cache(maxsize=64)
 def glee_table(T: int, alpha: float, min_votes: int | None = None, fpc: bool = True,
                one_sided: bool = True, interval: Interval = "wald") -> IntArray:
     """threshold[t_2] = najmniejsze t_1, przy którym wolno przerwać (T + 1: nie da się);
@@ -67,7 +70,8 @@ def glee_table(T: int, alpha: float, min_votes: int | None = None, fpc: bool = T
             bound_ok = p - delta > 0.5                          # nan (alpha = 0) -> False
         stop = (n >= min_votes) & (n <= T) & bound_ok
     threshold = np.where(stop.any(axis=1), stop.argmax(axis=1), T + 1)
-    return threshold.astype(np.min_scalar_type(T + 1))
+    # cache (lru_cache): ta sama tablica dla wszystkich metod o tych parametrach
+    return readonly(threshold.astype(np.min_scalar_type(T + 1)))
 
 
 def soft_stop(S1: FloatArray, S2: FloatArray, n: int, T: int, alpha: float,

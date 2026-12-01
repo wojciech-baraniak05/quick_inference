@@ -26,11 +26,11 @@ jest mały, a odpytanych drzew dużo, średnia reszty nie odjedzie daleko — mo
 c[t] · σ_t ≤ delta
 ```
 
-| Metoda | mnożnik `c[t]` | rozrzut `σ_t` | Skąd |
-|---|---|---|---|
-| `ib_reg` | `t_{t−1,(1+pi)/2} · sqrt((T − t) / (T · t))` | `s_t` | przedział predykcyjny t-Studenta dla średniej pozostałych `T − t` wyjść (wzór (2)) |
-| `glee_reg` | `z_{(1+pi)/2} · ρ_t / sqrt(t)` | `s_t` | przedział normalny z poprawką na populację skończoną `ρ_t` (wzór (6)) |
-| `own_reg` | `t_{nu0+t−1,(1+pi)/2} · sqrt((T − t) / (T · t))` | `sqrt((nu0 · sigma0² + (t − 1) · s_t²) / (nu0 + t − 1))` | metoda własna (wzory (10)–(11)) |
+| Metoda     | mnożnik `c[t]`                                   | rozrzut `σ_t`                                            | Skąd                                                                               |
+| ---------- | ------------------------------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `ib_reg`   | `t_{t−1,(1+pi)/2} · sqrt((T − t) / (T · t))`     | `s_t`                                                    | przedział predykcyjny t-Studenta dla średniej pozostałych `T − t` wyjść (wzór (2)) |
+| `glee_reg` | `z_{(1+pi)/2} · ρ_t / sqrt(t)`                   | `s_t`                                                    | przedział normalny z poprawką na populację skończoną `ρ_t` (wzór (6))              |
+| `own_reg`  | `t_{nu0+t−1,(1+pi)/2} · sqrt((T − t) / (T · t))` | `sqrt((nu0 · sigma0² + (t − 1) · s_t²) / (nu0 + t − 1))` | metoda własna (wzory (10)–(11))                                                    |
 
 **`own_reg`** przenosi pomysł HYPER na regresję: z danych out-of-bag szacuje typową
 wariancję wyjść drzew dla jednej próbki (`sigma0²`) i traktuje ją jak `nu0` dodatkowych

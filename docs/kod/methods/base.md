@@ -86,6 +86,36 @@ def fast_reg_trees(rf: RandomForestRegressor) -> list[FastRegTree]
 ```
 To samo dla lasu regresyjnego.
 
+### forest_memo
+```python
+def forest_memo(rf, key, compute) -> V
+```
+Wynik `compute()` liczony **raz na las i klucz**, wspólny dla wszystkich metod tego lasu.
+Słownik per las w `WeakKeyDictionary` (jak [[#_fast_trees]]): wpis znika razem z lasem,
+a po ponownym uczeniu (nowe `rf.estimators_`) liczony jest od nowa. Klucz musi zawierać
+wszystko, od czego wynik zależy poza samym lasem — dane przez [[#array_key]]. Wynik jest
+oznaczany [[#readonly]], więc metoda nie może po cichu zmienić go innym metodom (próba
+zapisu kończy się `ValueError`).
+
+Korzystają z niej: predykcje out-of-bag ([[oob#oob_predictions]]) i na zbiorze
+walidacyjnym ([[validation]]), ranking drzew MARGIN ([[margin#RankedVoting]]), tablice
+progów HYPER / OWN ([[hyper#Hyper]]), ścieżki i poziom `pi_adj` metod regresyjnych
+([[regression#SequentialRegression]], [[own_regression]]).
+
+### array_key
+```python
+def array_key(*arrays) -> tuple
+```
+Odcisk tablic do klucza [[#forest_memo]]: dla każdej kształt, typ i skrót `blake2b`
+(16 bajtów) jej bajtów. Dwie tablice o tej samej zawartości dają ten sam klucz, więc
+klucz nie zależy od tożsamości obiektu.
+
+### readonly
+```python
+def readonly(value) -> value
+```
+Ustawia `writeable = False` dla tablic numpy w `value` (także w krotkach i listach).
+
 ### stop_pair
 ```python
 def stop_pair(votes: IntArray, threshold: IntArray) -> BoolArray
@@ -158,21 +188,34 @@ Robione raz na wywołanie predykcji, bo `FastTree` niczego nie waliduje.
 Abstrakcyjne (`NotImplementedError`). Kontrakt: `predict_batch(X) -> (y_pred, n_used)`,
 `predict_one(x) -> (etykieta, n_used)` dla `x` o kształcie `(1, n_cech)`.
 
+#### predict_votes_batch / predict_votes_one
+Klasyfikacja: `predict_votes_batch(X) -> (y_pred, n_used, votes)` i
+`predict_votes_one(x) -> (etykieta, n_used, votes (l,))` — predykcje razem z głosami
+odpytanych drzew `(n, l)`, z których metoda je wzięła (soft voting: sumy prawdopodobieństw
+w [[glee#Glee]] z `voting="soft"`, `rf.predict_proba` w [[voting#SklearnRF]]). To ten sam
+przebieg co `predict_*` (one tylko odrzucają głosy), więc [[forest_methods#run]] mierzy
+czas tego wywołania, a rozkład głosów liczy z jego wyniku poza pomiarem
+([[#proba_from_votes]]) — bez drugiego przebiegu. `FixedVoting` i `SequentialPruning`
+implementują je na wspólnych pętlach `_votes_batch` / `_votes_one`. Regresja ich nie ma.
+
+#### proba_from_votes
+`proba_from_votes(votes, n_used)`: rozkład głosów z wyniku `predict_votes_*` —
+`votes / n_used` (wiersze `(n, l)` z `n_used (n,)` albo jedna próbka `(l,)` z liczbą).
+[[voting#SklearnRF]] zwraca `votes` bez zmian (`predict_proba` to już rozkład).
+
 #### predict_proba_batch
 `predict_proba_batch(X) -> (n, l)`: rozkład głosów drzew odpytanych dla każdej próbki
-(kolumny w kolejności `classes`, argmax = `predict_batch`). **Tylko do metryk** opartych na
-prawdopodobieństwach: [[forest_methods#run]] woła ją osobno, po pomiarze czasu, który
-obejmuje wyłącznie twarde predykcje. `FixedVoting`: głosy / `len(voters)`;
-`SequentialPruning`: głosy / `n_used` (wspólna pętla `_votes_batch`, z której korzysta też
-`predict_batch`); [[voting#SklearnRF]]: `rf.predict_proba`. Regresja jej nie ma.
+(kolumny w kolejności `classes`, argmax = `predict_batch`): `proba_from_votes(votes,
+n_used)` z wyniku `predict_votes_batch(X)`. **Tylko do metryk** opartych na
+prawdopodobieństwach. `FixedVoting`: głosy / `len(voters)`; `SequentialPruning`: głosy /
+`n_used`; [[voting#SklearnRF]]: `rf.predict_proba`. Regresja jej nie ma.
 
 #### predict_proba_one
-`predict_proba_one(x) -> (l,)`: to samo dla jednej próbki, z tą samą pętlą co `predict_one`
-(`_votes_one` w `FixedVoting` i `SequentialPruning`), więc zużywa generator kolejności tak
-samo jak `predict_one`. [[forest_methods#run]] woła ją w drugim, niemierzonym przebiegu
-scenariusza `online`, po odtworzeniu stanu generatora: rozkład dotyczy tych samych drzew
-co zapisane predykcje. (`predict_proba_batch` losuje permutacje inaczej, więc dla
-`online` z losową kolejnością dałby inne drzewa.)
+`predict_proba_one(x) -> (l,)`: to samo dla jednej próbki, z tą samą pętlą co
+`predict_one`, więc zużywa generator kolejności tak samo jak `predict_one`.
+(`predict_proba_batch` losuje permutacje inaczej niż seria `predict_one`, więc dla losowej
+kolejności nie jest jej odpowiednikiem.) Benchmark z niej nie korzysta: bierze głosy
+z mierzonego `predict_votes_one`.
 
 #### `__repr__`
 `NazwaKlasy(name='…')`.
@@ -187,10 +230,11 @@ Baza dla [[voting#FullVoting]] i [[margin#RankedVoting]] (MARGIN, MARGINPI, MARG
 #### FixedVoting.predict_batch
 Macierz głosów `(n, l)`; każde drzewo z `voters` dodaje 1 w kolumnie swojej klasy
 (`votes[rows, tree.predict(X)] += 1`). Wynik: `classes[argmax]` (remis → niższy indeks
-klasy), `n_used = len(voters)` dla wszystkich.
+klasy), `n_used = len(voters)` dla wszystkich. Liczone przez `predict_votes_batch`, który
+zwraca też głosy.
 
 #### FixedVoting.predict_one
-To samo dla jednej próbki, wektor głosów `(l,)`.
+To samo dla jednej próbki, wektor głosów `(l,)` (`predict_votes_one`).
 
 ### TreeOrder
 Kolejność odpytywania drzew przy wczesnym stopie, wspólna dla [[#SequentialPruning]]

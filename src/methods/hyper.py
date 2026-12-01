@@ -9,7 +9,7 @@ from scipy.ndimage import uniform_filter
 from sklearn.ensemble import RandomForestClassifier
 
 from .base import (CALIBS, MULTICLASS, BoolArray, Calib, FloatArray, IntArray, Multiclass, Order,
-                   SequentialPruning, check_choice, check_pi, pi_tag)
+                   SequentialPruning, array_key, check_choice, check_pi, forest_memo, pi_tag)
 from .oob import oob_votes
 from .validation import val_votes
 
@@ -273,7 +273,11 @@ class Hyper(SequentialPruning):
         estimate, table = (pair_prior, pair_table) if pair else (prior_from_votes, hyper_table)
         self.prior = self._adjust_prior(estimate(votes, self.T, self.smooth, self.smooth_mode,
                                                  self.prior_balance))
-        self.threshold = self._adjust_threshold(table(self.prior, self.pi))
+        # tablica zależy tylko od a priori i pi: warianty o tym samym a priori (np. OWN z glee
+        # i bez) dzielą jedną tablicę tego lasu
+        threshold = forest_memo(rf, (table.__name__, self.pi, *array_key(self.prior)),
+                                lambda: table(self.prior, self.pi))
+        self.threshold = self._adjust_threshold(threshold)
         return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:

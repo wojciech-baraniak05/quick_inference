@@ -59,11 +59,16 @@ flowchart LR
    1. [[data#train_forest]] — trening równoległy, potem `n_jobs=None` (predykcja w jednym wątku).
    2. Nowe instancje metod, [[registry#methods_for_forest]] dzieli je między lasy.
    3. [[forest_methods#add_method]] → `method.fit(rf, X_train, y_train, X_val, y_val)`.
-      Kalibracja: [[oob]] albo [[validation]].
+      Kalibracja: [[oob]] albo [[validation]]; wyniki wspólne dla metod lasu liczone raz
+      ([[base#forest_memo]]).
    4. [[benchmark#run]] → [[forest_methods#run]] dla każdego scenariusza z [[modes]].
    5. [[benchmark#release]] — zwalnia las i dane.
-   6. [[suite#add]] → [[benchmark#to_frame]] → [[storage#store_runs]].
-7. Analiza: `python analysis/summary.py` ([[summary#main]]) albo [[binary]].
+   6. [[suite#add]] → [[benchmark#to_frame]] → plik części `<out_file>.parts/`.
+   (Z `--resume` przed treningiem: metody już zapisane w pliku są pomijane, a las bez
+   niczego do policzenia nie powstaje — [[storage#StoredRuns]].)
+7. [[suite#save]] → [[storage#store_runs]]: wszystkie części scalone z plikiem wyników
+   jednym zapisem.
+8. Analiza: `python analysis/summary.py` ([[summary#main]]) albo [[binary]].
 
 ## Diagram sekwencji
 
@@ -115,10 +120,10 @@ sequenceDiagram
       T->>B: run(MODES)
       loop scenariusz batch, online
         B->>F: run(pierwsze n wierszy X_test, mode, n_repeats, proba)
-        F->>M: predict_batch(X) albo predict_one(x)
-        M-->>F: y_pred, n_used
+        F->>M: predict_votes_batch(X) albo predict_votes_one(x) (regresja: predict_*)
+        M-->>F: y_pred, n_used, głosy odpytanych drzew
         opt save_proba (klasyfikacja)
-          F->>M: predict_proba_batch(X) albo predict_proba_one(x), poza pomiarem czasu
+          F->>M: proba_from_votes(głosy, n_used), poza pomiarem czasu
           M-->>F: rozkład głosów odpytanych drzew
         end
         F-->>B: Y_pred, N_used, times
@@ -127,12 +132,12 @@ sequenceDiagram
       T->>S: add(b)
       S->>B: to_frame()
       B-->>S: surowe wiersze, po jednym na scenariusz i metodę
-      Note over S: store_runs dopisuje wiersze do pliku<br/>(te same ustawienia, scenariusz i metoda zastępują zapisany wiersz)
+      Note over S: zapis ramki jako pliku części (out_file.parts/)
     end
   end
 
   T->>S: save()
-  Note over S: dopisuje przebiegi, których zapis wcześniej się nie udał
+  Note over S: store_runs scala wszystkie części z plikiem wyników jednym zapisem<br/>(te same ustawienia, scenariusz i metoda zastępują zapisany wiersz)
 ```
 
 Metryki nie są częścią benchmarku — liczy je potem `analysis/` z pliku:
@@ -162,7 +167,7 @@ sequenceDiagram
 | `rf` | [[data#train_forest]] na `X_train, y_train` | `ForestMethods`, potem `fit` każdej metody |
 | progi stopu (`threshold`, `voters`) | `fit` metody: IB z pliku `.npz`, HYPER / OWN / MARGIN z predykcji OOB na `X_train` (albo na `X_val`), GLEE z `T` i `pi` | `predict_batch` / `predict_one` |
 | `Y_pred, N_used, times` (wiersz na metodę) | [[forest_methods#run]] na `X_test` | [[benchmark#to_frame]] |
-| rozkład głosów `proba` (klasyfikacja, `save_proba = true`) | [[forest_methods#run]] po pomiarze czasu: `predict_proba_batch` / `predict_proba_one` | [[benchmark#to_frame]] (kolumny `y_proba`, `proba_classes`) |
+| rozkład głosów `proba` (klasyfikacja, `save_proba = true`) | [[forest_methods#run]] z głosów mierzonego `predict_votes_*`, poza pomiarem czasu (`proba_from_votes`) | [[benchmark#to_frame]] (kolumny `y_proba`, `proba_classes`) |
 | surowe wiersze | `Benchmark.to_frame()` | [[storage#store_runs]] → plik `.parquet` |
 | tabela metryk | [[metrics#compute_metrics]] z pliku | [[summary]], własna analiza |
 

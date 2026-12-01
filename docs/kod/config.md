@@ -7,7 +7,7 @@ aliases: [config.py]
 # config — `src/config.py`
 
 Wczytuje ustawienia z `config.toml` w katalogu głównym albo z pliku wskazanego zmienną
-środowiskową `QI_CONFIG` (np. `configs/classification_all.toml`). Wszystko dzieje się
+środowiskową `QI_CONFIG` (np. `configs/binary_config_full.toml`). Wszystko dzieje się
 **przy imporcie modułu**: po `import config as cfg` stałe są gotowe i zwalidowane.
 
 Używają go: [[testing]], [[summary#main]] (domyślny plik wyników),
@@ -65,6 +65,7 @@ Parametry lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`):
 | `N_ONLINE`, `N_REPEATS` | `n_online`, `n_repeats` | |
 | `SKLEARN_SOFT_VOTING` | `sklearn_soft_voting` | włącza `rf_sklearn` |
 | `SAVE_PROBA` | `save_proba` (domyślnie `true`) | zapis rozkładu głosów (`y_proba`) w klasyfikacji, scenariusze `batch` i `online`; tylko do metryk, liczony poza pomiarem czasu |
+| `SKIP_EXISTING` | `skip_existing` (domyślnie `false`) | to samo co `python testing.py <config> --resume`: metody, których wiersze z tymi samymi ustawieniami przebiegu już są w `out_file`, nie są liczone ponownie ([[storage#StoredRuns]]) |
 | `N_TREES`, `MAX_DEPTH` | `[forest]` | przez [[#_n_trees]] i [[#_max_depth]] |
 | `FOREST_PER_DATASET` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS`; nieznany klucz → błąd |
 | `METHODS` | `[[methods]]` | lista słowników przekazywana do [[registry#build_methods]] |

@@ -119,7 +119,17 @@ def _worst_case_pi(self, kind, fpc=True) -> float
 ```
 `pi_adj` mnożnika bez a priori dla `t_min ≥ 2`: [[#worst_case_level]] w trybie `"normal"`,
 [[calibration#worst_case_on_paths]] na [[calibration#oob_paths]]`(standardize=True)` i [[calibration#scale_grid]] w trybie
-`"oob"`.
+`"oob"`. Wynik trybu `"oob"` jest liczony raz na las ([[base#forest_memo]], klucz: `kind`,
+`pi`, `t_min`, `fpc`, `delta` i [[base#array_key]] `outputs`), więc warianty różniące się
+tylko kolejnością drzew (`_rand`, `_shuf`) nie kalibrują się ponownie.
+
+### _oob_paths
+```python
+def _oob_paths(self, standardize) -> (S, D)
+```
+[[calibration#oob_paths]] dla `self.outputs`, raz na las ([[base#forest_memo]]): ścieżki
+nie zależą od `pi`, `delta` ani metody, więc np. `ib_reg` z różnymi `pi` liczy je raz,
+a `own_reg` (`standardize=False`) ma osobny wpis.
 
 ### SequentialRegression.fit
 1. `super().fit(rf)`; dla `calibrate = "oob"`: `outputs` = [[oob#oob_outputs]] dla

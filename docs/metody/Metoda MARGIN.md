@@ -42,13 +42,13 @@ stopu, więc czas jest stały i przewidywalny (`trees_mean = trees_median = tree
 
 ## Parametry
 
-| Parametr | Domyślnie | Co zmienia | Więcej drzew, gdy… | Przyrostek nazwy | Źródło |
-|---|---|---|---|---|---|
-| `k` | `0.0` | przesunięcie `N*` o `k` odchyleń marginesu | `k` rośnie (`k < 0`: mniej drzew) | `_k0`, `_k-0.5` | artykuł |
-| `ranking` | `"mean_d_m"` | kolejność drzew: `"mean_d_m"` (MeanD-M), `"accuracy"` (trafność pojedynczego drzewa), `"none"` (kolejność lasu) | — (wpływa na jakość i zgodność, nie na `N*`) | `_acc`, `_norank` | artykuł (`mean_d_m`), kod (`accuracy`, `none`) |
-| `n_calib` | `20000` | ile próbek użyć do kalibracji; `None` = wszystkie | — | — | kod |
-| `calib` | `"oob"` | `"val"`: kalibracja na zbiorze walidacyjnym, bliżej artykułu | — (margines liczony z `T` głosów zamiast ~37%) | `_val` | dokument projektu, [[Opcje wspólne#calib]] |
-| `name` | auto | własna nazwa | — | — | kod |
+| Parametr  | Domyślnie    | Co zmienia                                                                                                      | Więcej drzew, gdy…                             | Przyrostek nazwy  | Źródło                                         |
+| --------- | ------------ | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------- | ---------------------------------------------- |
+| `k`       | `0.0`        | przesunięcie `N*` o `k` odchyleń marginesu                                                                      | `k` rośnie (`k < 0`: mniej drzew)              | `_k0`, `_k-0.5`   | artykuł                                        |
+| `ranking` | `"mean_d_m"` | kolejność drzew: `"mean_d_m"` (MeanD-M), `"accuracy"` (trafność pojedynczego drzewa), `"none"` (kolejność lasu) | — (wpływa na jakość i zgodność, nie na `N*`)   | `_acc`, `_norank` | artykuł (`mean_d_m`), kod (`accuracy`, `none`) |
+| `n_calib` | `20000`      | ile próbek użyć do kalibracji; `None` = wszystkie                                                               | —                                              | —                 | kod                                            |
+| `calib`   | `"oob"`      | `"val"`: kalibracja na zbiorze walidacyjnym, bliżej artykułu                                                    | — (margines liczony z `T` głosów zamiast ~37%) | `_val`            | dokument projektu, [[Opcje wspólne#calib]]     |
+| `name`    | auto         | własna nazwa                                                                                                    | —                                              | —                 | kod                                            |
 
 Metoda nie ma `order` ani `seed`: kolejność wyznacza ranking.
 
@@ -105,12 +105,12 @@ liczona jest zgodność głosowania `n` pierwszych drzew rankingu z głosowaniem
 dla `n = 1..T`. `N*` to najmniejsze `n`, od którego ta zgodność jest `≥ pi` dla każdej
 większej liczby drzew. Predykcja jak w MARGIN: zawsze `N*` pierwszych drzew.
 
-| Parametr | Domyślnie | Co zmienia | Przyrostek nazwy |
-|---|---|---|---|
-| `pi` | `0.98` | docelowa zgodność z pełnym lasem na kalibracji | `_pi98` |
+| Parametr  | Domyślnie    | Co zmienia                                          | Przyrostek nazwy  |
+| --------- | ------------ | --------------------------------------------------- | ----------------- |
+| `pi`      | `0.98`       | docelowa zgodność z pełnym lasem na kalibracji      | `_pi98`           |
 | `ranking` | `"mean_d_m"` | jak w MARGIN; `"none"` celuje wprost w `agree_full` | `_acc`, `_norank` |
-| `n_calib` | `20000` | jak w MARGIN | — |
-| `calib` | `"oob"` | jak w MARGIN | `_val` |
+| `n_calib` | `20000`      | jak w MARGIN                                        | —                 |
+| `calib`   | `"oob"`      | jak w MARGIN                                        | `_val`            |
 
 `set_pi(pi)` zmienia `pi` po `fit` bez ponownej kalibracji.
 

@@ -164,7 +164,10 @@ w `_stop_batch` / `_stop_one`, więc `_adjust_threshold` nie jest dziś nigdzie 
 4. Głosy: [[validation#val_votes]] albo [[oob#oob_votes]] (`n_prior` próbek).
 5. `pair`: `prior = _adjust_prior(pair_prior(...))`,
    `threshold = _adjust_threshold(pair_table(...))`; `full`: to samo z
-   [[#prior_from_votes]] i [[#hyper_table]].
+   [[#prior_from_votes]] i [[#hyper_table]]. Tablica jest liczona raz na las
+   ([[base#forest_memo]], klucz: funkcja tablicy, `pi` i [[base#array_key]] a priori), więc
+   warianty o tym samym a priori (np. [[own#Own]] z `glee` i bez) dzielą jedną tablicę
+   (tylko do odczytu).
 
 ### Hyper._stop_batch / _stop_one
 [[#stop_hyper_pair]] albo [[#stop_hyper]]; wersja skalarna liczy lidera przez `argmax`

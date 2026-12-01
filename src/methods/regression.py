@@ -10,8 +10,9 @@ from numpy.typing import ArrayLike
 from scipy.special import ndtri, stdtrit
 from sklearn.ensemble import RandomForestRegressor
 
-from .base import (FastRegTree, Features, FloatArray, InferenceMethod, Order,
-                   Prediction, Task, TreeOrder, check_at_least, check_pi, fast_reg_trees, pi_tag)
+from .base import (FastRegTree, Features, FloatArray, InferenceMethod, Order, Prediction, Task,
+                   TreeOrder, array_key, check_at_least, check_pi, fast_reg_trees, forest_memo,
+                   pi_tag)
 from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths,
                           check_calibrate, oob_paths, scale_grid, worst_case_on_paths)
 from .glee import alpha_from_pi, default_min_votes
@@ -202,9 +203,17 @@ class SequentialRegression(TreeOrder, RegressionMethod):
         t_min = max(self.t_min, 2)
         if self.calibrate == "normal":
             return worst_case_level(kind, self.T, self.pi, t_min, fpc)
-        S, D = oob_paths(self.outputs, self.T, standardize=True)
-        return worst_case_on_paths(self.pi, _kind_multiplier(kind, self.T, t_min, fpc), S, D,
-                                   scale_grid(self.outputs, self.delta))
+        # wynik zależy tylko od poniższych parametrów i wyjść out-of-bag: warianty różniące się
+        # np. kolejnością drzew (_rand) liczą go raz na las
+        key = ("worst_case_pi", kind, self.pi, t_min, fpc, self.delta, *array_key(self.outputs))
+        return forest_memo(self.rf, key, lambda: worst_case_on_paths(
+            self.pi, _kind_multiplier(kind, self.T, t_min, fpc), *self._oob_paths(True),
+            scale_grid(self.outputs, self.delta)))
+
+    def _oob_paths(self, standardize: bool) -> tuple[FloatArray, FloatArray]:
+        """oob_paths dla self.outputs, raz na las (ścieżki nie zależą od pi, delta ani metody)."""
+        key = ("oob_paths", standardize, self.T, *array_key(self.outputs))
+        return forest_memo(self.rf, key, lambda: oob_paths(self.outputs, self.T, standardize))
 
     def fit(self, rf: RandomForestRegressor, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,

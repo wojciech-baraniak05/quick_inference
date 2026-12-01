@@ -1,6 +1,5 @@
 """Zbiór metod inferencji dopasowanych do jednego lasu (opis:
 docs/kod/benchmarking/forest_methods.md)."""
-import copy
 import time
 from collections.abc import Iterable
 from typing import Any, Self
@@ -10,7 +9,7 @@ from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestRegressor
 
 from methods import FullAveraging, FullVoting, InferenceMethod, SklearnRF, SklearnRFReg
-from methods.base import FloatArray, Forest, IntArray, Labels, Prediction, Task
+from methods.base import FloatArray, Forest, IntArray, Labels, Task
 
 from .modes import Mode, check_modes
 
@@ -35,6 +34,8 @@ class ForestMethods:
         self.T = len(rf.estimators_)
         self.l = len(self.classes)
         self.methods: list[InferenceMethod] = []
+        # nazwa -> czas fit() w sekundach (kalibracja, tablice); tylko do logu, nie do wyników
+        self.fit_times: dict[str, float] = {}
         if methods is None:
             methods = ([SklearnRFReg(), FullAveraging()] if is_regression
                        else [SklearnRF(), FullVoting()])
@@ -52,36 +53,40 @@ class ForestMethods:
     def add_method(self, method: InferenceMethod) -> Self:
         if method.name in self.names:
             raise ValueError(f"method name '{method.name}' is already used")
+        start = time.perf_counter()
         self.methods.append(method.fit(self.rf, self.X_train, self.y_train,
                                        self.X_val, self.y_val))
+        self.fit_times[method.name] = time.perf_counter() - start
         return self
 
     def index(self, name: str) -> int:
         return self.names.index(name)
 
-    def _proba_method(self, method: InferenceMethod, X: NDArray[Any], mode: Mode) -> FloatArray:
+    def _run_method(self, method: InferenceMethod, X: NDArray[Any],
+                    mode: Mode) -> tuple[Labels, IntArray, NDArray[Any] | None]:
+        """(y_pred, n_used, głosy); głosy (predict_votes_*) tylko w klasyfikacji, w regresji None."""
+        if self.task == "regression":
+            if mode == "batch":
+                y, n = method.predict_batch(X)
+                return y, n, None
+            preds = [method.predict_one(x[None, :]) for x in X]
+            y, n = zip(*preds)
+            return np.array(y), np.array(n), None
         if mode == "batch":
-            return method.predict_proba_batch(X)
-        return np.stack([method.predict_proba_one(x[None, :]) for x in X])
-
-    def _run_method(self, method: InferenceMethod, X: NDArray[Any], mode: Mode) -> Prediction:
-        if mode == "batch":
-            return method.predict_batch(X)
-        preds = [method.predict_one(x[None, :]) for x in X]
-        y, n = zip(*preds)
-        return np.array(y), np.array(n)
+            return method.predict_votes_batch(X)
+        votes_preds = [method.predict_votes_one(x[None, :]) for x in X]
+        y, n, votes = zip(*votes_preds)
+        return np.array(y), np.array(n), np.stack(votes)
 
     def run(self, X: NDArray[Any], mode: Mode = "batch", n_repeats: int = 1,
             proba: bool = False) -> RunResult:
         """Predykcje, liczby drzew i mediana czasu z n_repeats pomiarów każdej metody.
 
-        proba=True (klasyfikacja): po pomiarach, poza mierzonym czasem, dla każdej metody
-        liczony jest też rozkład głosów odpytanych drzew (self.proba[mode], kształt
-        (metody, n, l)) - tylko do metryk. Batch: predict_proba_batch; online: drugi
-        przebieg próbka po próbce (predict_proba_one), który odtwarza pierwszy. Czas obejmuje
-        wyłącznie twarde predykcje. Metody z generatorem (losowa kolejność drzew) dostają
-        przed tym stan generatora sprzed ostatniego pomiaru, więc rozkład dotyczy tych samych
-        drzew co zapisane predykcje (sprawdzane: argmax = y_pred)."""
+        Klasyfikacja: mierzone jest predict_votes_* (predykcje razem z głosami odpytanych
+        drzew, ten sam przebieg co predict_*). proba=True: z głosów ostatniego pomiaru, poza
+        mierzonym czasem, liczony jest rozkład głosów (self.proba[mode], kształt (metody, n, l))
+        - tylko do metryk; są to te same drzewa co zapisane predykcje, także przy losowej
+        kolejności (sprawdzane: argmax = y_pred). Nie ma drugiego przebiegu."""
         check_modes([mode])
         with_proba = proba and self.task == "classification"
         Y = np.empty((len(self.methods), len(X)), dtype=self.classes.dtype)  # regresja: float64
@@ -90,19 +95,13 @@ class ForestMethods:
         times = np.empty(len(self.methods))
         for i, method in enumerate(self.methods):
             timings = []
-            rng: np.random.Generator | None = getattr(method, "rng", None)
-            state = None
             for _ in range(n_repeats):
-                if with_proba and rng is not None:      # poza pomiarem czasu
-                    state = copy.deepcopy(rng.bit_generator.state)
                 start = time.perf_counter()
-                y, n = self._run_method(method, X, mode)
+                y, n, votes = self._run_method(method, X, mode)
                 timings.append(time.perf_counter() - start)
             Y[i], N[i], times[i] = y, n, np.median(timings)
             if P is not None:
-                if state is not None:
-                    rng.bit_generator.state = state     # type: ignore[union-attr]
-                P[i] = self._proba_method(method, X, mode)
+                P[i] = method.proba_from_votes(votes, n)
                 if not np.array_equal(self.classes[P[i].argmax(axis=1)], Y[i]):
                     raise RuntimeError(f"{method.name}: vote distribution does not match the "
                                        f"{mode} predictions (argmax of the votes != y_pred)")
