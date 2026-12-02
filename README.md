@@ -72,11 +72,6 @@ krzyżowa, po jednej metodzie z rodziny i pełny las jako kontrola testów; wari
 są w `*_config_ablation.toml` ([Konfiguracja](docs/Konfiguracja.md#gotowe-konfiguracje),
 [protokół](docs/Badania.md#protokół-końcowych-przebiegów)).
 
-Najprostszy przykład użycia samych metod (bez benchmarku i configu): `python demo/demo.py`
-— uczy las 501 drzew, porównuje `FullVoting`, `IBPruning`, `Hyper`,
-`Glee`, `MarginEarlyStop` i `Own` (trafność, zgodność z pełnym lasem, średnia liczba drzew)
-i pokazuje predykcję jednej próbki.
-
 Biblioteka `quick_inference` (`src/quick_inference/`) zawiera tylko metody i tablice
 progów IB; zależy od numpy, scipy i scikit-learn. Można jej używać bez reszty repozytorium:
 
@@ -140,7 +135,6 @@ Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
 ```
 config.toml                ustawienia badania (zbiory, benchmark, las, metody)
 configs/                   gotowe konfiguracje: główne porównanie (main), ablacja, szybkie (simple) i parametryczne (params)
-demo/demo.py               najprostszy przykład użycia metod
 setup_windows.bat          venv + pakiety + zbiory
 pyproject.toml             biblioteka quick_inference (pip install -e .) i ustawienia pytest
 requirements.txt           pakiety biblioteki i benchmarku; requirements-dev.txt: + notebooki, wykresy, testy
