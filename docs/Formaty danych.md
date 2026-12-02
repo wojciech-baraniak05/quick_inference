@@ -41,13 +41,13 @@ Pełna lista z liczbami wierszy, cech i klas, licencjami (CC BY 4.0) i opisem zm
 
 | Folder | Zawartość |
 |---|---|
-| `generated/binary`, `generated/multiclass`, `generated/regression` | syntetyczne ([[generate_datasets]]), każdy z własnym ziarnem wyliczonym z nazwy i `seed` z configu, więc zbiory nie dzielą wierszy |
+| `generated/binary`, `generated/multiclass`, `generated/regression` | syntetyczne ([[generate]]), każdy z własnym ziarnem wyliczonym z nazwy i `seed` z configu, więc zbiory nie dzielą wierszy |
 | `generated/sanity` | małe i kontrolne (`*_small`, `*_check`): do szybkich sprawdzeń i configów `simple` / `params`, nie do testów statystycznych |
-| `real_data/binary`, `real_data/multiclass`, `real_data/regression` | rzeczywiste z UCI ([[data_download_real]]), najwyżej 100 000 wierszy (przycięte losowo, w klasyfikacji ze stratyfikacją), klasy zakodowane jako `0..l−1`, klasy < 100 wierszy usunięte; `manifest.csv` obok z atrybucją |
+| `real_data/binary`, `real_data/multiclass`, `real_data/regression` | rzeczywiste z UCI ([[download]]), najwyżej 100 000 wierszy (przycięte losowo, w klasyfikacji ze stratyfikacją), klasy zakodowane jako `0..l−1`, klasy < 100 wierszy usunięte; `manifest.csv` obok z atrybucją |
 
 Liczba klas jest istotna dla IB i HYPER ([[Ograniczenia]]). Katalogi danych
 (`data/generated`, `data/real_data`, `data/results`, `data/tablice`) są zdefiniowane
-w jednym miejscu: [[data_paths]].
+w jednym miejscu: [[paths]].
 
 ## Tablice progów
 

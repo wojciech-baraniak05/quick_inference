@@ -45,7 +45,7 @@ dla tej klasy. Wieloklasowa (`positive=None`): średnie makro jak w scikit-learn
 
 `run_metrics` zapisuje `avg_precision` (z głosów, gdy są), `avg_precision_hard` (zawsze)
 i `ap_source` (`votes` / `hard`). Rozkład głosów służy tylko metrykom: benchmark liczy go
-poza pomiarem czasu ([[forest_methods#run]]). `calibrate` przycina też `y_proba` do części
+poza pomiarem czasu ([[runner#ForestMethods.run]]). `calibrate` przycina też `y_proba` do części
 ewaluacyjnej.
 
 ## agreement

@@ -29,9 +29,7 @@ powtórzenia.
 ## Uruchomienie i podsumowanie
 
 ```powershell
-cd src
-python testing.py                                   # albo: python testing.py ../configs/binary_config_main.toml
-cd ..
+python -m quick_inference.benchmark                 # albo: ... configs/binary_config_main.toml
 python analysis/summary.py                          # domyślnie out_file z configu
 python analysis/summary.py data/results/regression.parquet 0.98 0.99   # + koszt przy tych agree_full
 ```
@@ -52,8 +50,8 @@ Wyniki do wniosków liczy się configami `configs/*_config_main.toml` (i
   gwarancja `pi`) są liczone per przejście bez powtórzeń próbek
   ([[Decyzje projektowe#Protokół badań: zbiory, podziały, testy]]).
 - **Wszystkie zbiory zadania**: syntetyczne z `generated/<zadanie>` i rzeczywiste
-  z `real_data/<zadanie>` ([[Zbiory danych]]); najpierw `generate_datasets.py`
-  i `data_download_real.py`. Zbiory z `generated/sanity` nie wchodzą do testów.
+  z `real_data/<zadanie>` ([[Zbiory danych]]); najpierw
+  `python -m quick_inference.datasets.generate` i `python -m quick_inference.datasets.download`. Zbiory z `generated/sanity` nie wchodzą do testów.
 - **Pomiar czasu**: jedna sesja dla całego pliku, bez `--resume` i z
   `skip_existing = false` (czasy metod z różnych sesji nie są porównywalne), zasilanie
   sieciowe, bez innego obciążenia komputera, `n_repeats = 4`.
@@ -124,14 +122,14 @@ ten sam soft voting na `FastTree` ([[voting#SklearnRF]]), więc w nowych wynikac
 
 ## Analiza interaktywna
 
-Wyniki są w pliku, a nie w obiektach `testing.py`, więc analiza zaczyna się od jego
+Wyniki są w pliku, a nie w obiektach benchmarku, więc analiza zaczyna się od jego
 wczytania. Z katalogu głównego:
 
 ```python
 import sys
-sys.path.insert(0, "analysis")
+sys.path.insert(0, "analysis")               # moduły analysis/ (quick_inference jest zainstalowany)
 import numpy as np, pandas as pd
-from metrics import compute_metrics          # analysis/paths.py dokłada src do sys.path
+from metrics import compute_metrics
 from summary import aggregate, summary
 
 f = "data/results/binary.parquet"

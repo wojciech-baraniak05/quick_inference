@@ -1,19 +1,19 @@
 ---
 tags: [moduł, dane]
-źródło: src/data_generate/generate_datasets.py
-aliases: [generate_datasets.py]
+źródło: src/quick_inference/datasets/generate.py
+aliases: [generate.py, generate_datasets.py]
 ---
 
-# generate_datasets — `src/data_generate/generate_datasets.py`
+# generate — `src/quick_inference/datasets/generate.py`
 
 Generuje syntetyczne zbiory `.parquet` do `data/generated/{binary,multiclass,regression}/`,
 małe zbiory kontrolne do `data/generated/sanity/` i opis wszystkich plików
 `data/generated/manifest.csv`. Format: kolumny `f0, f1, …` i `target` (czyta je
-[[data#load_dataset]]). `sys.path` jest uzupełniany o `src/`, żeby zadziałał `import config`.
+[[data#load_dataset]]). `SEED` pochodzi z `config.toml` ([[config#config_seed]]).
 Lista zbiorów i powody podziału: [[Zbiory danych]].
 
 ```
-python src/data_generate/generate_datasets.py
+python -m quick_inference.datasets.generate
 ```
 
 ## Definicje zbiorów (stałe modułu)

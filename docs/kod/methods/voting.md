@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, odniesienie]
-źródło: src/methods/voting.py
+źródło: src/quick_inference/methods/voting.py
 aliases: [voting.py]
 ---
 
-# voting — `src/methods/voting.py`
+# voting — `src/quick_inference/methods/voting.py`
 
 > Opis: [[Przegląd metod#Metody odniesienia]]
 
@@ -35,7 +35,7 @@ implementacji drzew.
 ### SklearnRF.predict_votes_batch / predict_votes_one
 `classes[argmax(mean_proba(X))]`, `n_used = T`, a w miejscu głosów rozkład z
 [[#mean_proba]] ([[base#predict_votes_batch]]). Benchmark mierzy właśnie to wywołanie
-([[forest_methods#run]]). `predict_batch` / `predict_one` odrzucają rozkład.
+([[runner#ForestMethods.run]]). `predict_batch` / `predict_one` odrzucają rozkład.
 
 ### SklearnRF.proba_from_votes
 Zwraca `votes` bez zmian: średnia prawdopodobieństw drzew to już rozkład, a nie liczby

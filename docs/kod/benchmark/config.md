@@ -1,30 +1,84 @@
 ---
 tags: [moduł, konfiguracja]
-źródło: src/config.py
+źródło: src/quick_inference/benchmark/config.py
 aliases: [config.py]
 ---
 
-# config — `src/config.py`
+# config — `src/quick_inference/benchmark/config.py`
 
-Wczytuje ustawienia z `config.toml` w katalogu głównym albo z pliku wskazanego zmienną
-środowiskową `QI_CONFIG` (np. `configs/binary_config_main.toml`). Wszystko dzieje się
-**przy imporcie modułu**: po `import config as cfg` stałe są gotowe i zwalidowane.
+Wczytuje i sprawdza plik ustawień (`config.toml` albo `configs/*.toml`) do obiektu
+[[#Config]]. Nic nie dzieje się przy imporcie: plik czyta dopiero [[#load_config]], więc
+kilka configów można wczytać w jednym procesie (tak robią testy). Do 2026-12-02 był to
+moduł stałych `src/config.py` wczytywany przy imporcie, z plikiem wskazywanym zmienną
+`QI_CONFIG`.
 
-Używają go: [[testing]], [[summary#main]] (domyślny plik wyników),
-[[generate_datasets]] (`SEED`).
+Używają go: [[run]], [[summary#main]] (domyślny plik wyników), [[generate]]
+i [[download]] (sam `seed`, [[#config_seed]]).
+
+## Config
+
+Zamrożona `dataclass` z polami:
+
+| Pole | Źródło w TOML | Uwagi |
+|---|---|---|
+| `path` | — | ścieżka bezwzględna wczytanego pliku |
+| `seed` | `seed` | seed zbiorów syntetycznych |
+| `task` | `[benchmark] task` | domyślnie `"classification"` |
+| `datasets` | `datasets` | ścieżki względem `data/` |
+| `drop_columns` | `drop_columns` | kolumny niebędące cechami |
+| `out_file` | `out_file` | stary klucz `out_dir` → `ValueError` z podpowiedzią |
+| `modes` | `modes` | sprawdzane przez [[runner#check_modes]] |
+| `seeds` | `seeds` | seed = powtórzenie (podział danych i las) |
+| `folds` | `folds` (domyślnie `0`) | przez [[#_folds]]; `K >= 2` = K-fold na seed ([[Konfiguracja#Podział danych: seeds i folds]]) |
+| `test_size` | `test_size` | **faktyczny** udział testu: `1 / folds` przy walidacji krzyżowej (klucz `test_size` jest wtedy ignorowany i niewymagany), inaczej `test_size`; musi być w (0, 1) |
+| `val_size` | `val_size` (domyślnie `0`) | część całego zbioru na zbiór walidacyjny; musi być w [0, 1 − `test_size`) |
+| `val_forest` | `val_forest` | `"separate"` / `"shared"`, inne → błąd |
+| `n_online`, `n_repeats` | `n_online`, `n_repeats` | |
+| `sklearn_soft_voting` | `sklearn_soft_voting` | włącza `rf_sklearn` |
+| `save_proba` | `save_proba` (domyślnie `true`) | zapis rozkładu głosów (`y_proba`) w klasyfikacji, scenariusze `batch` i `online`; tylko do metryk, liczony poza pomiarem czasu |
+| `skip_existing` | `skip_existing` (domyślnie `false`) | to samo co `--resume`: metody, których wiersze z tymi samymi ustawieniami przebiegu już są w `out_file`, nie są liczone ponownie ([[storage#StoredRuns]]) |
+| `n_trees`, `max_depth` | `[forest]` | przez [[#_n_trees]] i [[#_max_depth]] |
+| `forest_per_dataset` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS`; nieznany klucz → błąd |
+| `methods` | `[[methods]]` | lista słowników przekazywana do [[registry#build_methods]] |
+
+### name
+Właściwość: `path` względem katalogu głównego (kolumna `config` pliku wyników), a dla pliku
+spoza repozytorium ścieżka bezwzględna.
+
+### forest_params
+```python
+def forest_params(dataset: str) -> dict[str, Any]
+```
+Parametry lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`):
+`{"n_trees": n_trees, "max_depth": max_depth}` nadpisane wpisami z
+`[forest.per_dataset.<dataset>]`. Wywoływana w [[run]] dla każdego zbioru.
 
 ## Funkcje
 
-### _config_path
+### load_config
 ```python
-def _config_path() -> Path
+def load_config(path=None) -> Config
+```
+Wczytuje plik ([[#config_path]]) i sprawdza wszystkie klucze; błąd → `ValueError`
+z nazwą sekcji i klucza.
+
+### config_path
+```python
+def config_path(value=None) -> Path
 ```
 Ustala, który plik TOML wczytać.
-1. Brak `QI_CONFIG` → `ROOT / "config.toml"`.
+1. `None` → `ROOT / "config.toml"`.
 2. Ścieżka względna, która nie istnieje względem bieżącego katalogu → próbuje względem
    `ROOT` (katalogu głównego repozytorium).
 3. Plik nie istnieje → `FileNotFoundError`.
 4. Zwraca ścieżkę bezwzględną (`resolve()`).
+
+### config_seed
+```python
+def config_seed(path=None) -> int
+```
+Sam klucz `seed`, bez sprawdzania reszty pliku: skrypty zbiorów danych potrzebują tylko
+jego.
 
 ### _n_trees
 ```python
@@ -47,34 +101,5 @@ def _folds(value) -> int
 Walidacja `folds`: `0` (jeden podział train/test na seed) albo liczba całkowita >= 2
 (walidacja krzyżowa); bool, liczba niecałkowita, ujemna i `1` → `ValueError`.
 
-### forest_params
-```python
-def forest_params(dataset: str) -> dict[str, Any]
-```
-Parametry lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`):
-`{"n_trees": N_TREES, "max_depth": MAX_DEPTH}` nadpisane wpisami z
-`[forest.per_dataset.<dataset>]`. Wywoływana w [[testing]] dla każdego zbioru.
-
-## Kod na poziomie modułu (stałe)
-
-| Stała | Źródło w TOML | Uwagi |
-|---|---|---|
-| `ROOT` | — | katalog główny repo (`src/..`) |
-| `CONFIG_PATH` | — | wynik [[#_config_path]] |
-| `SEED` | `seed` | seed zbiorów syntetycznych |
-| `TASK` | `[benchmark] task` | domyślnie `"classification"` |
-| `DATASETS` | `datasets` | ścieżki względem `data/` |
-| `DROP_COLUMNS` | `drop_columns` | kolumny niebędące cechami |
-| `OUT_FILE` | `out_file` | stary klucz `out_dir` → `ValueError` z podpowiedzią |
-| `MODES`, `SEEDS` | `modes`, `seeds` | seed = powtórzenie (podział danych i las) |
-| `FOLDS` | `folds` (domyślnie `0`) | przez [[#_folds]]; `K >= 2` = K-fold na seed ([[Konfiguracja#Podział danych: seeds i folds]]) |
-| `TEST_SIZE` | `test_size` | **faktyczny** udział testu: `1 / FOLDS` przy walidacji krzyżowej (klucz `test_size` jest wtedy ignorowany i niewymagany), inaczej `test_size`; musi być w (0, 1) |
-| `VAL_SIZE` | `val_size` (domyślnie `0`) | część całego zbioru na zbiór walidacyjny; musi być w [0, 1 − `TEST_SIZE`) |
-| `VAL_FOREST` | `val_forest` | `"separate"` / `"shared"`, inne → błąd |
-| `N_ONLINE`, `N_REPEATS` | `n_online`, `n_repeats` | |
-| `SKLEARN_SOFT_VOTING` | `sklearn_soft_voting` | włącza `rf_sklearn` |
-| `SAVE_PROBA` | `save_proba` (domyślnie `true`) | zapis rozkładu głosów (`y_proba`) w klasyfikacji, scenariusze `batch` i `online`; tylko do metryk, liczony poza pomiarem czasu |
-| `SKIP_EXISTING` | `skip_existing` (domyślnie `false`) | to samo co `python testing.py <config> --resume`: metody, których wiersze z tymi samymi ustawieniami przebiegu już są w `out_file`, nie są liczone ponownie ([[storage#StoredRuns]]) |
-| `N_TREES`, `MAX_DEPTH` | `[forest]` | przez [[#_n_trees]] i [[#_max_depth]] |
-| `FOREST_PER_DATASET` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS`; nieznany klucz → błąd |
-| `METHODS` | `[[methods]]` | lista słowników przekazywana do [[registry#build_methods]] |
+### _per_dataset
+Walidacja tabel `[forest.per_dataset.<zbiór>]`: tylko `n_trees` i `max_depth`.

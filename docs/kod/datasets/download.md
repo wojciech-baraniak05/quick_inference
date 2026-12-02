@@ -1,10 +1,10 @@
 ---
 tags: [moduł, dane]
-źródło: src/data_generate/data_download_real.py
-aliases: [data_download_real.py]
+źródło: src/quick_inference/datasets/download.py
+aliases: [download.py, data_download_real.py]
 ---
 
-# data_download_real — `src/data_generate/data_download_real.py`
+# download — `src/quick_inference/datasets/download.py`
 
 Pobiera rzeczywiste zbiory z repozytorium UCI (`UCI = https://archive.ics.uci.edu/static/public`)
 do `data/real_data/{binary,multiclass,regression}/` i zapisuje ich pochodzenie oraz
@@ -12,8 +12,8 @@ wprowadzone zmiany w `data/real_data/manifest.csv`. Lista zbiorów, kryteria dob
 i cytowania: [[Zbiory danych]].
 
 ```
-python src/data_generate/data_download_real.py                      # brakujące zbiory
-python src/data_generate/data_download_real.py --only adult,susy --force
+python -m quick_inference.datasets.download                      # brakujące zbiory
+python -m quick_inference.datasets.download --only adult,susy --force
 ```
 
 - `--only a,b` — tylko wymienione zbiory (nazwy z `REGISTRY`; nieznana nazwa to błąd),
@@ -84,7 +84,7 @@ Wspólne przygotowanie surowej ramki, kolejno:
    jako `0..l−1` w porządku rosnącym etykiet;
 6. przycina do `spec.max_rows` wierszy: w klasyfikacji losowanie warstwowe
    (`train_test_split(stratify=…)`, proporcje klas z dokładnością do jednego wiersza),
-   w regresji proste; ziarno `seed` (skrypt podaje `SEED` z [[config]]);
+   w regresji proste; ziarno `seed` (skrypt podaje `SEED` z `config.toml`, [[config#config_seed]]);
 7. stosuje `spec.target_fn` do celu.
 
 Wiersze zachowują kolejność z pliku. `info`: `rows_raw`, `rows`, `n_classes` (`None`

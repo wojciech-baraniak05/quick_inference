@@ -40,7 +40,8 @@ setup_windows.bat
 .venv\Scripts\activate
 ```
 
-Skrypt tworzy (albo używa istniejącego) `.venv`, instaluje `requirements-dev.txt`,
+Skrypt tworzy (albo używa istniejącego) `.venv`, instaluje `requirements-dev.txt` (razem
+z pakietem `quick_inference` w trybie edytowalnym),
 generuje zbiory syntetyczne do `data/generated/` i pobiera zbiory UCI do `data/real_data/`
 (pomija pobieranie, gdy już są; `--force-download` pobiera ponownie; SUSY jest duży).
 
@@ -49,21 +50,18 @@ generuje zbiory syntetyczne do `data/generated/` i pobiera zbiory UCI do `data/r
 ```sh
 python -m venv .venv
 # Windows: .venv\Scripts\activate   |   Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt        # sam benchmark i skrypty danych
-pip install -r requirements-dev.txt    # + komórki "# %%", wykresy, testy
-python src/data_generate/generate_datasets.py
-python src/data_generate/data_download_real.py
+pip install -r requirements-dev.txt    # pakiety + ten projekt jako pakiet edytowalny (-e .)
+python -m quick_inference.datasets.generate
+python -m quick_inference.datasets.download
 ```
 
 ## Szybki start
 
 ```sh
-cd src
-python testing.py                                    # ustawienia z config.toml
-python testing.py ../configs/binary_config_simple.toml  # szybkie sprawdzenie (jeden zbiór, jeden seed)
-python testing.py ../configs/binary_config_main.toml    # główne porównanie (też: zmienna QI_CONFIG)
-python testing.py ../configs/binary_config_main.toml --resume  # pomija metody już zapisane w out_file
-cd ..
+python -m quick_inference.benchmark                                     # ustawienia z config.toml
+python -m quick_inference.benchmark configs/binary_config_simple.toml   # szybkie sprawdzenie
+python -m quick_inference.benchmark configs/binary_config_main.toml     # główne porównanie
+python -m quick_inference.benchmark configs/binary_config_main.toml --resume  # bez zapisanych
 python analysis/summary.py                           # metryki z pliku wyników, kontrola agree_full >= pi
 python analysis/report.py                            # raport z testami statystycznymi (*_main.parquet)
 ```
@@ -75,13 +73,14 @@ są w `*_config_ablation.toml` ([Konfiguracja](docs/Konfiguracja.md#gotowe-konfi
 [protokół](docs/Badania.md#protokół-końcowych-przebiegów)).
 
 Najprostszy przykład użycia samych metod (bez benchmarku i configu): `python demo/demo.py`
-z katalogu głównego — uczy las 501 drzew, porównuje `FullVoting`, `IBPruning`, `Hyper`,
+— uczy las 501 drzew, porównuje `FullVoting`, `IBPruning`, `Hyper`,
 `Glee`, `MarginEarlyStop` i `Own` (trafność, zgodność z pełnym lasem, średnia liczba drzew)
 i pokazuje predykcję jednej próbki.
 
-`src/testing.py` można też uruchamiać komórkami `# %%` w VS Code. Skrypty z `src/`
-uruchamia się z katalogu `src/` (moduły importują się płasko: `import config`), skrypty
-z `analysis/` — z katalogu głównego.
+Kod jest pakietem `quick_inference` (`src/quick_inference/`), zainstalowanym w trybie
+edytowalnym, więc polecenia `python -m quick_inference...` działają z dowolnego katalogu,
+a ścieżki configu są liczone od bieżącego katalogu albo od katalogu głównego. Skrypty
+z `analysis/` uruchamia się z katalogu głównego albo komórkami `# %%` w VS Code.
 
 Domyślny `config.toml` porównuje `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`,
 `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98` i `OWN_lam0.5_pi98_glee`
@@ -100,10 +99,10 @@ Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
 
 ## Zbiory danych i licencje
 
-- **Syntetyczne** (`data/generated/`): `generate_datasets.py` (scikit-learn), każdy zbiór
+- **Syntetyczne** (`data/generated/`): `quick_inference.datasets.generate` (scikit-learn), każdy zbiór
   z własnym ziarnem wyliczonym z nazwy, więc zbiory nie dzielą wierszy; małe i kontrolne
   (`*_small`, `*_check`) w `data/generated/sanity/`.
-- **Rzeczywiste** (`data/real_data/`): `data_download_real.py` pobiera ok. 10 zbiorów na
+- **Rzeczywiste** (`data/real_data/`): `quick_inference.datasets.download` pobiera ok. 10 zbiorów na
   zadanie z [UCI Machine Learning Repository](https://archive.ics.uci.edu/), wyłącznie na
   licencji [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Licencja wymaga
   podania autorów, źródła i zmian: `data/real_data/manifest.csv` (tworzony przy
@@ -134,17 +133,17 @@ config.toml                ustawienia badania (zbiory, benchmark, las, metody)
 configs/                   gotowe konfiguracje: główne porównanie (main), ablacja, szybkie (simple) i parametryczne (params)
 demo/demo.py               najprostszy przykład użycia metod
 setup_windows.bat          venv + pakiety + zbiory
+pyproject.toml             pakiet quick_inference (pip install -e .) i ustawienia pytest
 requirements.txt           pakiety benchmarku; requirements-dev.txt: + notebooki, wykresy, testy
 data/
   generated/, real_data/   zbiory (generowane / pobierane, poza gitem)
   tablice/                 tablice progów IB pruning (.npz)
   results/                 wyniki benchmarku (poza gitem)
-src/
-  testing.py               benchmark sterowany config.toml
-  config.py, data_paths.py konfiguracja, katalogi danych
-  methods/                 metody inferencji, moduł na metodę
-  benchmarking/            pomiar: lasy, scenariusze batch / online, zapis wyników
-  data_generate/           generowanie i pobieranie zbiorów
+src/quick_inference/
+  methods/                 metody inferencji, moduł na metodę (biblioteka, nie zna configu)
+  benchmark/               config, pętla benchmarku (run.py), pomiar batch / online, zapis wyników
+  datasets/                generowanie i pobieranie zbiorów
+  paths.py                 katalogi danych
 analysis/                  metryki, podsumowanie, porównanie przy tej samej zgodności, raport, testy statystyczne
 tests/                     pytest
 docs/                      dokumentacja (vault Obsidiana)

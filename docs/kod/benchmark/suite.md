@@ -1,10 +1,10 @@
 ---
-tags: [moduł, benchmarking, zapis]
-źródło: src/benchmarking/suite.py
+tags: [moduł, benchmark, zapis]
+źródło: src/quick_inference/benchmark/suite.py
 aliases: [suite.py, BenchmarkSuite]
 ---
 
-# suite — `src/benchmarking/suite.py`
+# suite — `src/quick_inference/benchmark/suite.py`
 
 `BenchmarkSuite` zapisuje każdy benchmark **od razu po policzeniu** jako mały plik części
 obok pliku wyników (`<out_file>.parts/000000.parquet`, ...), więc przerwany benchmark nie
@@ -33,7 +33,7 @@ zapisanym zerami z przodu).
 ```python
 def add(b: Benchmark) -> Self
 ```
-1. [[benchmark#to_frame]] → do `_unsaved`, `n_runs += 1`.
+1. [[runner#to_frame]] → do `_unsaved`, `n_runs += 1`.
 2. Zapis zaległych ramek jako kolejnych części (numer po ostatniej istniejącej części,
    przez plik tymczasowy i podmianę). `OSError` **nie przerywa** benchmarku: komunikat,
    a przebieg czeka do następnego `add()` albo `save()`.
@@ -68,6 +68,6 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 
 ### Wznawianie
 
-`BenchmarkSuite` niczego nie pomija. Pomijanie już policzonych metod robi `testing.py`
+`BenchmarkSuite` niczego nie pomija. Pomijanie już policzonych metod robi [[run#todo_methods]]
 z `--resume` (albo `skip_existing = true`) na podstawie [[storage#StoredRuns]], po scaleniu
 części przerwanego przebiegu w konstruktorze.

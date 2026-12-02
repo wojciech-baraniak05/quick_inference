@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, konfiguracja]
-źródło: src/methods/registry.py
+źródło: src/quick_inference/methods/registry.py
 aliases: [registry.py]
 ---
 
-# registry — `src/methods/registry.py`
+# registry — `src/quick_inference/methods/registry.py`
 
 > Opis: [[Konfiguracja]]
 
@@ -60,7 +60,7 @@ Nowe, **niedopasowane** metody dla zadania `task`:
 3. Duplikaty nazw → `ValueError` (trzeba dać różne `name`).
 4. Pusta lista → `ValueError`.
 
-Wywoływana w [[testing]] raz na początku (walidacja) i dla każdego lasu.
+Wywoływana w [[run]] raz na początku (walidacja) i dla każdego lasu.
 
 ### method_type
 ```python
@@ -85,13 +85,13 @@ Filtruje metody dla lasu:
 - odniesienia (`REFERENCE_TYPES`) → do obu, żeby `agree_full` i `speedup_vs_full` były
   liczone względem lasu, którego metoda faktycznie używa.
 
-Nieznane `forest_data` → `ValueError`. Zobacz [[testing#Wybór lasów]].
+Nieznane `forest_data` → `ValueError`. Zobacz [[run#Wybór lasów]].
 
 ## Szczegóły implementacji
 
 Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 
-`src/methods/registry.py` zamienia bloki `[[methods]]` z `config.toml` na obiekty:
+`src/quick_inference/methods/registry.py` zamienia bloki `[[methods]]` z `config.toml` na obiekty:
 
 ```python
 {"type": "ib_pruning", "pi": 0.98}      # -> IBPruning(pi=0.98)
@@ -109,12 +109,12 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
   `task` równe podanemu (`benchmark.task` z configu). Jeden `config.toml` może więc
   zawierać metody klasyfikacyjne i regresyjne naraz. Dla regresji `rf_sklearn` to
   `SklearnRFReg`.
-- `build_methods` zwraca **nowe, niedopasowane** instancje. `testing.py` woła je dla
+- `build_methods` zwraca **nowe, niedopasowane** instancje. [[run]] woła je dla
   każdego lasu, bo `fit` dobiera metodę do konkretnego lasu.
 - Nazwy metod muszą być różne; dwa bloki o tych samych parametrach wymagają różnych
   `name`.
 
-`src/config.py` czyta `config.toml` przy imporcie i wystawia wartości jako stałe modułu.
+`src/quick_inference/benchmark/config.py` czyta `config.toml` przy imporcie i wystawia wartości jako stałe modułu.
 Brak klucza w pliku daje `KeyError` przy imporcie. Wyjątki: brak `max_depth` w `[forest]`
 (albo `max_depth = "none"`) oznacza drzewa bez limitu głębokości, brak
 `[forest.per_dataset.<zbiór>]` brak nadpisań (`forest_params(zbiór)` zwraca wtedy

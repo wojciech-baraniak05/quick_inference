@@ -5,8 +5,8 @@ aliases: [Zbiory, Cytowania zbiorów, Licencje zbiorów]
 
 # Zbiory danych
 
-Benchmark liczy się na zbiorach syntetycznych ([[generate_datasets]], `data/generated/`)
-i rzeczywistych z repozytorium UCI ([[data_download_real]], `data/real_data/`). Format plików:
+Benchmark liczy się na zbiorach syntetycznych ([[generate]], `data/generated/`)
+i rzeczywistych z repozytorium UCI ([[download]], `data/real_data/`). Format plików:
 [[Formaty danych]]. Każdy plik ma wiersz w manifeście (`data/generated/manifest.csv`,
 `data/real_data/manifest.csv`) z pochodzeniem, ziarnem, rozmiarem i, dla zbiorów
 rzeczywistych, wprowadzonymi zmianami; kolumna `path` odpowiada `dataset_path` w pliku
@@ -37,7 +37,7 @@ wierszy, liczą się jak jeden.
 
 ### Przygotowanie
 
-Wszystkie zbiory przechodzą przez to samo [[data_download_real#prepare]]: usunięcie
+Wszystkie zbiory przechodzą przez to samo [[download#prepare]]: usunięcie
 kolumn z `drop`, `bool` → `int`, normalizacja etykiet (białe znaki, końcowa kropka),
 usunięcie wierszy z brakami w cechach liczbowych lub w celu, usunięcie klas < 100 wierszy,
 kodowanie klas jako `0..l−1` w porządku rosnącym etykiet (mapowanie: kolumna `label_map`
@@ -120,12 +120,12 @@ i `census_kdd` mają braki w kolumnach kategorycznych (kod −1), pozostałe nie
 
 ## Zbiory syntetyczne
 
-[[generate_datasets]]: generatory scikit-learn, każdy zbiór z własnym ziarnem
+[[generate]]: generatory scikit-learn, każdy zbiór z własnym ziarnem
 `dataset_seed(name)` = `SeedSequence([seed, crc32(name)])`. Dzięki temu zbiory o tych samych
 parametrach nie dzielą wierszy (wcześniej wspólne `random_state` sprawiało, że
 `noisy_labels` i `outliers` miały 19 600 wspólnych wierszy z 20 000), a dodanie zbioru nie
 zmienia pozostałych. Ziarna w tabeli są dla `seed = 1` (`config.toml`); pełne argumenty
-generatorów: kolumna `params` manifestu i [[generate_datasets#Definicje zbiorów (stałe modułu)]].
+generatorów: kolumna `params` manifestu i [[generate#Definicje zbiorów (stałe modułu)]].
 
 Folder `sanity/` trzyma małe i kontrolne zbiory (`*_small`: 1 000 wierszy, `*_check`: 5 cech,
 wszystkie informacyjne). Służą do szybkich sprawdzeń (configi `*_simple`, `*_params`), ale nie
@@ -165,7 +165,7 @@ albo za małe, żeby coś mówić w porównaniu metod. W folderach zadań jest 8
 | `reg_small` | `sanity` | `make_regression` | 1 000 | 10 | | 1858958108 |
 | `reg_check` | `sanity` | `make_regression` | 100 000 | 5 | | 3555708458 |
 
-„Outliery”: 2% wierszy z szumem o odchyleniu 10 × std cechy ([[generate_datasets#add_outliers]]).
+„Outliery”: 2% wierszy z szumem o odchyleniu 10 × std cechy ([[generate#add_outliers]]).
 
 ## Ograniczenie: losowe podziały
 

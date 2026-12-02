@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, rdzeń]
-źródło: src/methods/base.py
+źródło: src/quick_inference/methods/base.py
 aliases: [base.py]
 ---
 
-# base — `src/methods/base.py`
+# base — `src/quick_inference/methods/base.py`
 
 > Opis: [[Opcje wspólne]] (kolejność drzew, reguła pary), [[Dodawanie metody]]
 
@@ -224,7 +224,7 @@ Klasyfikacja: `predict_votes_batch(X) -> (y_pred, n_used, votes)` i
 `predict_votes_one(x) -> (etykieta, n_used, votes (l,))` — predykcje razem z głosami
 odpytanych drzew `(n, l)`, z których metoda je wzięła (soft voting: sumy prawdopodobieństw
 w [[glee#Glee]] z `voting="soft"`, średnie prawdopodobieństw w [[voting#SklearnRF]]). To ten sam
-przebieg co `predict_*` (one tylko odrzucają głosy), więc [[forest_methods#run]] mierzy
+przebieg co `predict_*` (one tylko odrzucają głosy), więc [[runner#ForestMethods.run]] mierzy
 czas tego wywołania, a rozkład głosów liczy z jego wyniku poza pomiarem
 ([[#proba_from_votes]]) — bez drugiego przebiegu. `FixedVoting` i `SequentialPruning`
 implementują je na wspólnych pętlach `_votes_batch` / `_votes_one`. Regresja ich nie ma.
@@ -286,7 +286,7 @@ modyfikowana). Na końcu zapamiętuje stan generatora w `_rng_start` (dla [[#res
 #### reset_rng
 Przywraca stan generatora zaraz po `fit` (`_rng_start`), także przy `seed = None`:
 następna predykcja losuje te same permutacje co pierwsza po `fit`.
-[[forest_methods#run]] woła ją przed każdym mierzonym wywołaniem, więc w benchmarku
+[[runner#ForestMethods.run]] woła ją przed każdym mierzonym wywołaniem, więc w benchmarku
 wyniki `random` nie zależą od `n_repeats` ani od kolejności scenariuszy.
 
 #### _trees_for_one
@@ -364,9 +364,8 @@ Aliasy typów zdefiniowane na górze `base.py` i używane w całym kodzie:
 
 Inne aliasy są przy kodzie, który ich używa: `Ranking`, `Rule` (`margin.py`),
 `SmoothMode`, `PriorBalance` (`hyper.py`), `Interval` (`glee.py`), `CalibMode`
-(`calibration.py`), `Mode`
-(`benchmarking/modes.py`), `MethodSpec` (`registry.py`), `RunResult`
-(`benchmarking/forest_methods.py`), `Votes` (`methods/ib_pruning.py`).
+(`calibration.py`), `MethodSpec` (`registry.py`), `Votes` (`methods/ib_pruning.py`);
+w benchmarku `Mode` i `ModeResult` ([[runner]]).
 
 **Kontrakt `InferenceMethod`:**
 
@@ -405,7 +404,7 @@ predict_one(x)   -> (y, n_used)          x: (1, n_cech), jedna próbka
   dla `votes` o kształcie `(l,)`; domyślna woła `_stop_batch` na jednym wierszu.
 
 Żeby metodę dało się wybrać w `config.toml`, trzeba ją dopisać do `METHOD_TYPES`
-w `src/methods/registry.py` ([[registry#Szczegóły implementacji|registry: Szczegóły implementacji]]).
+w `src/quick_inference/methods/registry.py` ([[registry#Szczegóły implementacji|registry: Szczegóły implementacji]]).
 
 ### FastTree — drzewo bez narzutu scikit-learn
 
@@ -484,7 +483,7 @@ Koszty, o których warto wiedzieć:
 `self.rng` jest tworzony od nowa w `fit()` z `seed`. Jest jeden na metodę i zużywany
 przez kolejne wywołania predykcji, więc poza benchmarkiem wyniki w kolejności `random`
 zależą od tego, ile predykcji wykonano wcześniej. Benchmark tego nie ma: od 2026-12-02
-[[forest_methods#run]] przed każdym pomiarem woła [[#reset_rng]], więc każde powtórzenie
+[[runner#ForestMethods.run]] przed każdym pomiarem woła [[#reset_rng]], więc każde powtórzenie
 i każdy scenariusz zaczyna od stanu po `fit` (wcześniej wynik zależał od `n_repeats`
 i od kolejności scenariuszy). Batch i online losują permutacje inaczej (macierz `(n, T)`
 wobec jednej permutacji na wywołanie), więc ta sama próbka ma w nich różną kolejność.

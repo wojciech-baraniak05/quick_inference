@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, metoda]
-źródło: src/methods/ib_pruning.py
+źródło: src/quick_inference/methods/ib_pruning.py
 aliases: [ib_pruning.py]
 ---
 
-# ib_pruning — `src/methods/ib_pruning.py`
+# ib_pruning — `src/quick_inference/methods/ib_pruning.py`
 
 > Opis metody: [[Metoda IB pruning]]
 
@@ -13,7 +13,7 @@ IEEE TPAMI 2009) oraz generowanie tablic progów stopu. Model: głosy drzew jak 
 z **urny Polyi** z jednostajnym a priori — stop, gdy klasa prowadząca wygra pełne
 głosowanie z prawdopodobieństwem ≥ `pi`.
 
-Tablice są liczone raz i zapisywane do `data/tablice/T{T}_L{l}_pi{pi}.npz` (`TABLE_DIR` z [[data_paths]]).
+Tablice są liczone raz i zapisywane do `data/tablice/T{T}_L{l}_pi{pi}.npz` (`TABLE_DIR` z [[paths]]).
 
 ## Funkcje
 

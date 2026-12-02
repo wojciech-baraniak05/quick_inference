@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, metoda, własne, regresja]
-źródło: src/methods/own_regression.py
+źródło: src/quick_inference/methods/own_regression.py
 aliases: [own_regression.py]
 ---
 
-# own_regression — `src/methods/own_regression.py`
+# own_regression — `src/quick_inference/methods/own_regression.py`
 
 > Opis metody: [[Metody regresyjne]]
 

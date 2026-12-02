@@ -1,10 +1,10 @@
 ---
-tags: [moduł, benchmarking, zapis]
-źródło: src/benchmarking/storage.py
+tags: [moduł, benchmark, zapis]
+źródło: src/quick_inference/benchmark/storage.py
 aliases: [storage.py, plik wyników]
 ---
 
-# storage — `src/benchmarking/storage.py`
+# storage — `src/quick_inference/benchmark/storage.py`
 
 Format pliku wyników: **wszystkie przebiegi w jednym pliku Parquet** (kompresja `zstd`).
 Wiersz = (przebieg, scenariusz, metoda); tylko dane surowe.
@@ -41,7 +41,7 @@ def code_version(root) -> str | None
 ```
 Skrócony (12 znaków) hash `HEAD` repozytorium `root`, z dopiskiem `-dirty`, gdy śledzone pliki
 mają niezacommitowane zmiany; `None` bez gita albo poza repozytorium. Zapisywany w kolumnie
-`git_rev` przez [[testing]].
+`git_rev` przez [[run]].
 
 ## proba_matrix
 ```python
@@ -72,7 +72,7 @@ jako `None`, a `NaN != NaN` nie psuje porównania.
 ```python
 def store_runs(path, frames) -> Path
 ```
-Dopisuje przebiegi ([[benchmark#to_frame]]) do pliku:
+Dopisuje przebiegi ([[runner#to_frame]]) do pliku:
 1. Wczytuje istniejący plik (jeśli jest) — **raz**, niezależnie od liczby ramek.
 2. Klucz = wszystkie kolumny przebiegu ze wszystkich ramek + `mode` + `method`. Wiersz
    zostaje, jeśli żadna późniejsza ramka (stary plik jest pierwszą) nie ma wiersza
@@ -97,8 +97,8 @@ i `method` (bez tablic, więc szybko nawet dla pliku setek MB). `has` mówi, czy
 o metadanych przebiegu `run` (jak `Benchmark.metadata`: listy, słowniki i kolumny spoza
 przebiegu, np. `config` i `git_rev`, są pomijane), scenariuszu i metodzie już jest — czyli
 czy `store_runs` by go zastąpił; brak kolumny liczy się jako `None`, jak tam. Brak pliku =
-pusty zbiór. Używane przez [[testing]] z `--resume` / `skip_existing`, z tożsamością
-złożoną przed treningiem lasu przez [[benchmark#run_settings]].
+pusty zbiór. Używane przez [[run]] z `--resume` / `skip_existing`, z tożsamością
+złożoną przed treningiem lasu przez [[runner#run_settings]].
 
 ## Szczegóły implementacji
 

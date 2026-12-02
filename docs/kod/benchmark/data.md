@@ -1,12 +1,12 @@
 ---
-tags: [moduł, benchmarking, dane]
-źródło: src/benchmarking/data.py
+tags: [moduł, benchmark, dane]
+źródło: src/quick_inference/benchmark/data.py
 aliases: [data.py]
 ---
 
-# data — `src/benchmarking/data.py`
+# data — `src/quick_inference/benchmark/data.py`
 
-Zbiory danych i trening lasu do benchmarku. `DATA_DIR` = `<repo>/data` (z [[data_paths]]),
+Zbiory danych i trening lasu do benchmarku. `DATA_DIR` = `<repo>/data` (z [[paths]]),
 `TASKS` =
 `("classification", "regression")`.
 
@@ -44,7 +44,7 @@ def load_dataset(path, drop_columns=()) -> (X, y)
 3. Kolumny nieliczbowe → kody kategorii (`astype("category").cat.codes`).
 4. `X` jako `float`, `y = df["target"]`.
 
-Format plików: [[generate_datasets]], [[data_download_real]].
+Format plików: [[generate]], [[download]].
 
 ## can_stratify
 ```python

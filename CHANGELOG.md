@@ -1,3 +1,37 @@
+# Changes: `quick_inference` package, config object, benchmark loop as functions (2026-12-02)
+
+`src/` held flat modules: the benchmark had to be run from `src/` (`import config`), and
+`analysis/`, `demo/`, the tests and the dataset scripts all added `src/` to `sys.path`.
+The code is now one installable package; results are unchanged (the three
+`configs/*_config_simple.toml` runs give identical rows before and after, apart from
+`time_s`, `date`, `git_rev` and `config`). Reasons: `docs/Decyzje projektowe.md`
+(section "Pakiet quick_inference").
+
+**Layout**
+- `src/quick_inference/`: `methods/` (was `src/methods/`), `benchmark/` (was
+  `src/benchmarking/` plus `config.py` and `testing.py`), `datasets/` (was
+  `src/data_generate/`), `paths.py` (was `src/data_paths.py`).
+- New `pyproject.toml`: the package (`pip install -e .`, now in `requirements-dev.txt` and
+  `setup_windows.bat`) and the pytest settings (replaces `pytest.ini`; `pythonpath` is
+  `src` and `analysis`). `analysis/paths.py` and every `sys.path` insert are removed.
+- Commands: `python -m quick_inference.benchmark [CONFIG] [--resume]` (from any
+  directory; replaces `cd src; python testing.py ../configs/...`),
+  `python -m quick_inference.datasets.generate`, `python -m quick_inference.datasets.download`.
+- `methods/ib_pruning.py` imports `quick_inference.paths` instead of the flat `data_paths`.
+
+**Benchmark**
+- `benchmark/config.py`: `load_config(path) -> Config` (frozen dataclass, lower-case fields
+  such as `cfg.folds`, `cfg.methods`) instead of module constants read at import time; the
+  `QI_CONFIG` environment variable is gone. Validation is unchanged, and `modes` is now
+  checked at load time. `config_seed()` reads only `seed` for the dataset scripts.
+- `benchmark/run.py` (was `testing.py`): `main()` with `argparse`, `plan_forests`,
+  `print_header`, `iter_splits` and a `Runner` class; output and saved rows are the same.
+- `benchmark/runner.py` merges `forest_methods.py`, `benchmark.py` and `modes.py`.
+  `ForestMethods.run` returns a `ModeResult(y_pred, n_used, times, proba)` and keeps no
+  state (`ForestMethods.Y_pred`, `N_used`, `times`, `proba` are removed); `Benchmark` keeps
+  the results in `results[mode]` and reads method details in `to_frame()`.
+  `Benchmark.release()` is removed: the loop drops the forest when `run_forest` returns.
+
 # Changes: 2×5 cross-validation, sample indices, tests against the control, UCI datasets (2026-12-02)
 
 A review of `binary_full.parquet` (10 datasets × 10 seeds × 20 methods) showed the results
