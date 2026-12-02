@@ -1,6 +1,5 @@
 """Parametry metod w pliku wyników: kolumny method_type i params (methods.base.params_json),
-expand_params, rodziny metod według parametrów (analysis/tradeoff.py) i uzupełnianie starszych
-plików (src/backfill_params.py)."""
+expand_params i rodziny metod według parametrów (analysis/tradeoff.py)."""
 import json
 import pickle
 import sys
@@ -9,7 +8,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import backfill_params
 from benchmarking import Benchmark, ForestMethods, run_columns, store_runs
 from benchmarking.storage import expand_params
 from methods import (Glee, Hyper, IBPruning, build_method, build_methods, method_params,
@@ -100,35 +98,3 @@ def test_at_agreement_uses_params_families():
         dataset="d", mode="batch", agree_full=[0.94, 0.98], trees_frac=[0.1, 0.3])
     t = at_agreement(m, 0.96, costs=("trees_frac",)).set_index("family")
     assert list(t.index) == ["ib_pruning"] and t.loc["ib_pruning", "n_points"] == 2
-
-
-def test_backfill_fills_from_config(tmp_path, binary, monkeypatch):
-    cfg = tmp_path / "cfg.toml"
-    cfg.write_text('[[methods]]\ntype = "glee"\npi = 0.95\nname = "my_glee"\n'
-                   '[[methods]]\ntype = "full_voting"\n', encoding="utf-8")
-    m = ForestMethods(binary.rf, X_train=binary.X_train, y_train=binary.y_train)
-    m.add_method(Glee(pi=0.95, name="my_glee"))
-    meta = {"dataset": "d", "seed": 1, "config": str(cfg), "git_rev": None}
-    fresh = Benchmark(m, binary.X_test, binary.y_test, metadata=meta).run(["batch"]).to_frame()
-    old = pd.concat([fresh, fresh.iloc[:1].assign(method="gone")], ignore_index=True)
-    old = old.drop(columns=["method_type", "params"])
-    out, log = backfill_params.backfill(old)
-    assert out.loc[:len(fresh) - 1, "params"].tolist() == fresh["params"].tolist()
-    assert out.loc[:len(fresh) - 1, "method_type"].tolist() == fresh["method_type"].tolist()
-    assert pd.isna(out.loc[len(fresh), "params"])          # niedopasowana nazwa: pusto
-    assert any("unmatched {'gone': 1}" in line for line in log)
-    # wiersze, które już mają params, zostają; zapis przez main
-    path = tmp_path / "r.parquet"
-    old.to_parquet(path)
-    assert backfill_params.main([str(path)]) == 1          # jeden wiersz bez params
-    assert pd.read_parquet(path)["params"].notna().sum() == len(fresh)
-
-
-def test_backfill_matches_legacy_pair_names():
-    cfg = {"methods": [{"type": "hyper", "pi": 0.98, "multiclass": "pair"},
-                       {"type": "hyper", "pi": 0.98, "multiclass": "pair", "name": "mine"}]}
-    found, errors = backfill_params.methods_by_name(cfg, "classification")
-    assert not errors
-    assert found["HYPER_pi98_pair"] is found["HYPER_pi98_top2"]
-    assert found["HYPER_pi98_pair"] is not found["mine"]   # nazwa nadana: bez aliasu
-    assert backfill_params.legacy_names(Hyper(pi=0.98, multiclass=2)) == []

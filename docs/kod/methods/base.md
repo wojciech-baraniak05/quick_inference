@@ -223,7 +223,7 @@ Abstrakcyjne (`NotImplementedError`). Kontrakt: `predict_batch(X) -> (y_pred, n_
 Klasyfikacja: `predict_votes_batch(X) -> (y_pred, n_used, votes)` i
 `predict_votes_one(x) -> (etykieta, n_used, votes (l,))` — predykcje razem z głosami
 odpytanych drzew `(n, l)`, z których metoda je wzięła (soft voting: sumy prawdopodobieństw
-w [[glee#Glee]] z `voting="soft"`, `rf.predict_proba` w [[voting#SklearnRF]]). To ten sam
+w [[glee#Glee]] z `voting="soft"`, średnie prawdopodobieństw w [[voting#SklearnRF]]). To ten sam
 przebieg co `predict_*` (one tylko odrzucają głosy), więc [[forest_methods#run]] mierzy
 czas tego wywołania, a rozkład głosów liczy z jego wyniku poza pomiarem
 ([[#proba_from_votes]]) — bez drugiego przebiegu. `FixedVoting` i `SequentialPruning`
@@ -232,14 +232,15 @@ implementują je na wspólnych pętlach `_votes_batch` / `_votes_one`. Regresja 
 #### proba_from_votes
 `proba_from_votes(votes, n_used)`: rozkład głosów z wyniku `predict_votes_*` —
 `votes / n_used` (wiersze `(n, l)` z `n_used (n,)` albo jedna próbka `(l,)` z liczbą).
-[[voting#SklearnRF]] zwraca `votes` bez zmian (`predict_proba` to już rozkład).
+[[voting#SklearnRF]] zwraca `votes` bez zmian (średnia prawdopodobieństw to już rozkład).
 
 #### predict_proba_batch
 `predict_proba_batch(X) -> (n, l)`: rozkład głosów drzew odpytanych dla każdej próbki
 (kolumny w kolejności `classes`, argmax = `predict_batch`): `proba_from_votes(votes,
 n_used)` z wyniku `predict_votes_batch(X)`. **Tylko do metryk** opartych na
 prawdopodobieństwach. `FixedVoting`: głosy / `len(voters)`; `SequentialPruning`: głosy /
-`n_used`; [[voting#SklearnRF]]: `rf.predict_proba`. Regresja jej nie ma.
+`n_used`; [[voting#SklearnRF]]: średnia prawdopodobieństw drzew (= `rf.predict_proba`).
+Regresja jej nie ma.
 
 #### predict_proba_one
 `predict_proba_one(x) -> (l,)`: to samo dla jednej próbki, z tą samą pętlą co
@@ -280,7 +281,13 @@ Wołana w konstruktorze: waliduje `order` ([[#check_choice]]), zapisuje `order` 
 #### _init_order
 Wołana w `fit` po ustawieniu `trees` i `T`: tworzy `rng = default_rng(seed)`; dla
 `shuffled` permutuje **własną kopię** listy drzew (lista ze wspólnego cache nie jest
-modyfikowana).
+modyfikowana). Na końcu zapamiętuje stan generatora w `_rng_start` (dla [[#reset_rng]]).
+
+#### reset_rng
+Przywraca stan generatora zaraz po `fit` (`_rng_start`), także przy `seed = None`:
+następna predykcja losuje te same permutacje co pierwsza po `fit`.
+[[forest_methods#run]] woła ją przed każdym mierzonym wywołaniem, więc w benchmarku
+wyniki `random` nie zależą od `n_repeats` ani od kolejności scenariuszy.
 
 #### _trees_for_one
 Drzewa dla jednej próbki w `predict_one`: dla `random` nowa permutacja, inaczej `trees`.
@@ -425,8 +432,9 @@ Skutki dla reszty kodu:
   lista jest budowana od nowa.
 - Obsługiwane są tylko drzewa z jednym wyjściem (`n_outputs = 1`).
 
-`SklearnRF` (`rf_sklearn`) celowo nie używa `FastTree`: to pomiar oryginalnego
-`rf.predict`.
+`SklearnRF` (`rf_sklearn`) też liczy na `FastTree` (od 2026-12-02): soft voting z
+`leaf_proba`, identyczny z `rf.predict_proba`, ale bez narzutu wywołania scikit-learn
+([[voting#SklearnRF]]).
 
 `FastRegTree` to to samo dla drzewa regresyjnego: `leaf_value[liść]` jest wyjściem drzewa
 (`tree_.value[:, 0, 0]`), a `predict(X)` zwraca wartości `float64`. `fast_reg_trees(rf)`
@@ -474,8 +482,12 @@ Koszty, o których warto wiedzieć:
 #### Generator losowy
 
 `self.rng` jest tworzony od nowa w `fit()` z `seed`. Jest jeden na metodę i zużywany
-przez kolejne wywołania predykcji, więc wyniki w kolejności `random` zależą od tego, ile
-predykcji wykonano wcześniej (np. od kolejności scenariuszy i od `n_repeats`).
+przez kolejne wywołania predykcji, więc poza benchmarkiem wyniki w kolejności `random`
+zależą od tego, ile predykcji wykonano wcześniej. Benchmark tego nie ma: od 2026-12-02
+[[forest_methods#run]] przed każdym pomiarem woła [[#reset_rng]], więc każde powtórzenie
+i każdy scenariusz zaczyna od stanu po `fit` (wcześniej wynik zależał od `n_repeats`
+i od kolejności scenariuszy). Batch i online losują permutacje inaczej (macierz `(n, T)`
+wobec jednej permutacji na wywołanie), więc ta sama próbka ma w nich różną kolejność.
 
 #### Kolejność shuffled
 

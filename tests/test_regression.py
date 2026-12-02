@@ -9,7 +9,7 @@ from sklearn.datasets import make_regression
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.model_selection import train_test_split
 
-from methods import GleeRegression, IBRegression, OwnRegression
+from methods import GleeRegression, IBRegression, OwnRegression, SklearnRFReg
 from methods.base import fast_reg_trees
 from methods.oob import oob_outputs, oob_variance_stats
 from methods.calibration import (CALIB_MIN_OOB, calib_paths, oob_paths, path_stats, scale_grid,
@@ -31,6 +31,14 @@ def direct_stop(outputs: np.ndarray, c, delta: float, nu0: float = 0.0,
         if c[t] * sigma <= delta:
             return y.mean(), t
     return outputs.mean(), T_
+
+
+def test_sklearn_rf_reg_equals_rf_predict(regression):
+    """rf_sklearn w regresji liczy średnią na FastRegTree, a nie przez rf.predict: wynik ten sam."""
+    m = SklearnRFReg().fit(regression.rf)
+    y, n = check_batch_equals_online(m, regression.X_test)
+    np.testing.assert_allclose(y, regression.rf.predict(regression.X_test), rtol=1e-12, atol=0)
+    assert (n == T).all()
 
 
 def test_student_multiplier():

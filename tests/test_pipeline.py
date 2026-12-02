@@ -142,6 +142,51 @@ def test_repository_configs_build(path):
 
 
 # ---------------------------------------------------------------------------------------
+# ForestMethods (forest_methods.py)
+# ---------------------------------------------------------------------------------------
+
+def _random_order_methods(case, task):
+    """Metody z order="random" i ForestMethods, który je dopasuje do lasu przypadku."""
+    if task == "classification":
+        methods = [Glee(pi=0.95), IBPruning(pi=0.95, order="random", seed=0)]
+    else:
+        methods = [IBRegression(pi=0.98, delta_std=0.05, order="random", seed=0)]
+    return ForestMethods(case.rf, methods=methods, X_train=case.X_train, y_train=case.y_train)
+
+
+@pytest.mark.parametrize("task", ["classification", "regression"])
+def test_random_order_results_do_not_depend_on_repeats_or_modes(binary, regression, task):
+    """ForestMethods.run cofa generator kolejności przed każdym pomiarem (reset_rng): wyniki
+    order="random" są te same przy każdym n_repeats i niezależnie od wcześniejszych scenariuszy."""
+    case = binary if task == "classification" else regression
+    X = case.X_test[:60]
+    once = _random_order_methods(case, task)
+    Y1, N1, _ = once.run(X, "batch", n_repeats=1)
+    Y3, N3, _ = _random_order_methods(case, task).run(X, "batch", n_repeats=3)
+    np.testing.assert_array_equal(Y1, Y3)
+    np.testing.assert_array_equal(N1, N3)
+    # online po batchu (once) = online w świeżym ForestMethods, bez batcha
+    Yo, No, _ = once.run(X, "online", n_repeats=2)
+    Yo_fresh, No_fresh, _ = _random_order_methods(case, task).run(X, "online")
+    np.testing.assert_array_equal(Yo, Yo_fresh)
+    np.testing.assert_array_equal(No, No_fresh)
+
+
+def test_reset_rng_repeats_the_first_draws(binary):
+    method = Glee(pi=0.95).fit(binary.rf)           # order="random", seed=0
+    first = method.predict_batch(binary.X_test)
+    method.reset_rng()
+    again = method.predict_batch(binary.X_test)
+    np.testing.assert_array_equal(first[0], again[0])
+    np.testing.assert_array_equal(first[1], again[1])
+    # seed=None: reset wraca do stanu po fit(), choć ziarno było losowe
+    unseeded = IBPruning(pi=0.95, order="random").fit(binary.rf)
+    a = unseeded.predict_batch(binary.X_test)[1]
+    unseeded.reset_rng()
+    np.testing.assert_array_equal(a, unseeded.predict_batch(binary.X_test)[1])
+
+
+# ---------------------------------------------------------------------------------------
 # Benchmark i plik wyników (benchmark.py, storage.py, suite.py)
 # ---------------------------------------------------------------------------------------
 

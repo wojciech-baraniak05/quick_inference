@@ -253,6 +253,13 @@ Wymaganie dla pojedynczej próbki jest spełnione z dużym zapasem dzięki `Fast
 z założeń nie była potrzebna. Uwaga: `rf_sklearn` to soft voting, `full_voting` hard voting
 — porównanie dotyczy kosztu, a predykcje mogą się różnić (`agree_rf`).
 
+Tabela dotyczy plików wyników sprzed 2026-12-02, w których `rf_sklearn` wołał
+`rf.predict` (walidacja + joblib, ok. 12,8 ms na próbkę przy 501 drzewach). Od 2026-12-02
+`rf_sklearn` liczy ten sam soft voting na `FastTree` (ok. 1,4 ms na próbkę,
+[[voting#SklearnRF]]), więc w nowych wynikach stosunek `full_voting` / `rf_sklearn` porównuje
+hard i soft voting w tej samej implementacji (online ok. 0,7×), a nie narzut wywołania
+scikit-learn. Narzut samego `rf.predict` względem `FastTree` pokazują liczby powyżej.
+
 ---
 
 ## Zakres MVP i założenia

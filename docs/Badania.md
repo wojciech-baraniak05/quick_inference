@@ -80,7 +80,9 @@ Liczby w tabeli są sprzed `FastTree` ([[base#FastTree]]): wtedy każde `tree.pr
 płaciło ok. 0,07–0,1 ms za walidację wejścia. Proporcje `speedup_vs_full` są podobne, ale
 `speedup_vs_rf` jest teraz wyraźnie wyższe — `rf.predict` dla jednej próbki kosztuje
 kilkanaście ms (walidacja + joblib), wielokrotnie więcej niż własna pętla po drzewach.
-Dlatego przyspieszenie podajemy względem obu odniesień.
+Dlatego przyspieszenie podajemy względem obu odniesień. Od 2026-12-02 `rf_sklearn` liczy
+ten sam soft voting na `FastTree` ([[voting#SklearnRF]]), więc w nowych wynikach
+`speedup_vs_rf` nie zawiera już narzutu wywołania scikit-learn.
 
 ## Analiza interaktywna
 

@@ -54,7 +54,11 @@ def run(X, mode="batch", n_repeats=1, proba=False) -> RunResult
    `times`.
 3. Każda metoda jest uruchamiana `n_repeats` razy ([[#_run_method]]), czas
    `perf_counter`; zapisywana jest **mediana** czasów (odporna na zakłócenia),
-   a predykcje i głosy z ostatniego powtórzenia.
+   a predykcje i głosy z ostatniego powtórzenia. Metody z kolejnością drzew
+   ([[base#TreeOrder]]) przed każdym powtórzeniem, poza pomiarem, dostają
+   [[base#reset_rng]]: wszystkie powtórzenia i scenariusze losują te same permutacje co
+   pierwsza predykcja po `fit`, więc przy `order = "random"` wynik nie zależy od
+   `n_repeats` ani od listy scenariuszy, a powtórzenia mierzą tę samą pracę.
 4. Wyniki zapisywane też w `self.Y_pred[mode]`, `N_used[mode]`, `times[mode]`.
 5. `proba=True` (klasyfikacja): **po** pomiarach, poza mierzonym czasem, rozkład głosów
    z głosów ostatniego pomiaru ([[base#proba_from_votes]]) → `self.proba[mode]`

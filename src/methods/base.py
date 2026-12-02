@@ -441,6 +441,7 @@ class TreeOrder:
     order: Order
     seed: int | None
     rng: np.random.Generator
+    _rng_start: dict[str, Any]      # stan rng zaraz po fit() (reset_rng)
     trees: list[Any]
     T: int
 
@@ -452,6 +453,15 @@ class TreeOrder:
         self.rng = np.random.default_rng(self.seed)
         if self.order == "shuffled":
             self.trees = [self.trees[j] for j in self.rng.permutation(self.T)]
+        self._rng_start = self.rng.bit_generator.state      # stan po fit(), dla reset_rng
+
+    def reset_rng(self) -> None:
+        """Generator kolejności w stanie zaraz po fit() (także przy seed=None): następna
+        predykcja losuje te same permutacje co pierwsza po fit(). Benchmark woła to przed
+        każdym mierzonym wywołaniem (ForestMethods.run), więc wyniki order="random" nie
+        zależą od n_repeats ani od kolejności scenariuszy. Bez tego kolejne wywołania
+        losują nowe permutacje."""
+        self.rng.bit_generator.state = self._rng_start
 
     def _trees_for_one(self) -> list[Any]:
         """Drzewa w kolejności, w jakiej pyta je jedna próbka w predict_one."""

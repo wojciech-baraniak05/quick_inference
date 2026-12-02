@@ -35,8 +35,10 @@ kalibracyjnym dla rankingu). Wyjątek to GLEE: jego przedział opisuje losową p
 próbki (algorytm 2 artykułu), więc domyślnie ma `random` i `seed = 0`.
 
 **Pułapka `random`.** Generator losowy jest tworzony w `fit` i zużywany przez kolejne
-predykcje, więc wynik zależy od tego, ile predykcji wykonano wcześniej (kolejność
-scenariuszy, `n_repeats`). `shuffled` tej wady nie ma.
+predykcje, więc poza benchmarkiem wynik zależy od tego, ile predykcji wykonano wcześniej.
+Benchmark cofa generator do stanu po `fit` przed każdym pomiarem ([[base#reset_rng]]),
+więc tam wynik nie zależy od `n_repeats` ani od kolejności scenariuszy (od 2026-12-02;
+starsze pliki wyników tak). `shuffled` tej wady nie ma w ogóle.
 
 Przy `fixed` wszystkie próbki pytają te same pierwsze drzewa, więc błędy jednego lasu są
 skorelowane: pojedynczy las może wypaść gorzej niż średnia (widać to w regresji,

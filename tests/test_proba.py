@@ -137,8 +137,8 @@ def test_random_order_proba_uses_the_last_timed_permutations(three, mode):
     Y, N, _ = m.run(X, mode, n_repeats=3, proba=True)   # sprawdza też argmax
     P = m.proba[mode][1]
     np.testing.assert_allclose(P * N[1][:, None], np.round(P * N[1][:, None]), atol=1e-4)
-    # stan generatora po przebiegu taki jak bez rozkładu głosów (kolejne scenariusze
-    # dostają te same permutacje)
+    # stan generatora po przebiegu taki jak bez rozkładu głosów: rozkład nie losuje
+    # (ForestMethods.run i tak cofa generator przed każdym pomiarem, reset_rng)
     ref = Glee(pi=0.9)
     ForestMethods(three.rf, methods=[FullVoting(), ref]).run(X, mode, 3)
     assert method.rng.bit_generator.state == ref.rng.bit_generator.state

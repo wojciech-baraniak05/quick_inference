@@ -44,6 +44,8 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
 ## test_methods.py — metody klasyfikacyjne
 - **[[base]]**: `FastTree` = sklearn; `_X32` odrzuca zły kształt; `full_voting` = głosowanie
   wprost; `shuffled` nie modyfikuje wspólnej listy drzew.
+- **[[voting]]**: `rf_sklearn` (soft voting na `FastTree`) = `rf.predict` i
+  `rf.predict_proba` (2 i 3 klasy), batch = online.
 - **[[oob]]**: `oob_votes` = obliczenie wprost.
 - **[[ib_pruning]]**: `p_same` = rozkład beta-dwumianowy; tablica z repo = wygenerowana
   ponownie; próg jest minimalny; tablica innego lasu odrzucana; batch = online; próbki,
@@ -89,6 +91,7 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
 
 ## test_regression.py — regresja
 - `direct_stop` — reguła stopu liczona wprost ze wzoru.
+- `rf_sklearn` (`SklearnRFReg`, średnia na `FastRegTree`) = `rf.predict`, batch = online.
 - `student_multiplier`, konwencje `sum_sq_threshold`, reguła w pętli = wzór, identyczne
   drzewa nie stopują przed `t_min`, `delta_std` przeliczane w `fit`,
   `oob_variance_stats` = obliczenie wprost. Zobacz [[regression]], [[own_regression#OwnRegression]].
@@ -114,6 +117,9 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   i nadpisania `per_dataset`, walidacja `[forest]`, nieznane `val_forest`.
 - **[[registry]]**: wybór zadania i duplikaty nazw; `methods_for_forest` dzieli po
   `calib` i zostawia odniesienia; wszystkie configi z repo się budują.
+- **[[forest_methods]]**: wyniki `order = "random"` (GLEE, IB, `ib_reg`) nie zależą od
+  `n_repeats` ani od wcześniejszego scenariusza ([[base#reset_rng]]); `reset_rng` powtarza
+  pierwsze losowania po `fit`, także przy `seed = None`.
 - **[[benchmark]]**: układ `to_frame` i `release`.
 - **[[storage]]**: `store_runs` zastępuje tylko policzone metody i dopisuje inne
   ustawienia; przy kilku ramkach w jednym wywołaniu wygrywa późniejsza; brakująca kolumna
@@ -133,7 +139,7 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
 - **[[base]]**: `predict_proba_batch` / `predict_proba_one` wszystkich metod
   klasyfikacyjnych (IB, HYPER, GLEE, MARGIN, MARGINPI, MARGINWC, OWN): argmax = twarda
   predykcja, suma głosów = `n_used`; `predict_proba_one` odtwarza przebieg `predict_one`;
-  `rf_sklearn` = `rf.predict_proba`.
+  `rf_sklearn` = `rf.predict_proba` (batch i online).
 - **[[forest_methods]]**: rozkład liczony poza pomiarem czasu z głosów mierzonego
   wywołania, bez drugiego przebiegu (`predict_proba_*` nie są wołane); równy co do bitu
   `predict_proba_*` (także `rf_sklearn` i GLEE z soft votingiem); przy `order = "random"`
