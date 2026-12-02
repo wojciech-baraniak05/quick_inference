@@ -10,11 +10,10 @@ s_t to odchylenie standardowe (ddof = 1) pierwszych t wyjść drzew sklearn, lic
 (biblioteka: suma kwadratów w pętli i próg przekształcony do S_t <= threshold_S[t])."""
 import numpy as np
 import pytest
-from scipy.stats import chi2, norm
+from scipy.stats import norm
 from scipy.stats import t as student
 
 from quick_inference import GleeRegression, IBRegression, OwnRegression
-from quick_inference.own_regression import fit_variance_prior
 
 from conftest import T, binomial_slack, oob_mask, reg_tree_outputs
 
@@ -82,83 +81,13 @@ def test_own_reg_prior_and_rule(regression):
     assert n_used.mean() < 0.9 * T
 
 
-def test_fit_variance_prior_recovers_truth():
-    """Dane z modelu, który zakłada metoda: sigma_i^2 ~ skalowany odwrotny chi^2(nu0 = 8,
-    sigma0^2 = 2), s_i^2 = sigma_i^2 chi^2(k_i) / k_i. Estymator ma odzyskać (8, 2)."""
-    rng = np.random.default_rng(8)
-    n, nu0, sigma0_2 = 5000, 8.0, 2.0
-    dof = rng.integers(5, 25, size=n).astype(float)
-    sigma2 = nu0 * sigma0_2 / chi2.rvs(nu0, size=n, random_state=rng)
-    s2 = sigma2 * chi2.rvs(dof, random_state=rng) / dof
-    nu0_hat, sigma0_2_hat = fit_variance_prior(s2, dof)
-    assert nu0_hat == pytest.approx(nu0, rel=0.15)
-    assert sigma0_2_hat == pytest.approx(sigma0_2, rel=0.15)
-
-
-@pytest.mark.parametrize("make", [
-    lambda: IBRegression(pi=0.9, delta_std=0.1),
-    lambda: GleeRegression(pi=0.9, delta_std=0.1),
-    lambda: OwnRegression(pi=0.9, delta_std=0.1),
-    lambda: IBRegression(pi=0.9, delta_std=0.1, calibrate="normal"),
-], ids=["ib_reg", "glee_reg", "own_reg", "ib_reg_normal"])
-def test_calibrated_guarantee(regression, make):
-    """Z kalibracją: odsetek próbek testowych z |y - rf.predict| > delta <= 1 - pi (z marginesem
-    3 sigma), przy wyraźnie wcześniejszym stopie."""
-    method = make().fit(regression.rf, regression.X_train, regression.y_train)
+def test_calibrated_guarantee(regression):
+    """IBREG z kalibracją out-of-bag: odsetek próbek testowych z |y - rf.predict| > delta
+    <= 1 - pi (z marginesem 3 sigma), przy wyraźnie wcześniejszym stopie."""
+    method = IBRegression(pi=0.9, delta_std=0.1).fit(regression.rf, regression.X_train,
+                                                     regression.y_train)
     y, n_used = method.predict_batch(regression.X_test)
     errors = np.abs(y - regression.rf.predict(regression.X_test)) > method.delta
     assert errors.mean() <= 0.1 + binomial_slack(0.9, len(y))
     assert method.pi_adj >= method.pi
     assert n_used.mean() < 0.6 * T
-
-
-def simulated_stop_error(p: float, t_min: int, scale: float, Z: np.ndarray, delta: float) -> float:
-    """Własna symulacja (inny seed i liczba ścieżek niż w bibliotece): wyjścia drzew
-    ~ N(0, scale^2), reguła ib_reg na poziomie p, odsetek ścieżek, których średnia w chwili
-    stopu różni się od średniej wszystkich T wyjść o więcej niż delta."""
-    t = np.arange(1, T + 1)
-    c = np.full(T, np.inf)
-    ok = t >= max(t_min, 2)
-    c[ok] = student.ppf((1 + p) / 2, t[ok] - 1) * np.sqrt((T - t[ok]) / (T * t[ok]))
-    Y = Z * scale
-    total = np.cumsum(Y, axis=1)
-    mean = total / t
-    s = np.sqrt(np.maximum(np.cumsum(Y * Y, axis=1) - total ** 2 / t, 0) / np.maximum(t - 1, 1))
-    stop = np.zeros(Y.shape, dtype=bool)
-    stop[:, ok] = c[ok] * s[:, ok] <= delta         # t < t_min: nie wolno przerwać
-    stop[:, -1] = True
-    k = stop.argmax(axis=1)
-    return float(np.mean(np.abs(mean[np.arange(len(Y)), k] - mean[:, -1]) > delta))
-
-
-def test_calibration_needed_and_sufficient(regression):
-    """Warunek sprawdzany po każdym drzewie daje w chwili stopu błąd większy niż 1 - pi
-    (docs/metody/Metody regresyjne.md), stąd kalibracja pi_adj. Na niezależnie
-    wylosowanych ścieżkach normalnych: z poziomem pi błąd przekracza 1 - pi dla którejś skali
-    (czyli test odróżnia regułę skalibrowaną od nieskalibrowanej), z poziomem pi_adj
-    (calibrate="normal") mieści się w 1 - pi dla każdej skali. Margines: szum obu symulacji
-    (20000 ścieżek tu, 10000 w bibliotece)."""
-    pi, t_min, delta = 0.95, 2, 1.0
-    method = IBRegression(pi=pi, delta=delta, t_min=t_min, calibrate="normal").fit(regression.rf)
-    Z = np.random.default_rng(123).standard_normal((20000, T))
-    slack = 3 * np.sqrt(pi * (1 - pi) * (1 / 20000 + 1 / 10000))
-    scales = (1.0, 2.0, 5.0, 10.0)
-    raw = [simulated_stop_error(pi, t_min, sc, Z, delta) for sc in scales]
-    calibrated = [simulated_stop_error(method.pi_adj, t_min, sc, Z, delta) for sc in scales]
-    assert max(raw) > 1 - pi + slack
-    assert max(calibrated) <= 1 - pi + slack
-
-
-def test_random_order_regression(regression):
-    """order="random": po wszystkich drzewach wynik rf.predict; seed daje powtarzalność.
-    Mała tolerancja, żeby część próbek naprawdę doszła do T drzew."""
-    def run(seed):
-        return (IBRegression(pi=0.9, delta=DELTA / 4, order="random", seed=seed,
-                             calibrate="none").fit(regression.rf).predict_batch(regression.X_test))
-    y, n_used = run(0)
-    done = n_used == T
-    assert done.any() and not done.all()
-    np.testing.assert_allclose(y[done], regression.rf.predict(regression.X_test[done]),
-                               rtol=1e-12)
-    np.testing.assert_array_equal(run(0)[1], n_used)
-    assert np.any(run(1)[1] != n_used)

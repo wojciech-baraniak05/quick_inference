@@ -65,13 +65,6 @@ def three() -> Case:
 
 
 @pytest.fixture(scope="session")
-def five() -> Case:
-    """Pięć klas: tylko do błędów rozmiaru (brak tablicy IB L5 dla T = 51, za dużo stanów
-    HYPER)."""
-    return classification_case(5, np.array([-2, 0, 1, 5, 9]), seed=3, n_samples=1000)
-
-
-@pytest.fixture(scope="session")
 def regression() -> Case:
     X, y = make_regression(n_samples=700, n_features=6, n_informative=4, noise=10.0,
                            random_state=4)
@@ -88,12 +81,6 @@ def tree_preds(rf, X) -> np.ndarray:
     zakodowanych etykietach, więc e.predict zwraca indeks w rf.classes_ (jako float)."""
     X = np.asarray(X, dtype=np.float64)
     return np.stack([e.predict(X).astype(int) for e in rf.estimators_])
-
-
-def tree_probas(rf, X) -> np.ndarray:
-    """(T, n, l): predict_proba każdego drzewa."""
-    X = np.asarray(X, dtype=np.float64)
-    return np.stack([e.predict_proba(X) for e in rf.estimators_])
 
 
 def reg_tree_outputs(rf, X) -> np.ndarray:

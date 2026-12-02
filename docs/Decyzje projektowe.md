@@ -205,7 +205,8 @@ obejmowały też konfigurację, zapis wyników, metryki i raport, a część war
 oczekiwanych wynikała z kodu. Nowy zestaw sprawdza wejście i wyjście `quick_inference`
 i każdą wartość oczekiwaną bierze ze źródła niezależnego od testowanego kodu
 (scikit-learn, wzory z artykułów, rachunek ręczny, dokumentacja, gwarancje metod).
-`.coveragerc` mierzy tylko bibliotekę (96%). Testy zostały sprawdzone wstrzykiwaniem
+`.coveragerc` mierzy tylko bibliotekę (96%, a po odchudzeniu zestawu do najważniejszych
+testów 2.12.2026: 73%). Testy zostały sprawdzone wstrzykiwaniem
 błędów (23 z 23 wykryte). Szczegóły i uzasadnienie każdej decyzji: [[Testy#Decyzje]].
 Konfiguracji benchmarku nic już nie sprawdza w `pytest`: błąd w `configs/*.toml` wychodzi
 dopiero przy `python -m benchmark` (metody są budowane na starcie, przed liczeniem).
