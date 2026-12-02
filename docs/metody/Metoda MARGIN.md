@@ -152,10 +152,10 @@ marginesie, więc zamiast średniej bierze się margines pesymistyczny.
 
 **Dwie reguły** (`rule`):
 
-| `rule` | `N*` | Margines | Poziom |
-|---|---|---|---|
-| `"quantile"` (domyślna) | kwantyl rzędu `pi` z potrzebnych liczb drzew próbek | lider – druga klasa, wszystkie próbki | `pi` (≥ `pi` próbek kalibracyjnych zachowuje decyzję dla dowolnego podzbioru `N*` drzew) |
-| `"normal"` | `⌈T(1 − μ + kσ)⌉` | jak w MARGIN: klasa prawdziwa, tylko poprawne próbki | `k` (bez `pi`) |
+| `rule`                  | `N*`                                                | Margines                                             | Poziom                                                                                   |
+| ----------------------- | --------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `"quantile"` (domyślna) | kwantyl rzędu `pi` z potrzebnych liczb drzew próbek | lider – druga klasa, wszystkie próbki                | `pi` (≥ `pi` próbek kalibracyjnych zachowuje decyzję dla dowolnego podzbioru `N*` drzew) |
+| `"normal"`              | `⌈T(1 − μ + kσ)⌉`                                   | jak w MARGIN: klasa prawdziwa, tylko poprawne próbki | `k` (bez `pi`)                                                                           |
 
 | Parametr | Domyślnie | Przyrostek nazwy |
 |---|---|---|

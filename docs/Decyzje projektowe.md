@@ -15,8 +15,11 @@ waliduje wejście i zamienia je na `float32` — dla jednej próbki ok. 65 µs z
 wywołania. Metody z wczesnym stopem wołają drzewa pojedynczo, więc bez tego benchmark
 mierzyłby głównie walidację. [[base#FastTree]] liczy klasę każdego liścia raz i robi samo
 zejście po drzewie (`tree_.apply`) + odczyt z tablicy; wyniki są identyczne
-z `tree.predict`. `X` jest zamieniane na `float32` raz na predykcję. `rf_sklearn` celowo
-z tego nie korzysta — to pomiar oryginalnego `rf.predict`.
+z `tree.predict`. `X` jest zamieniane na `float32` raz na predykcję. Z `FastTree` korzysta
+też `rf_sklearn` (od 2026-12-02): soft voting z prawdopodobieństw liści daje ten sam wynik
+co `rf.predict`, a `rf.predict` dla jednej próbki kosztował ok. 10× więcej przez walidację
+i joblib, więc `speedup_vs_rf` w scenariuszu `online` mierzył głównie narzut wywołania
+scikit-learn, a nie regułę głosowania ([[voting#SklearnRF]]).
 
 **Własne głosowanie zamiast `rf.predict`.** `rf.predict` zawsze odpytuje wszystkie drzewa
 i uśrednia prawdopodobieństwa. Żeby przerwać w połowie, trzeba iterować po drzewach samemu.

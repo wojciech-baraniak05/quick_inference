@@ -15,9 +15,8 @@ Legenda: ✅ spełnione · 🟡 częściowo · ❌ niespełnione · ⏳ poza bie
 (zaplanowane na późniejszy kamień milowy) · ➖ poza MVP
 
 Sprawdzone przy tej analizie:
-- `python -m pytest` (01.12.2026): **186 przypadków testowych, wszystkie przechodzą**
-  (ok. 11 s), pokrycie 87% mierzonego kodu / 94% biblioteki (`python -m pytest --cov`;
-  `analysis/` bez testów i poza pomiarem),
+- `python -m pytest` (29.11.2026): **164 przypadki testowe, wszystkie przechodzą**
+  (ok. 19 s), pokrycie 71% całego kodu / 92% biblioteki (`python -m pytest --cov`),
 - zbiory w `data/generated/` i `data/real_data/`: **żaden nie zawiera braków danych**,
 - `data/results/classification_all.parquet` (21 zbiorów × 10 seedów): stosunek czasu
   `full_voting` do `rf_sklearn` (NF-03).
@@ -35,7 +34,7 @@ Sprawdzone przy tej analizie:
 | WF-07 | Testy statystyczne                        | ✅ ([[report]], [[stat_tests]])                                                  |
 | WF-08 | Wieloetykietowa                           | ➖ (brak, zgodnie z planem)                                                      |
 | NF-01 | Powtarzalność wyników                     | 🟡                                                                              |
-| NF-02 | Pokrycie testami ≥ 50%                    | ✅ (87% mierzonego kodu, 94% biblioteki; `analysis/` bez testów)               |
+| NF-02 | Pokrycie testami ≥ 50%                    | ✅ (71% całości, 92% biblioteki)                                                 |
 | NF-03 | Narzut ≤ 1,2× względem `predict`          | ✅ (online), 🟡 (batch)                                                          |
 | MVP   | Katalog 20 zbiorów                        | 🟡                                                                              |
 | MVP   | Publikacja w PyPI                         | ⏳ / ❌                                                                           |
@@ -218,22 +217,23 @@ predykcje). Uwaga: trening z `n_jobs=-1` jest deterministyczny w scikit-learn pr
 `random_state`, ale nie zostało to sprawdzone w repozytorium.
 
 ### NF-02 — Pokrycie kodu ≥ 50% ✅
-- 186 przypadków testowych (116 funkcji) w `tests/` (`test_methods.py`, `test_pipeline.py`,
-  `test_regression.py`, `test_proba.py`, `test_method_params.py`), opis w [[Testy]];
-  obejmują wszystkie metody, konfigurację i zapis wyników. Skrypty `analysis/` (metryki,
-  raport, testy statystyczne) od 01.12.2026 celowo nie są testowane ani mierzone;
+- 164 przypadki testowe (110 funkcji) w `tests/` (`test_methods.py`, `test_pipeline.py`,
+  `test_regression.py`, `test_proba.py`, `test_analysis_report.py`), opis w [[Testy]];
+  obejmują wszystkie metody, konfigurację, zapis wyników, metryki, raport i testy
+  statystyczne;
 - pomiar: `python -m pytest --cov` (konfiguracja `.coveragerc`, `pytest-cov==7.1.0`
-  w `requirements-dev.txt`), stan na 01.12.2026:
+  w `requirements-dev.txt`), stan na 29.11.2026:
 
 | Zakres | Instrukcje | Pokrycie |
 |---|---|---|
-| cały mierzony kod (`src/`, `src/data_generate/`) | 2209 | **87%** |
-| biblioteka (`src/methods`, `src/benchmarking`, `src/config.py`) | 2031 | **94%** |
-| metody (`src/methods`) | 1607 | **95%** |
+| cały kod (`src/`, `src/data_generate/`, `analysis/`) | 3121 | **71%** |
+| biblioteka (`src/methods`, `src/benchmarking`, `analysis/` bez `binary.py` i `summary.py`, `src/config.py`) | 2423 | **92%** |
+| metody (`src/methods`) | 1329 | **94%** |
 
 Próg 50% jest spełniony także dla całego kodu. Pokrycie 0% mają tylko skrypty:
-`src/testing.py` i `src/data_generate/*.py`. W bibliotece najsłabiej pokryte jest
-`benchmarking/data.py` (48%: `find_datasets`, `load_dataset`, `train_forest`).
+`src/testing.py`, `analysis/binary.py`, `analysis/summary.py`,
+`src/data_generate/*.py`. W bibliotece najsłabiej pokryte są `benchmarking/data.py` (48%:
+`find_datasets`, `load_dataset`, `train_forest`) i `analysis/report.py` (74%: wykresy).
 
 Przy pomiarze 24.11.2026 wyszedł błąd składni w niezacommitowanej zmianie `analysis/summary.py`
 (dosłowny znak nowej linii w f-stringu w `print_at_agreement`). Został poprawiony na `\n`.
@@ -252,6 +252,13 @@ Wymaganie dla pojedynczej próbki jest spełnione z dużym zapasem dzięki `Fast
 (`base.py`), który omija walidację wejścia `tree.predict`. Kompilacja (Numba / Cython)
 z założeń nie była potrzebna. Uwaga: `rf_sklearn` to soft voting, `full_voting` hard voting
 — porównanie dotyczy kosztu, a predykcje mogą się różnić (`agree_rf`).
+
+Tabela dotyczy plików wyników sprzed 2026-12-02, w których `rf_sklearn` wołał
+`rf.predict` (walidacja + joblib, ok. 12,8 ms na próbkę przy 501 drzewach). Od 2026-12-02
+`rf_sklearn` liczy ten sam soft voting na `FastTree` (ok. 1,4 ms na próbkę,
+[[voting#SklearnRF]]), więc w nowych wynikach stosunek `full_voting` / `rf_sklearn` porównuje
+hard i soft voting w tej samej implementacji (online ok. 0,7×), a nie narzut wywołania
+scikit-learn. Narzut samego `rf.predict` względem `FastTree` pokazują liczby powyżej.
 
 ---
 
@@ -295,8 +302,8 @@ są przypięte tylko w `requirements.txt` (brak zakresów wersji dla biblioteki)
   (wszystkie zadania, [[report]]), pomiar pokrycia, kalibracja progów (`--target`).
 
 ## Do zrobienia (priorytet wg najbliższych terminów)
-1. ~~Pomiar pokrycia~~ (24.11.2026: 63% / 87%, 29.11.2026: 71% / 92%, 01.12.2026 bez
-   `analysis/`: 87% / 94%); dodać test `benchmarking/data.py` — NF-02, M4.
+1. ~~Pomiar pokrycia~~ (24.11.2026: 63% / 87%, 29.11.2026: 71% / 92%); dodać test
+   `analysis/summary.py` i `benchmarking/data.py` — NF-02, M4.
 2. ~~Kalibracja `pi` do zadanej zgodności~~ ([[report]] `--target`, na części zbioru
    testowego) — WF-07, M4.
 3. ~~Testy statystyczne dla wieloklasowej i regresji; Wilcoxon dla par metod; Friedman /

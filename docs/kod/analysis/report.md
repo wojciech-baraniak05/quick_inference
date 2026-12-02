@@ -59,7 +59,7 @@ wywołaniu (kilka plików); grupa zbioru wynika z `task` i `l`.
 | `metrics_<grupa>_by_dataset.csv` | każda metryka per (scenariusz, zbiór, metoda): mediana, IQR, std, min, max po seedach |
 | `by_dataset_*.csv` | wybrane metryki w układzie metoda × zbiór |
 | `metrics_runs.csv` | metryki każdego przebiegu (zbiór, seed, scenariusz, metoda) |
-| `overhead.csv` | NF-03: czas pełnego zespołu / `rf.predict` per przebieg (mediana, min, max, ile > 1,2×) |
+| `overhead.csv` | NF-03: czas pełnego zespołu / `rf_sklearn` per przebieg (mediana, min, max, ile > 1,2×); od 2026-12-02 `rf_sklearn` to soft voting na `FastTree` ([[voting#SklearnRF]]) |
 | `calibration_<zadanie>.csv` | kalibracja: udział przebiegów z osiągniętą zgodnością, wybierane progi |
 | `mcnemar_*`, `wilcoxon_*`, `friedman_*`, `nemenyi_*` `.csv` | statystyki testowe, p-wartości (po korekcie), decyzje `reject_H0` |
 | `cd_*.png`, `tradeoff_*.png` | diagramy różnic krytycznych, przyspieszenie vs zgodność |

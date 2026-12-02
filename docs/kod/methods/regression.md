@@ -28,12 +28,17 @@ Baza metod regresyjnych (`task = "regression"`).
 Odrzuca las inny niż `RandomForestRegressor`; ustawia `trees` z
 [[base#fast_reg_trees]], `classes = []`, `l = 0`, `T`, `n_features`.
 
-## SklearnRFReg
-Nazwa `rf_sklearn`: `rf.predict` lasu regresyjnego, `n_used = T`.
-
 ## FullAveraging
 Nazwa `full_averaging`: średnia wyjść wszystkich drzew liczona drzewo po drzewie
 (regresyjny odpowiednik [[voting#FullVoting]]).
+
+## SklearnRFReg
+Nazwa `rf_sklearn`: predykcja lasu ze scikit-learn (`rf.predict`), `n_used = T`. Podklasa
+[[#FullAveraging]]: `rf.predict` lasu regresyjnego to ta sama średnia wyjść drzew (suma
+w kolejności `rf.estimators_`, potem podział przez `T`), więc wynik jest identyczny. Od
+2026-12-02 liczona na `FastRegTree` zamiast przez `rf.predict`, z tego samego powodu co
+[[voting#SklearnRF]]: walidacja i joblib scikit-learn dominowały czas w scenariuszu
+`online`. `method_type` zostaje `rf_sklearn` ([[registry#method_type]]).
 
 ## Funkcje mnożników
 
@@ -237,7 +242,8 @@ a predykcja po `t` drzewach `y_t` jest zgodna z pełną, gdy `|y_t - y_T| <= del
 
 - `RegressionMethod`: baza. `fit` wymaga lasu regresyjnego i ustawia `trees` na listę
   `FastRegTree`. Kontrakt predykcji jest ten sam co w [[base#Typy i kontrakt metody|base: Typy i kontrakt metody]], tylko `y_pred` to liczby.
-- `SklearnRFReg` (`rf_sklearn`): oryginalne `rf.predict`.
+- `SklearnRFReg` (`rf_sklearn`): to samo co `rf.predict` (podklasa `FullAveraging`,
+  liczona na `FastRegTree`).
 - `FullAveraging` (`full_averaging`): średnia wszystkich drzew, liczona drzewo po drzewie.
   Odpowiednik `full_voting`: różnica czasu względem metod z wczesnym stopem pokazuje zysk
   z przerywania, a nie różnice implementacji.

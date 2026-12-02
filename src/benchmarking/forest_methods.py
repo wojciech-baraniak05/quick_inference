@@ -9,7 +9,7 @@ from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestRegressor
 
 from methods import FullAveraging, FullVoting, InferenceMethod, SklearnRF, SklearnRFReg
-from methods.base import FloatArray, Forest, IntArray, Labels, Task
+from methods.base import FloatArray, Forest, IntArray, Labels, Task, TreeOrder
 
 from .modes import Mode, check_modes
 
@@ -82,6 +82,11 @@ class ForestMethods:
             proba: bool = False) -> RunResult:
         """Predykcje, liczby drzew i mediana czasu z n_repeats pomiarów każdej metody.
 
+        Metody z kolejnością drzew (TreeOrder) przed każdym pomiarem, poza mierzonym czasem,
+        wracają do stanu generatora po fit() (reset_rng): każde powtórzenie i każdy scenariusz
+        losuje te same permutacje, więc wyniki order="random" nie zależą od n_repeats ani od
+        listy scenariuszy, a powtórzenia mierzą tę samą pracę.
+
         Klasyfikacja: mierzone jest predict_votes_* (predykcje razem z głosami odpytanych
         drzew, ten sam przebieg co predict_*). proba=True: z głosów ostatniego pomiaru, poza
         mierzonym czasem, liczony jest rozkład głosów (self.proba[mode], kształt (metody, n, l))
@@ -96,6 +101,8 @@ class ForestMethods:
         for i, method in enumerate(self.methods):
             timings = []
             for _ in range(n_repeats):
+                if isinstance(method, TreeOrder):
+                    method.reset_rng()
                 start = time.perf_counter()
                 y, n, votes = self._run_method(method, X, mode)
                 timings.append(time.perf_counter() - start)

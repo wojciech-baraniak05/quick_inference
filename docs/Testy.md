@@ -17,13 +17,10 @@ Pokrycie kodu (NF-02, konfiguracja w `.coveragerc`, `pytest-cov` z `requirements
 python -m pytest --cov
 ```
 
-Stan na 01.12.2026 (186 przypadków testowych ze 116 funkcji, ok. 11 s): **87%** całego
-mierzonego kodu (`src/`, `src/data_generate/`), **94%** biblioteki (`src/methods`,
-`src/benchmarking`, `src/config.py`), **95%** samych metod, **92%** `src/benchmarking`. Bez
-testów: skrypty `src/testing.py` i `src/data_generate/`. Folder `analysis/` celowo nie jest
-testowany ani mierzony (`.coveragerc`); zmiana API `benchmarking`, z którego korzysta
-(`run_columns`, `proba_matrix`, `ARRAY_COLS`, `PROBA_COLS`), nie zostanie wyłapana przez
-testy. Szczegóły: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
+Stan na 29.11.2026 (164 przypadki testowe ze 110 funkcji, ok. 19 s): **71%** całego kodu,
+**92%** biblioteki (`src/methods`, `src/benchmarking`, `analysis/` bez skryptów `binary.py`
+i `summary.py`, `src/config.py`), **94%** samych metod. Bez testów: skrypty
+`src/testing.py`, `analysis/binary.py`, `analysis/summary.py` i `src/data_generate/`. Szczegóły: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
 
 ## conftest.py — wspólne dane i pomocnicze
 Lasy są małe (`T = 51` — nieparzyste, a tablica `T51_L2_pi95.npz` jest w repo), żeby cały
@@ -47,6 +44,8 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
 ## test_methods.py — metody klasyfikacyjne
 - **[[base]]**: `FastTree` = sklearn; `_X32` odrzuca zły kształt; `full_voting` = głosowanie
   wprost; `shuffled` nie modyfikuje wspólnej listy drzew.
+- **[[voting]]**: `rf_sklearn` (soft voting na `FastTree`) = `rf.predict` i
+  `rf.predict_proba` (2 i 3 klasy), batch = online.
 - **[[oob]]**: `oob_votes` = obliczenie wprost.
 - **[[ib_pruning]]**: `p_same` = rozkład beta-dwumianowy; tablica z repo = wygenerowana
   ponownie; próg jest minimalny; tablica innego lasu odrzucana; batch = online; próbki,
@@ -92,6 +91,7 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
 
 ## test_regression.py — regresja
 - `direct_stop` — reguła stopu liczona wprost ze wzoru.
+- `rf_sklearn` (`SklearnRFReg`, średnia na `FastRegTree`) = `rf.predict`, batch = online.
 - `student_multiplier`, konwencje `sum_sq_threshold`, reguła w pętli = wzór, identyczne
   drzewa nie stopują przed `t_min`, `delta_std` przeliczane w `fit`,
   `oob_variance_stats` = obliczenie wprost. Zobacz [[regression]], [[own_regression#OwnRegression]].
@@ -117,31 +117,45 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   i nadpisania `per_dataset`, walidacja `[forest]`, nieznane `val_forest`.
 - **[[registry]]**: wybór zadania i duplikaty nazw; `methods_for_forest` dzieli po
   `calib` i zostawia odniesienia; wszystkie configi z repo się budują.
-- **[[benchmark]]**: układ `to_frame` i `release`; end-to-end benchmark → plik Parquet
-  dla klasyfikacji i regresji (batch i online).
+- **[[forest_methods]]**: wyniki `order = "random"` (GLEE, IB, `ib_reg`) nie zależą od
+  `n_repeats` ani od wcześniejszego scenariusza ([[base#reset_rng]]); `reset_rng` powtarza
+  pierwsze losowania po `fit`, także przy `seed = None`.
+- **[[benchmark]]**: układ `to_frame` i `release`.
 - **[[storage]]**: `store_runs` zastępuje tylko policzone metody i dopisuje inne
-  ustawienia; brakująca kolumna w starych wierszach = `None`; `config` i `git_rev` nie
-  należą do tożsamości przebiegu; `StoredRuns` rozpoznaje wiersze z tożsamością złożoną
-  przed treningiem (`run_settings`); `code_version` i `dataset_path`.
-- **[[suite]]**: części scalane jednym `store_runs` w `save()` (z kilku ramek o tej samej
-  tożsamości wygrywa późniejsza, części usunięte); nieudane scalanie zostawia części,
-  a następny `BenchmarkSuite` je scala; ponowienie nieudanego zapisu części.
+  ustawienia; przy kilku ramkach w jednym wywołaniu wygrywa późniejsza; brakująca kolumna
+  w starych wierszach = `None`; `config` i `git_rev` nie należą do tożsamości przebiegu;
+  `StoredRuns` rozpoznaje wiersze z tożsamością złożoną przed treningiem
+  (`run_settings`); `code_version` i `dataset_path`.
+- **[[suite]]**: części scalane jednym `store_runs` w `save()` (późniejszy przebieg
+  wygrywa, części usunięte); nieudane scalanie zostawia części, a następny
+  `BenchmarkSuite` je scala; ponowienie nieudanego zapisu części.
+- **[[metrics]]**: `method_metrics` (klasyfikacja, regresja z `delta`), `compute_metrics`
+  grupuje przebiegi i zachowuje kolejność; test end-to-end plik → metryki.
+- **[[tradeoff]]**: `method_family` usuwa `_pi` / `_k`; `cost_at` na krzywej
+  niezdominowanej (interpolacja, `<=`, `unreachable`); `at_agreement` uśrednia seedy
+  w rodzinie.
 
 ## test_proba.py — rozkład głosów (`save_proba`)
 - **[[base]]**: `predict_proba_batch` / `predict_proba_one` wszystkich metod
   klasyfikacyjnych (IB, HYPER, GLEE, MARGIN, MARGINPI, MARGINWC, OWN): argmax = twarda
-  predykcja, suma głosów = `n_used`; `predict_proba_one` odtwarza przebieg `predict_one`.
+  predykcja, suma głosów = `n_used`; `predict_proba_one` odtwarza przebieg `predict_one`;
+  `rf_sklearn` = `rf.predict_proba` (batch i online).
 - **[[forest_methods]]**: rozkład liczony poza pomiarem czasu z głosów mierzonego
   wywołania, bez drugiego przebiegu (`predict_proba_*` nie są wołane); równy co do bitu
   `predict_proba_*` (także `rf_sklearn` i GLEE z soft votingiem); przy `order = "random"`
   dotyczy permutacji z ostatniego mierzonego powtórzenia (batch i online); tylko
   klasyfikacja.
 - **[[storage]]**: zapis i odczyt `y_proba` / `proba_classes` (`proba_matrix`).
+- **[[evaluation]]**: `average_precision` = `sklearn` (z remisami); `run_metrics` bierze
+  AP z rozkładu głosów.
 
-## test_method_params.py — parametry metod w pliku wyników
-- **[[base]]**: `method_params` z wartościami domyślnymi i bez `name`, kanoniczny
-  `params_json` (kolejność argumentów bez znaczenia), wartości JSON-owe i przeżycie `pickle`.
-- **[[registry]]**: `method_type` = klucz rejestru.
-- **[[benchmark]] / [[storage]]**: kolumny `method_type` i `params` w pliku wyników, poza
-  tożsamością przebiegu; `expand_params` rozwija `params` do kolumn `p_*` (braki, plik bez
-  `params`).
+## test_analysis_report.py — analiza WF-05–WF-07
+- **[[evaluation]]**: jakość binarna dla klasy pozytywnej i wieloklasowa makro =
+  `sklearn.metrics`; klasa nigdy nie przewidziana → AP = częstość; regresja: jakość,
+  zgodność względna (`eps`) i w `delta`; kolumny `run_metrics` i odniesienie;
+  `minclass_agreement`; `calibrate` wybiera najtańszy próg osiągający `target`.
+- **[[stat_tests]]**: Holm (kolejność, `NaN`), dokładne p McNemara, Friedman = `scipy`
+  z remisami, same remisy i Nemenyi na granicy CD, rangi od najlepszej, Wilcoxon par
+  z Holmem i kierunkiem.
+- **[[report]]**: zapis tabel `summary_*` i `tests_*`; `parse_args` sprawdza `--alpha`
+  i `--target`.

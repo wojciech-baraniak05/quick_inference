@@ -1,14 +1,35 @@
-# Changes: tests trimmed (2026-12-01)
+# Changes: reproducible `_rand` results, `rf_sklearn` without sklearn overhead (2026-12-02)
 
-- `analysis/` is no longer tested or measured for coverage: removed
-  `tests/test_analysis_report.py` and the metrics / tradeoff / average-precision tests from
-  `test_pipeline.py`, `test_proba.py` and `test_method_params.py`; `analysis` dropped from
-  `.coveragerc`. `test_end_to_end_file_to_metrics` became `test_end_to_end_benchmark_to_file`
-  (benchmark -> Parquet only, still covers regression in online mode).
-- Removed duplicate benchmarking tests: `test_store_runs_later_frame_wins_within_one_call`
-  (covered by `test_suite_writes_parts_and_merges_once`) and
-  `test_sklearn_rf_proba_is_predict_proba` (`SklearnRF` returns `rf.predict_proba` as is).
-- Removed the `backfill_params` tests together with the script. 186 tests, about 11 s.
+- `order = "random"` methods no longer depend on `n_repeats` or on the list of modes.
+  The order generator is created in `fit()` and was consumed by every timed repeat, so the
+  stored predictions came from the last repeat and the online mode continued from the
+  state left by batch. `TreeOrder.reset_rng()` (`methods.base`) restores the state saved at
+  the end of `_init_order`, and `ForestMethods.run` calls it before every timed call,
+  outside the timing. Every repeat and mode now draws the same permutations as the first
+  prediction after `fit()`, so the repeats also time identical work. Batch and online still
+  draw differently (an `(n, T)` matrix vs one permutation per call). Outside the benchmark
+  nothing changes.
+- `rf_sklearn` is computed on `FastTree` instead of calling `rf.predict_proba` /
+  `rf.predict`. `methods.voting.mean_proba` sums the trees' leaf probabilities in
+  `rf.estimators_` order and divides by `T`, the same arithmetic as scikit-learn, so the
+  predictions and the vote distribution are identical (tests compare with `rf.predict` and
+  `rf.predict_proba`). With 501 trees, `max_depth = 5`, one sample took 12.8 ms through
+  scikit-learn (input validation + joblib) and takes 1.4 ms now; batch is about the same
+  (0.060 s vs 0.054 s for 4000 samples). `speedup_vs_rf` in the online mode measured mostly
+  that call overhead; now it compares hard and soft voting in the same implementation.
+  In regression `SklearnRFReg` is now a `FullAveraging` subclass named `rf_sklearn`
+  (`rf.predict` of a regression forest is that mean). Name, `method_type` and `analysis/`
+  are unchanged.
+- Removed the leftover `backfill_params` tests from `tests/test_method_params.py` (the
+  one-off script itself was removed earlier) and the dangling `[[backfill_params]]` link
+  from `docs/Formaty danych.md`.
+- New tests: `_rand` results equal for `n_repeats = 1` and `3` and with or without an
+  earlier batch run (GLEE, IB, `ib_reg`), `reset_rng` with `seed = None`, `rf_sklearn` =
+  `rf.predict` / `rf.predict_proba` (2 and 3 classes, regression), batch = online.
+- Results files: rows of `rf_sklearn` and of `_rand` methods written before this change
+  come from the old code (`speedup_vs_rf` online included the scikit-learn overhead,
+  `_rand` predictions came from the last of `n_repeats` draws). Rerun them before comparing
+  with new rows; the run identity is unchanged, so a rerun replaces them.
 
 # Changes: method parameters in the results file (2026-12-01)
 

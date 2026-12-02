@@ -41,19 +41,6 @@ class RegressionMethod(InferenceMethod):
         return self
 
 
-class SklearnRFReg(RegressionMethod):
-    """Oryginalny rf.predict lasu regresyjnego."""
-
-    name = "rf_sklearn"
-
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        y = self.rf.predict(X)
-        return y, np.full(len(y), self.T)
-
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        return self.rf.predict(x)[0], self.T
-
-
 class FullAveraging(RegressionMethod):
     """Średnia wyjść wszystkich drzew, liczona drzewo po drzewie."""
 
@@ -72,6 +59,16 @@ class FullAveraging(RegressionMethod):
         for tree in self.trees:
             total += tree.predict(x)[0]
         return total / self.T, self.T
+
+
+class SklearnRFReg(FullAveraging):
+    """Predykcja lasu regresyjnego ze scikit-learn (rf.predict): średnia wyjść wszystkich drzew,
+    czyli to samo co FullAveraging (suma w kolejności rf.estimators_, potem podział przez T).
+    Liczona na FastRegTree, a nie przez rf.predict: wynik jest ten sam, ale bez walidacji
+    wejścia i joblib, które w scenariuszu online kosztują wielokrotnie więcej niż samo
+    uśrednianie (jak SklearnRF w voting.py)."""
+
+    name = "rf_sklearn"
 
 
 def fpc_correction(T: int) -> FloatArray:

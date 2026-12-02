@@ -51,10 +51,11 @@ val_forest = "separate"
 n_online = 500                      # liczba próbek w scenariuszu online
 n_repeats = 4                       # ile razy mierzyć czas każdej metody (mediana)
 
-# true  - badamy też las losowy ze scikit-learn (rf_sklearn: rf.predict, soft voting,
-#         czyli średnia prawdopodobieństw drzew) i porównujemy z nim (agree_rf, speedup_vs_rf)
+# true  - badamy też las losowy ze scikit-learn (rf_sklearn: to samo co rf.predict, soft
+#         voting, czyli średnia prawdopodobieństw drzew, liczone na FastTree bez narzutu
+#         wywołania scikit-learn) i porównujemy z nim (agree_rf, speedup_vs_rf)
 # false - badamy tylko metody, które odpytują pojedyncze drzewa (hard voting)
-# w regresji rf_sklearn to rf.predict lasu regresyjnego (średnia wyjść drzew)
+# w regresji rf_sklearn to samo co rf.predict lasu regresyjnego (średnia wyjść drzew)
 sklearn_soft_voting = false
 
 # klasyfikacja: zapis rozkładu głosów drzew odpytanych przez każdą metodę (kolumny y_proba,
@@ -98,7 +99,8 @@ max_depth = "none"
 # Metody z wczesnym stopem (wszystkie poza full_* i margin*) mają też:
 #   order   - "fixed" (domyślnie, kolejność rf.estimators_) | "shuffled" (jedna losowa
 #             permutacja lasu, wspólna dla próbek) | "random" (permutacja na próbkę)
-#   seed    - seed permutacji; generator tworzony od nowa w fit()
+#   seed    - seed permutacji; generator tworzony od nowa w fit() i cofany do tego stanu
+#             przed każdym pomiarem benchmarku (wynik nie zależy od n_repeats)
 #   (wyjątek: glee ma domyślnie order = "random" i seed = 0)
 # ib_pruning, hyper i own mają multiclass:
 #   "full" (domyślnie) - tablica dla wszystkich klas naraz (IB: plik T{T}_L{l}; HYPER i own:

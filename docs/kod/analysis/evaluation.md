@@ -86,4 +86,6 @@ używa progu z batch.
 ## spread, per_dataset, overhead
 - `spread(m, cols, by)` — mediana, IQR, std, min, max (rozrzut WF-06);
 - `per_dataset(m, value)` — tabela zbiór × metoda (mediana po seedach), wejście testów;
-- `overhead(m)` — NF-03: czas pełnego zespołu / `rf.predict` per (grupa, scenariusz).
+- `overhead(m)` — NF-03: czas pełnego zespołu / `rf_sklearn` per (grupa, scenariusz); od
+  2026-12-02 `rf_sklearn` to soft voting na `FastTree`, a nie wywołanie `rf.predict`
+  ([[voting#SklearnRF]]).

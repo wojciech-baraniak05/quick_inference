@@ -13,7 +13,7 @@ from sklearn.ensemble import RandomForestClassifier
 
 import data_paths
 from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
-                     MarginWorstCase, Own, build_method, generate_table, ib_pruning)
+                     MarginWorstCase, Own, SklearnRF, build_method, generate_table, ib_pruning)
 from methods.base import array_key, fast_trees, forest_memo
 from methods.glee import alpha_from_pi, default_min_votes, glee_table
 from methods.base import check_multiclass, stop_top, stop_top_one
@@ -52,6 +52,21 @@ def test_full_voting_equals_direct_vote(three):
     np.testing.assert_array_equal(y, full_vote(three.rf, three.X_test))
     assert (n == T).all()
     assert y.dtype == three.rf.classes_.dtype       # etykiety, a nie indeksy klas
+
+
+@pytest.mark.parametrize("case", ["binary", "three"])
+def test_sklearn_rf_equals_rf_predict(case, request):
+    """rf_sklearn liczy soft voting na FastTree, a nie przez rf.predict_proba: wynik musi być
+    ten sam (etykiety dokładnie, rozkład do błędu zaokrągleń, w praktyce bitowo)."""
+    c = request.getfixturevalue(case)
+    m = SklearnRF().fit(c.rf)
+    y, n = check_batch_equals_online(m, c.X_test)
+    np.testing.assert_array_equal(y, c.rf.predict(c.X_test))
+    assert (n == T).all() and y.dtype == c.rf.classes_.dtype
+    _, _, proba = m.predict_votes_batch(c.X_test)
+    np.testing.assert_allclose(proba, c.rf.predict_proba(c.X_test), rtol=1e-12, atol=0)
+    _, _, one = m.predict_votes_one(c.X_test[:1])
+    np.testing.assert_allclose(one, c.rf.predict_proba(c.X_test[:1])[0], rtol=1e-12, atol=0)
 
 
 def test_shuffled_order_does_not_modify_shared_tree_list(binary):

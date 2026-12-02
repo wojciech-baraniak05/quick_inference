@@ -35,7 +35,8 @@ val_size = 0.1
 n_online = 500
 n_repeats = 3
 
-# bez rf_sklearn: rf.predict jednej próbki to ok. 10-17 ms, czyli 10-17 s na przebieg online
+# bez rf_sklearn (dawniej rf.predict: 10-17 s na przebieg online; od 2026-12-02 liczony na
+# FastTree, kosztuje tyle co full_voting)
 # (x3 powtórzenia, x2 lasy); czasy porównujemy z full_voting / full_averaging (speedup_vs_full)
 sklearn_soft_voting = false
 

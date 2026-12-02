@@ -1,16 +1,22 @@
-"""Parametry metod w pliku wyników: kolumny method_type i params (methods.base.params_json)
-i expand_params."""
+"""Parametry metod w pliku wyników: kolumny method_type i params (methods.base.params_json),
+expand_params i rodziny metod według parametrów (analysis/tradeoff.py)."""
 import json
 import pickle
+import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from benchmarking import Benchmark, ForestMethods, run_columns, store_runs
 from benchmarking.storage import expand_params
-from methods import (Glee, Hyper, IBPruning, build_methods, method_params, method_type,
-                     params_json)
+from methods import (Glee, Hyper, IBPruning, build_method, build_methods, method_params,
+                     method_type, params_json)
 from methods.base import _json_value
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
+
+from tradeoff import at_agreement, families, family_key  # noqa: E402
 
 
 def test_params_include_defaults_and_ignore_name():
@@ -62,3 +68,33 @@ def test_expand_params_flattens_and_handles_missing():
     assert out.loc[0, "p_n_prior"] == 20000 and pd.isna(out.loc[1, "p_n_prior"])
     assert "p_n_prior" not in df
     assert list(expand_params(df.drop(columns="params")).columns) == ["method"]
+
+
+def _rows(*methods, names=None):
+    names = names or [m.name for m in methods]
+    return pd.DataFrame({"method": names, "method_type": [method_type(m) for m in methods],
+                         "params": [params_json(m) for m in methods]})
+
+
+def test_family_key_groups_by_params_not_names():
+    a, b = Hyper(pi=0.9, n_prior=1000), Hyper(pi=0.99, n_prior=1000)
+    c = Hyper(pi=0.99)                      # inny n_prior: inna rodzina
+    assert family_key(a.name, "hyper", params_json(a)) == \
+        family_key(b.name, "hyper", params_json(b))
+    assert family_key(c.name, "hyper", params_json(c)) != \
+        family_key(a.name, "hyper", params_json(a))
+    # odniesienie bez pi / k: brak rodziny; brak params: rodzina z nazwy
+    assert family_key("full_voting", "full_voting", "{}") is None
+    assert family_key("IB_pi98_rand", None, None) == "IB_rand"
+    # nazwy wyglądają tak samo (HYPER_pi..), parametry różne: dwie rodziny o różnych nazwach
+    fam = families(_rows(a, b, c, names=["HYPER_pi90", "HYPER_pi99", "HYPER_pi95"]))
+    assert fam[0] == fam[1] == "HYPER" and fam[2] == "HYPER~2"
+
+
+def test_at_agreement_uses_params_families():
+    a, b = build_method({"type": "ib_pruning", "pi": 0.9}), build_method(
+        {"type": "ib_pruning", "pi": 0.99})
+    m = _rows(a, b, names=["first", "second"]).assign(   # nazwy bez _pi: rodzina z typu
+        dataset="d", mode="batch", agree_full=[0.94, 0.98], trees_frac=[0.1, 0.3])
+    t = at_agreement(m, 0.96, costs=("trees_frac",)).set_index("family")
+    assert list(t.index) == ["ib_pruning"] and t.loc["ib_pruning", "n_points"] == 2
