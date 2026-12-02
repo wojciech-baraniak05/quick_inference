@@ -5,172 +5,300 @@ tags: [index, testy]
 
 # Testy — `tests/`
 
-Uruchomienie z katalogu głównego (konfiguracja w `pyproject.toml`,
-`[tool.pytest.ini_options]`; katalog główny (`benchmark`, `data_generate`, `analysis`)
-i `src/` są na ścieżce, więc testy działają też bez `pip install -e .`):
+Testy sprawdzają **wejście i wyjście biblioteki `quick_inference`** (`src/quick_inference/`).
+Każda wartość oczekiwana pochodzi ze źródła niezależnego od testowanego kodu, a każdy test
+ma wskazany błąd, który wykrywa. Zestaw zastąpił 2.12.2026 poprzednie testy (164 przypadki,
+także benchmark i analiza); powody zmian opisuje sekcja [[#Decyzje]].
+
+Uruchomienie z katalogu głównego (`pyproject.toml`, `[tool.pytest.ini_options]`: `src/` jest
+na ścieżce, więc działa też bez `pip install -e .`):
 
 ```powershell
-python -m pytest
+python -m pytest              # cały zestaw, ok. 9 s
+python -m pytest --cov        # pokrycie biblioteki (.coveragerc)
+python -m pytest tests/test_glee.py
 ```
 
-Pokrycie kodu (NF-02, konfiguracja w `.coveragerc`, `pytest-cov` z `requirements-dev.txt`):
+Stan na 2.12.2026: **76 funkcji testowych, 535 przypadków** (521 zaliczonych, 7 pominiętych,
+7 oczekiwanych porażek: [[#Znaleziony błąd]]), pokrycie **96%** biblioteki
+(1586 instrukcji; każdy moduł ≥ 90%: `glee`, `registry`, `voting` 100%, najmniej
+`validation` 90%, `ib_pruning` 92%, `hyper` 93%, `own` 93%). Wymaganie: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
 
-```powershell
-python -m pytest --cov
-```
+## Skąd biorą się wartości oczekiwane
 
-Stan na 29.11.2026 (164 przypadki testowe ze 110 funkcji, ok. 19 s): **71%** całego kodu,
-**92%** biblioteki (`src/methods`, `src/benchmarking`, `analysis/` bez skryptów `binary.py`
-i `summary.py`, `src/config.py`; nazwy sprzed przeniesienia do pakietu
-`quick_inference`), **94%** samych metod. Od 1.12.2026 `analysis/`
-(skrypty badawcze) nie jest testowane ani mierzone, poza `metrics` i `tradeoff`
-w `test_pipeline.py`; `tests/test_analysis_report.py` usunięto. Bez testów: pętla
-benchmarku [[run]] (jej części sprawdza porównanie wyników przed i po zmianie,
-[[Decyzje projektowe#Pakiet quick_inference]]). `data_generate` testuje
-`tests/test_data_generate.py` (bez sieci).
-Szczegóły: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
+| Znak | Źródło | Przykład |
+|---|---|---|
+| **SK** | publiczne API scikit-learn: `predict` każdego drzewa, `rf.predict`, `rf.predict_proba`, `rf.estimators_samples_` | predykcja metody = hard voting pierwszych `n_used` drzew sklearn |
+| **MAT** | wzór lub definicja z artykułu metody policzona gotowym rozkładem scipy (`betabinom`, `dirichlet_multinomial`, `hypergeom`, `binomtest`, `norm`, `t`) albo przegląd wszystkich przypadków | tablica IB = najmniejsze `t1`, przy którym rozkład beta-dwumianowy daje P(wygrana) ≥ `pi` |
+| **RĘK** | mały przypadek policzony ręcznie, rachunek w komentarzu testu | `p_same((1, 0), T=3) = 5/6` |
+| **DOK** | wartość zapisana w dokumentacji lub artykule | nazwy metod z [[Konfiguracja]], 15/30/45 głosów z artykułu GLEE |
+| **STAT** | gwarancja, którą deklaruje metoda, z marginesem 3σ rozkładu dwumianowego | zgodność z pełnym lasem ≥ `pi − 3·sqrt(pi(1−pi)/n)` |
 
-## conftest.py — wspólne dane i pomocnicze
-Lasy są małe (`T = 51` — nieparzyste, a tablica `T51_L2_pi95.npz` jest w repo), żeby cały
-zestaw liczył się w kilkanaście sekund. Etykiety klas celowo **nie są** `0..l-1` (napisy,
-liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
+Funkcje pomocnicze odniesienia (`conftest.py`) korzystają tylko z API scikit-learn:
+`tree_preds`, `tree_probas`, `reg_tree_outputs`, `vote_counts`, `prefix_votes`,
+`hard_vote`, `oob_mask` (z publicznego `rf.estimators_samples_`; biblioteka czyta prywatne
+`rf._get_estimators_indices`), `binomial_slack`.
 
-| Nazwa                       | Co robi                                                                          |
-| --------------------------- | -------------------------------------------------------------------------------- |
-| `Case`                      | dataclass: `rf, X_train, y_train, X_val, y_val, X_test, y_test`                  |
-| `_split`                    | test 30%, potem walidacja 20% części uczącej                                     |
-| `_classification`           | `make_classification` (8 cech), etykiety z `labels`, las 51 drzew, `max_depth=4` |
-| `binary`                    | fixture: 2 klasy `"neg"`, `"pos"`                                                |
-| `three`                     | fixture: 3 klasy `3, 7, 10`                                                      |
-| `five`                      | fixture: 5 klas — za dużo stanów dla pełnych tablic IB / HYPER                   |
-| `regression`                | fixture: las regresyjny (`make_regression`, `max_depth=5`)                       |
-| `all_vote_states`           | wszystkie stany głosów `(l,)` o sumie w `[s_min, s_max]`                         |
-| `tree_index_predictions`    | predykcje każdego drzewa jako indeksy klas (przez sklearn)                       |
-| `full_vote`                 | hard voting liczony wprost (opcjonalnie podzbiór drzew)                          |
-| `check_batch_equals_online` | sprawdza, że `predict_batch` = `predict_one` próbka po próbce                    |
+## conftest.py — dane
 
-## test_methods.py — metody klasyfikacyjne
-- **[[base]]**: `FastTree` = sklearn; `_X32` odrzuca zły kształt; `full_voting` = głosowanie
-  wprost; `shuffled` nie modyfikuje wspólnej listy drzew.
-- **[[voting]]**: `rf_sklearn` (soft voting na `FastTree`) = `rf.predict` i
-  `rf.predict_proba` (2 i 3 klasy), batch = online.
-- **[[oob]]**: `oob_votes` = obliczenie wprost.
-- **[[ib_pruning]]**: `p_same` = rozkład beta-dwumianowy; tablica z repo = wygenerowana
-  ponownie; próg jest minimalny; tablica innego lasu odrzucana; batch = online; próbki,
-  które użyły wszystkich drzew, = `full_voting`; zatrzymana próbka ma rozstrzygnięty
-  wynik; `pair` = `full` dla 2 klas.
-- **[[hyper]]**: wygładzanie nie daje ujemnych wartości, `mass` zachowuje masę; jednostajne
-  a priori → tablica IB; `hyper_table` = brute force dla 3 klas (`hyper_brute_force_stop`);
-  `topk_table` wymaga ścisłej przewagi (k = 2, 3); walidacja danych kalibracyjnych; za dużo
-  stanów → błąd, `pair` działa; 3 klasy: tablica poprawna i stopuje wcześnie; `pair` = `full`
-  dla 2 klas.
-- **`multiclass = k`**: walidacja wartości i nazwy `_top{k}` / `_id`; `stop_top` = reguła IB
-  na `k` największych głosach (k = 2: dawna reguła pary, k = l: `stop_ib`); IB `k = l` =
-  `full`, IB `k = 3` na 5 klasach batch = online; `topk_prior` policzony ręcznie i symetryczny
-  względem rywali; `topk_table` = brute force dla 3 klas; `identified` przy `k = l` = `full`,
-  nieobecny podzbiór = IB; klucze podzbiorów rosnące; HYPER `k = 3` na 5 klasach (oba
-  `rivals`): batch = online, `Own(lam=1)` = HYPER, `Own(lam=0)` = IB `k = 3`; za duże `k` →
-  błąd.
-- **[[glee]]**: `alpha_from_pi` i `default_min_votes`; `glee_table` = wzór (`glee_stop`);
-  brak stopu przed `min_votes`; minimum liczy wszystkie odpytane drzewa (3 klasy);
-  `interval = "exact"` = test dwumianowy, minimum 6 drzew przy `pi = 0.98`, nazwa `_cp`;
-  kolejność losowa powtarzalna i zgodna z pełnym lasem.
-- **[[margin]]**: `margin_drop` = brute force; `n_trees_from_margin`; etykiety → indeksy
-  w kalibracji; predykcja pierwszymi `N*` drzewami rankingu; `N*` monotoniczne w `k`,
-  duże `k` = `full_voting`. MarginPi: `agreement_curve` = brute force (z brakami głosów
-  OOB); `n_trees_for_agreement` pomija szczyt przed spadkiem poniżej `pi`; przy
-  `calib = "val"` krzywa = zgodność liczona wprost i `N*` spełnia `pi` od `N*` do `T`;
-  `N*` monotoniczne w `pi`; nazwa z configu (`MARGINPI_pi90_norank`). MarginWorstCase:
-  `trees_needed` na ręcznych przypadkach i jako rozmiar podzbioru w najgorszym przypadku
-  (brute force); `n_trees_for_quantile` = kwantyl „w górę” (bez błędu `0.98 · 100`);
-  przy `calib = "val"` `N*` ≥ `N*` MarginPi i zgodność ≥ `pi` dla prefiksów od `N*`;
-  `rule = "normal"` = `⌈T(1 − μ + kσ)⌉`, monotoniczne w `k`, bez `pi`; kontrola `pi`/`k`
-  względem reguły.
-- **[[own]]**: `lam = 1` → HYPER, `lam = 0` → IB pruning; wariant GLEE stopuje przy
-  pierwszej z dwóch reguł.
-- **[[hyper]] `prior_balance`**: wagi klas prowadzących równe; na głosach 98/2 jeden głos
-  na klasę częstą już nie wystarcza (próg > 1); nazwa `_bal`, batch = online.
-- **[[base#forest_memo]]**: raz na las i klucz, wynik tylko do odczytu (także zagnieżdżony),
-  osobne wpisy dla innego klucza i lasu, nowy wpis po ponownym uczeniu; `array_key` zależy
-  od zawartości, kształtu i typu; ta sama lista `oob_predictions` dla tych samych wierszy;
-  `val_votes` = głosowanie wprost i `val_predictions` z tej samej macierzy; OWN z GLEE i bez
-  dzielą tablicę progów (= `hyper_table` wprost), MARGIN i MARGINPI ranking drzew (`_val`
-  osobny); zapis do wspólnej tablicy → `ValueError`.
+| Fixture | Co to jest | Dlaczego taki |
+|---|---|---|
+| `binary` | 2 klasy, etykiety `"neg"`, `"pos"` | indeks klasy zamiast etykiety ma inny typ |
+| `three` | 3 klasy, etykiety `3, 7, 10` | indeksy 0, 1, 2 nie są etykietami |
+| `five` | 5 klas | tylko błędy rozmiaru (brak tablicy IB L5, za dużo stanów HYPER) |
+| `regression` | `make_regression`, las `max_depth=5` | metody regresyjne |
+
+Wszystkie lasy mają `T = 51` drzew, a dane `flip_y = 0.05` (część próbek z niepewnym głosowaniem, więc metody naprawdę przerywają w różnych miejscach).
+
+## test_contract.py — kontrakt wszystkich metod
+
+Każda metoda (23 warianty klasyfikacyjne i 7 regresyjnych: `full_voting`, `rf_sklearn`, IB
+z `multiclass=2` i kolejnościami, HYPER z `calib="val"`, `multiclass=2`,
+`rivals="identified"`, `_mass`, `_bal`, GLEE hard / soft / exact, MARGIN*, OWN, OWN z GLEE,
+IBREG, GLEEREG, OWNREG) jest opisana jedną fabryką, a każda fabryka przechodzi wszystkie
+testy.
+
+| Test | Wejście → oczekiwane | Wykrywa |
+|---|---|---|
+| `test_output_types` | `y` kształtu `(n,)`, typ i wartości z `rf.classes_`; `n_used` całkowite w `[1, T]`; regresja: skończone `float` | indeks zamiast etykiety, `n_used` = 0 lub > T |
+| `test_proba_output` | `(n, l)`, ≥ 0, wiersze sumują się do 1, argmax = `y` | złe kolumny lub normalizacja |
+| `test_online_equals_batch` | `predict_one` / `predict_proba_one` = wynik batch (spójność, nie odniesienie) | rozjazd pętli skalarnej i wektorowej |
+| `test_input_formats` | lista list, float64, układ Fortrana, `DataFrame` → to samo co float32 | wejście, które psuje `tree_.apply` |
+| `test_bad_shape` | zła liczba cech, 1-D, 3-D, `predict_one` z `(n_cech,)` → `ValueError` | ciche śmieci (FastTree nie waliduje) |
+| `test_input_not_mutated` | `X` bez zmian po predykcji | konwersja w miejscu |
+| `test_empty_input` | `(0, n_cech)` → puste wyniki | wyjątek przy pustej partii |
+| `test_*_rejects_*` | metoda klasyfikacyjna na lesie regresyjnym i odwrotnie → `ValueError` | uczenie na złym lesie |
+
+## test_fit_inputs.py — czego wymaga fit
+
+| Test | Oczekiwane | Wykrywa |
+|---|---|---|
+| `test_oob_needs_train_data`, `test_margin_needs_train_labels`, `test_regression_oob_needs_train_data`, `test_delta_std_needs_y_train` | brak danych → `ValueError` z nazwą brakującego argumentu | `None` wpadające głęboko w kod |
+| `test_train_rows_must_match_forest` (+ regresja) | `X_test` zamiast `X_train` → `ValueError` | kalibracja out-of-bag na złych wierszach (po cichu złe a priori) |
+| `test_no_bootstrap` | las bez bootstrapu → `ValueError` | „out-of-bag” bez sensu |
+| `test_val_needs_val_set`, `test_margin_val_needs_labels`, `test_val_wrong_features` | `calib="val"` bez zbioru walidacyjnego lub z innymi kolumnami → `ValueError` | cichy powrót do out-of-bag |
+| `test_hyper_too_many_states` / `test_hyper_top2_works_on_five` | 5 klas: `52⁴ > MAX_CELLS` → `ValueError` z podpowiedzią `multiclass`; podpowiedź działa | brak pamięci zamiast komunikatu |
+| `test_ib_missing_table`, `test_ib_table_for_other_forest` | brak tablicy L5 → `FileNotFoundError` z `generate_table`; tablica L2 na 3 klasach → `ValueError` | tablica innego lasu |
+
+## test_params.py — parametry, rejestr, nazwy
+
+- `test_invalid_params` (DOK, 37 przypadków): wartości spoza zakresów z [[Konfiguracja]]
+  (`pi`, `order`, `multiclass`, `calib`, `interval`, `voting`, `rule`, `ranking`, `lam`,
+  `rivals`, `delta` / `delta_std`, `t_min`, `calibrate`, `nu0`) → `ValueError`;
+  `test_boundary_params_accepted`: granice (`pi = 1`, `lam = 0` i `1`, `calibrate = True` /
+  `False`) są przyjmowane. Wykrywa literówkę w configu, która cicho uruchamia inny wariant.
+- `test_default_names` (DOK, 26 przypadków): nazwy z przykładów w [[Konfiguracja]]
+  i `docs/metody/`, np. `GLEE_pi98_rand`, `HYPER_pi98_top2_mass_val_rand`,
+  `HYPER_pi98_top3_id`, `MARGINWC_k2_norm`, `OWN_lam0.5_pi98_glee`,
+  `OWNREG_nuEB_pi98_ds0.05`.
+- `test_build_method`, `test_registry_covers_specs`, `test_build_method_errors`,
+  `test_method_type_outside_registry`: każdy klucz `METHOD_TYPES` buduje swoją klasę
+  z przekazanymi parametrami (`enabled` pomijane); nieznany typ i literówka w kluczu →
+  `ValueError`; `method_type` odwraca `build_method`. Nowy klucz w rejestrze bez przypadku
+  w teście kończy się błędem.
+- `test_params_json_identity`, `test_params_json_values`: te same parametry podane
+  pozycyjnie / nazwą / jako skalar numpy dają ten sam JSON (dosłowny słownik z sygnatury);
+  `name` nie należy do JSON; ścieżka → posix, tablica progów → `null`.
+
+## test_shared.py — FastTree i wyniki wspólne
+
+| Test | Odniesienie | Wykrywa |
+|---|---|---|
+| `test_fast_tree_equals_sklearn`, `test_fast_reg_tree_equals_sklearn` | SK: każde drzewo, `predict` / `predict_proba` na wejściu float64 | rozjazd progów float32, zła mapa liść → klasa |
+| `test_full_voting_and_sklearn_rf`, `test_full_averaging_equals_rf_predict` | SK: hard voting wszystkich drzew, `rf.predict`, `rf.predict_proba` | błąd metod odniesienia benchmarku |
+| `test_shared_results_readonly` | zapis do `Hyper.threshold`, predykcji out-of-bag, `ranking_order` → `ValueError` | metoda psująca kalibrację innej |
+| `test_cache_invalidated_on_refit` | SK: ten sam obiekt lasu nauczony ponownie = świeży las z tym seedem | nieaktualna pamięć podręczna (`forest_memo`, `fast_trees`) |
+
+## test_ib_pruning.py — IB
+
+- `test_p_same_hand` (RĘK): `T = 3`, głosy `(1, 0)` → 5/6 (pozostałe 2 głosy
+  BetaBin(2, 2, 1)), `(2, 0)` → 1, `(1, 1)` → 1/2.
+- `test_shipped_binary_table` (MAT): każda komórka `T51_L2_pi95` = najmniejsze `t1`
+  z P(wygrana) ≥ 0,95 z `betabinom`; `test_shipped_three_class_table` (MAT): 25 stanów
+  `T51_L3_pi95` z `dirichlet_multinomial`. Wykrywa uszkodzoną lub nieaktualną tablicę.
+- `test_generate_table_small` (MAT): `generate_table(T=11, l=2, pi=0.9)` do `tmp_path`
+  = odniesienie; `IBPruning(table=...)` czyta `pi`; ta tablica na lesie `T = 51` → błąd.
+- `test_shipped_table_names` (DOK): dla każdego pliku w `tables/` nazwa → `table_path` →
+  ten sam plik, zawartość ma te same `T`, `l`, `pi` (także `99.5`).
+- `test_ib_end_to_end` (SK + MAT, 2 i 3 klasy): predykcja = głosowanie pierwszych `n_used`
+  drzew; w chwili stopu P ≥ `pi`, jedno drzewo wcześniej P < `pi` (stop dokładnie
+  w pierwszym dozwolonym miejscu); średnie `n_used < 0,9 T`.
+- `test_multiclass_equivalences` (MAT): przy `k = l` reguła top-k = pełna.
+
+## test_hyper_own.py — HYPER i OWN
+
+- `test_hyper_table_brute_force` (MAT, `T` = 8 i 9, dwa a priori, dwa `pi`): P* liczone
+  wprost (a priori × prawdopodobieństwo hipergeometryczne, stany niemożliwe i przesądzone)
+  = `hyper_table` (programowanie dynamiczne). Parzyste `T` jest konieczne: tylko wtedy pełny
+  las może mieć remis.
+- `test_hyper_degenerate_prior` (RĘK): a priori „las jednomyślny” → stop po 1 drzewie,
+  predykcja = głos pierwszego drzewa.
+- `test_urn_composition`: skład urny sumuje się do `T`, odchylenie od proporcji < 1.
+- `test_own_lam0_equals_ib` (MAT): `lam = 0` (jednostajne a priori) = IB na 2 i 3 klasach —
+  dwa różne algorytmy, te same decyzje; `test_own_lam1_equals_hyper`: `lam = 1` = HYPER
+  (razem wykrywają zamianę `lam` i `1 − lam`).
+- `test_own_glee_is_or` (definicja): `n_used` OWN z GLEE = min(OWN, GLEE). Parametry
+  (`pi = 0.99`, `pi_glee = 0.95`, `min_votes = 8`) dobrane tak, żeby każda reguła była
+  szybsza dla ponad 100 próbek; test to sprawdza, bo przy domyślnych GLEE nigdy nie
+  wyprzedzało OWN i równość sprawdzałaby tylko OWN.
+- `test_prefix_and_guarantee` (SK + STAT, 10 wariantów): predykcja i rozkład = głosy
+  pierwszych `n_used` drzew; zgodność z pełnym lasem ≥ `pi − 3σ`; `n_used < 0,9 T`.
+
+## test_glee.py — GLEE
+
+- `test_min_votes_from_paper` (DOK): 15 / 30 / 45 dla α = 1e-2 / 1e-3 / 1e-4.
+- `test_exact_interval` (MAT): tablica `interval="exact"` = jednostronny `binomtest`.
+- `test_wald_interval` (MAT, `T` = 50 i 51, z poprawką i bez, jedno- i dwustronnie):
+  reguła Walda z artykułu zapisana wprost.
+- `test_fpc_hand` (RĘK): 26 : 25 przy `T = 51` → stop tylko z poprawką; 25 : 25 przy
+  `T = 50` → remis nie jest wygraną.
+- `test_exact_min_trees` (RĘK): 0,5⁶ < 0,02 ≤ 0,5⁵ → najmniej 6 drzew (i tyle osiąga).
+- `test_glee_end_to_end` (SK + MAT): predykcja z pierwszych `n_used` drzew, `n_used ≥ 15`,
+  reguła spełniona w chwili stopu i niespełniona drzewo wcześniej.
+- `test_soft_voting` (SK): rozkład = średnia `predict_proba` pierwszych `n_used` drzew.
+- `test_random_order` (SK): każde drzewo pytane najwyżej raz (głosy ≤ głosy pełnego lasu),
+  po `T` drzewach wynik pełnego lasu, seed daje powtarzalność, inny seed inne `n_used`,
+  `reset_rng` powtarza losowania.
+
+## test_margin.py — MARGIN
+
+Odniesienie: głosy out-of-bag z `rf.estimators_samples_` (próbki z ≥ 2 takimi głosami).
+- `test_margin_n_star` (SK + wzór z artykułu): `N* = ⌈T(μ + kσ)⌉` w `[1, T]`, duże `k` → `T`.
+- `test_margin_norank_prediction`, `test_ranking_accuracy` (SK): głosuje `N*` pierwszych
+  drzew lasu / rankingu trafności out-of-bag liczonego w teście.
+- `test_ranking_mean_d_m` (SK): ranking nierosnący wg spadku marginesu liczonego wprost
+  dla każdego drzewa.
+- `test_marginpi_val` (SK): `N*` = najmniejsze `n`, od którego zgodność na zbiorze
+  walidacyjnym ≥ `pi` dla każdego `n' ≥ n`.
+- `test_trees_needed_brute_force` (MAT): wszystkie podzbiory drzew dla `T = 7`.
+- `test_quantile_hand` (RĘK): kwantyl 0,98 ze 100 liczb = 98 (pułapka 0,98·100).
+- `test_worst_case_quantile_val` (RĘK: przy `m = T` potrzeba `T − L + 1` drzew),
+  `test_worst_case_normal` (SK), `test_set_k_and_pi_without_refit` (spójność).
 
 ## test_regression.py — regresja
-- `direct_stop` — reguła stopu liczona wprost ze wzoru.
-- `rf_sklearn` (`SklearnRFReg`, średnia na `FastRegTree`) = `rf.predict`, batch = online.
-- `student_multiplier`, konwencje `sum_sq_threshold`, reguła w pętli = wzór, identyczne
-  drzewa nie stopują przed `t_min`, `delta_std` przeliczane w `fit`,
-  `oob_variance_stats` = obliczenie wprost. Zobacz [[regression]], [[own_regression#OwnRegression]].
-- Kalibracja: `stop_error_rate` = pętla wprost; `path_stats` = wzór; bez kalibracji błąd
-  w chwili stopu > `1 - pi`, z `pi_adj` ≤ `1 - pi` (na innych ścieżkach);
-  `worst_case_on_paths` na ścieżkach normalnych = `worst_case_level`; tryby `calibrate`
-  (nazwy `""`, `_ncal`, `_nocal`, `True`/`False`, brak `X_train` dla `"oob"`);
-  `oob_outputs` i stopnie swobody `oob_variance_stats` = obliczenie wprost; `oob_paths`
-  pomija próbki z za małą liczbą drzew OOB i stałymi wyjściami; rozrzut `D_t` ścieżek
-  `oob_paths` = ścieżek normalnych (bootstrap, bez ściągania średniej do początku ścieżki);
-  `scale_grid` obejmuje zakres `delta / sigma` z danych.
-- `ib_reg` przy głębokich drzewach: `t_min = 2` → `pi_adj = 1` z ostrzeżeniem, domyślne
-  `t_min = 10` zostawia wczesny stop.
-- `own_reg`: `nu0 = 0` = `ib_reg`; skalibrowany (`oob`, `normal`) i batch = online;
-  `fit_variance_prior` odzyskuje `nu0`, `sigma0_2` z symulacji (i rośnie do granicy przy
-  równych wariancjach); `nu0 = "auto"` → nazwa `nuEB`, `t_min = 2`.
-- Wspólna kalibracja: `IBREG` i `IBREG_rand` (oraz `OWNREG` i `OWNREG_rand`) liczą `pi_adj`
-  raz na las, inne `pi` osobno na tych samych ścieżkach `oob_paths`; wynik = obliczenie
-  wprost.
 
-## test_pipeline.py — konfiguracja i benchmark
-- **[[config]]** (fixture `load_config` wczytuje TOML z tekstu, `import_config` z pliku):
-  wartości domyślne i nadpisania `per_dataset`, walidacja `[forest]`, nieznane
-  `val_forest`; `folds` (0 albo >= 2, `TEST_SIZE = 1/K` przy walidacji krzyżowej)
-  i `val_size < 1 − udział testu`.
-- **[[data]]** (podziały): walidacja krzyżowa — każdy indeks w teście dokładnie raz na
-  seed, train ∩ test = ∅, proporcje klas w foldzie, `test_idx` nieposortowane,
-  determinizm dla seeda; podział train/test stratyfikowany (±1 próbka); `can_stratify`;
-  `val_split` w części uczącej (`val_size` całego zbioru, stratyfikowany).
-- **[[registry]]** i **[[methods]]** (benchmark): wybór zadania i duplikaty nazw;
-  `methods_for_forest` dzieli po `calib` i zostawia odniesienia; wszystkie configi z repo się budują i przechodzą
-  walidację [[config#load_config]].
-- **[[runner]]**: wyniki `order = "random"` (GLEE, IB, `ib_reg`) nie zależą od
-  `n_repeats` ani od wcześniejszego scenariusza ([[base#reset_rng]]); `reset_rng` powtarza
-  pierwsze losowania po `fit`, także przy `seed = None`.
-- **[[runner]]**: układ `to_frame` i `release`; `test_idx` (`int32`) zgodne z `y_true`
-  w batch i online, poza tożsamością przebiegu, błąd przy złej długości.
-- **[[storage]]**: `store_runs` zastępuje tylko policzone metody i dopisuje inne
-  ustawienia; przy kilku ramkach w jednym wywołaniu wygrywa późniejsza; brakująca kolumna
-  w starych wierszach = `None`; `config` i `git_rev` nie należą do tożsamości przebiegu;
-  `StoredRuns` rozpoznaje wiersze z tożsamością złożoną przed treningiem
-  (`run_settings`); `code_version` i `dataset_path`; foldy są osobnymi przebiegami,
-  a stary plik bez `folds` / `fold` daje ostrzeżenie zamiast nadpisania.
-- **[[suite]]**: części scalane jednym `store_runs` w `save()` (późniejszy przebieg
-  wygrywa, części usunięte); nieudane scalanie zostawia części, a następny
-  `BenchmarkSuite` je scala; ponowienie nieudanego zapisu części.
-- **[[metrics]]**: `method_metrics` (klasyfikacja, regresja z `delta`), `compute_metrics`
-  grupuje przebiegi i zachowuje kolejność; test end-to-end plik → metryki.
-- **[[tradeoff]]**: `method_family` usuwa `_pi` / `_k`; `cost_at` na krzywej
-  niezdominowanej (interpolacja, `<=`, `unreachable`); `at_agreement` uśrednia seedy
-  w rodzinie.
+Odniesienie: wzory `c[t]` i `σ_t` z [[Metody regresyjne]], odchylenia liczone przez numpy.
+- `test_rule_by_definition` (SK + DOK, IBREG i GLEEREG, `calibrate="none"`): predykcja =
+  średnia pierwszych `n_used` wyjść; `c·σ ≤ delta` w chwili stopu i `> delta` dla każdego
+  dozwolonego wcześniejszego `t`.
+- `test_own_reg_prior_and_rule` (SK + DOK): `sigma0²` = mediana wariancji out-of-bag;
+  reguła z a priori.
+- `test_fit_variance_prior_recovers_truth` (MAT): dane z modelu metody (ν₀ = 8,
+  σ₀² = 2) → estymator odzyskuje parametry z dokładnością 15%.
+- `test_calibrated_guarantee` (STAT, 4 warianty): odsetek `|y − rf.predict| > delta`
+  ≤ `1 − pi + 3σ` przy średnim `n_used < 0,6 T`.
+- `test_calibration_needed_and_sufficient` (STAT, własna symulacja ścieżek normalnych):
+  z poziomem `pi` błąd w chwili stopu przekracza `1 − pi`, z `pi_adj` się mieści.
+- `test_random_order_regression` (SK): po `T` drzewach `rf.predict`, seed daje powtarzalność.
 
-## test_proba.py — rozkład głosów (`save_proba`)
-- **[[base]]**: `predict_proba_batch` / `predict_proba_one` wszystkich metod
-  klasyfikacyjnych (IB, HYPER, GLEE, MARGIN, MARGINPI, MARGINWC, OWN): argmax = twarda
-  predykcja, suma głosów = `n_used`; `predict_proba_one` odtwarza przebieg `predict_one`;
-  `rf_sklearn` = `rf.predict_proba` (batch i online).
-- **[[runner]]**: rozkład liczony poza pomiarem czasu z głosów mierzonego
-  wywołania, bez drugiego przebiegu (`predict_proba_*` nie są wołane); równy co do bitu
-  `predict_proba_*` (także `rf_sklearn` i GLEE z soft votingiem); przy `order = "random"`
-  dotyczy permutacji z ostatniego mierzonego powtórzenia (batch i online); tylko
-  klasyfikacja.
-- **[[storage]]**: zapis i odczyt `y_proba` / `proba_classes` (`proba_matrix`).
-- **[[evaluation]]**: `average_precision` = `sklearn` (z remisami); `run_metrics` bierze
-  AP z rozkładu głosów.
+## Znaleziony błąd
 
-## test_data_generate.py — zbiory danych (bez sieci)
-- **[[generate]]**: `dataset_seed` stały dla nazwy i różny dla wszystkich zbiorów
-  generatora; zbiory kontrolne (`SANITY`) poza folderami zadań.
-- **[[download]]**: rejestr (29 unikalnych nazw: 11 / 8 / 10 na zadanie, DOI UCI);
-  `prepare` na małej ramce: usuwanie kolumn i normalizacja etykiet, kodowanie klas
-  `0..l−1` w porządku rosnącym, usuwanie klas < 100 wierszy, `bool` → `int`, przycięcie
-  warstwowe (proporcje klas), NaN w cechach liczbowych usuwa wiersz, a w kategorycznych
-  zostaje, przycięcie losowe i `target_fn` w regresji.
+`test_empty_input` wykrył błąd: metody z `order="random"` (GLEE domyślnie, IB / HYPER /
+OWN / regresja z `_rand`) przy pustej macierzy próbek kończą się `IndexError`
+w `TreeOrder._ask_trees` (`base.py`, indeks `tree_ids[0]` pustej tablicy). Kod biblioteki
+nie został zmieniony w tej gałęzi; 7 przypadków ma `xfail(strict=True)`, więc po naprawie
+test zgłosi XPASS i wyjątek w teście trzeba usunąć.
+
+## Sprawdzenie mutacyjne
+
+Żeby testy nie przechodziły „przypadkiem”, do biblioteki wstrzykiwano po jednym znanym
+błędzie, uruchamiano wskazane testy i przywracano plik. Wszystkie 23 błędy zostały
+wykryte:
+
+| Błąd wstrzyknięty | Wykrył |
+|---|---|
+| `n_used` o 1 za mało | `test_ib_end_to_end` |
+| indeks klasy zamiast etykiety | `test_output_types` |
+| cechy niezgodne z aktywnymi próbkami | `test_ib_end_to_end` |
+| `>` zamiast `>=` w regule stopu | `test_ib_end_to_end` |
+| brak kontroli kształtu | `test_bad_shape` |
+| wynik wspólny nie tylko do odczytu | `test_shared_results_readonly` |
+| pamięć drzew po ponownym uczeniu | `test_cache_invalidated_on_refit` |
+| zamiana `lam` i `1 − lam` | `test_own_lam0_equals_ib` |
+| HYPER: „przesądzone” przy remisie | `test_hyper_table_brute_force` (`T = 8`) |
+| GLEE: `≥ 0,5` zamiast `> 0,5` | `test_wald_interval` (`T = 50`) |
+| GLEE: minimum 10 zamiast 15 | `test_min_votes_from_paper` |
+| GLEE: bez poprawki na populację | `test_wald_interval` |
+| MARGIN: `floor` zamiast `ceil` | `test_margin_n_star` |
+| MarginPi: `N*` o 1 za mało | `test_marginpi_val` |
+| `trees_needed` o 1 za mało | `test_trees_needed_brute_force` |
+| `rf_sklearn`: argmin | `test_full_voting_and_sklearn_rf` |
+| regresja batch: próg z indeksem `t − 1` | `test_rule_by_definition` |
+| regresja online: próg z indeksem `t − 1` | `test_online_equals_batch` |
+| OWNREG: średnia zamiast mediany | `test_own_reg_prior_and_rule` |
+| regresja bez kalibracji | `test_calibration_needed_and_sufficient` |
+| t-Student: `t` zamiast `t − 1` stopni swobody | `test_rule_by_definition` |
+| tablica IB z innym `pi` | `test_shipped_binary_table` |
+| rejestr nie pomija `enabled` | `test_build_method` |
+
+Pierwsze sprawdzenie wykazało 3 luki, uzupełnione testami: dwa błędy dotyczą remisu
+w pełnym lesie, możliwego tylko przy parzystym `T` (testy miały wyłącznie `T` nieparzyste),
+a brak kalibracji regresji nie był widoczny na danych testowych (dodana symulacja).
+
+## Decyzje
+
+**Zakres: tylko biblioteka.** Testowana jest wyłącznie biblioteka `quick_inference`, czyli
+to, co instaluje `pip install`. Poza zakresem są `benchmark/` (pętla, zapis Parquet, config),
+`analysis/` i `data_generate/`: to narzędzia badawcze uruchamiane z repozytorium, a ich
+poprawność sprawdza porównanie wyników przed i po zmianie
+([[Decyzje projektowe#Pakiet quick_inference]]). Nie jest też sprawdzana wewnętrzna budowa
+symulacji ścieżek kalibracji: liczy się jej efekt, czyli gwarancja błędu
+(`test_calibrated_guarantee`, `test_calibration_needed_and_sufficient`).
+
+**Pokrycie mierzone na bibliotece.** `.coveragerc` obejmuje tylko `src/quick_inference`.
+Liczba dla całego repozytorium mieszałaby testowany kod z kodem celowo nietestowanym
+i nie mówiłaby nic o jakości testów biblioteki.
+
+**Wartość oczekiwana nigdy z testowanego kodu.** Testy nie zapisują wyników metody
+jako wzorca (bez „snapshotów”): taki test przechodzi także wtedy, gdy wzorzec utrwalił
+błąd. Każda wartość ma jedno ze źródeł SK / MAT / RĘK / DOK / STAT (tabela wyżej).
+Gdy test nie przechodzi, nie zmienia się oczekiwania, tylko sprawdza odniesienie,
+a błąd biblioteki jest zgłaszany (jak [[#Znaleziony błąd]]).
+
+**scikit-learn jako niezależne odniesienie.** Biblioteka liczy głosy przez własne
+`FastTree` i prywatne atrybuty lasu; testy liczą je przez `predict` każdego drzewa
+i publiczne `rf.estimators_samples_`. Ten sam błąd nie może się więc pojawić po obu
+stronach porównania.
+
+**Test „przedrostka”.** Najmocniejsze sprawdzenie metod sekwencyjnych: przy kolejności
+lasu predykcja musi być głosowaniem dokładnie pierwszych `n_used` drzew sklearn, a reguła
+stopu (policzona w teście ze wzoru) spełniona w chwili stopu i niespełniona drzewo
+wcześniej. Wykrywa naraz błędy pętli (`n_used`, zbiór aktywnych próbek, etykiety)
+i progów.
+
+**„Naprawdę przerywa wcześnie”.** Każdy test zgodności z pełnym lasem sprawdza też, że
+średnie `n_used` jest wyraźnie mniejsze od `T`, bo metoda, która pyta wszystkie drzewa,
+spełnia każdą gwarancję zgodności. Z tego samego powodu testy pilnują, żeby przypadek był
+nietrywialny (`1 < N* < T`, obie reguły OWN z GLEE coś wnoszą, część próbek regresji
+doszła do `T`).
+
+**Granice statystyczne z marginesem 3σ.** Gwarancje (zgodność ≥ `pi`, błąd regresji
+≤ `1 − pi`) są sprawdzane na ok. 200–270 próbkach testowych z marginesem
+`3·sqrt(pi(1−pi)/n)`. Dane i ziarna są stałe, więc wynik jest powtarzalny (bez
+„migających” testów); margines chroni przed fałszywym alarmem przy zmianie danych.
+
+**Spójność tylko jako uzupełnienie.** `test_online_equals_batch` i
+`test_set_k_and_pi_without_refit` porównują dwie ścieżki kodu biblioteki. Wykrywają rozjazd,
+ale nie wspólny błąd, więc żadna metoda nie jest testowana wyłącznie nimi.
+
+**Jeden kontrakt dla wszystkich metod.** `test_contract.py` opisuje każdą metodę jedną
+fabryką; nowa metoda dostaje wszystkie testy wejścia i wyjścia po dopisaniu jednej linii
+([[Dodawanie metody]]). Testy z odniesieniem są osobno, w plikach metod.
+
+**Małe lasy, nieparzyste T, nietypowe etykiety.** `T = 51` liczy się szybko i ma tablice
+IB w pakiecie; nieparzyste `T` wyklucza remis w pełnym lesie binarnym ([[Ograniczenia]]).
+Tam, gdzie remis jest istotą reguły, testy dodają parzyste `T` (8, 50). Etykiety `"neg"/"pos"`
+i `3, 7, 10` ujawniają pomyłkę indeks / etykieta.
+
+**Szybkość.** Lasy i dane są fixture'ami sesji, a metody w `test_contract.py` uczone raz na
+parę (metoda, zbiór). Cały zestaw liczy się ok. 9 s, więc można go uruchamiać po każdej
+zmianie.
+
+**Ostrzeżenia jako błędy, bez sieci i plików danych.** `filterwarnings =
+error::RuntimeWarning` zamienia np. dzielenie przez zero w błąd testu. Testy nie pobierają
+danych i nie czytają `data/`; jedyne pliki to tablice IB z pakietu i tablica tymczasowa
+w `tmp_path`.
+
+**Sprawdzenie mutacyjne.** Pokrycie mówi tylko, że linia się wykonała, a nie że błąd w niej
+zostałby wykryty. Dlatego testy zostały sprawdzone wstrzykiwaniem błędów (tabela wyżej);
+przy dodawaniu testów warto powtórzyć to dla nowego kodu.

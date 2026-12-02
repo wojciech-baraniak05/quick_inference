@@ -1,3 +1,26 @@
+# Changes: a new test suite for the quick_inference library (2026-12-02)
+
+The old `tests/` suite (164 cases, also covering the config, result storage, metrics and the
+report) is replaced by a suite that tests only the installed library. Every expected value
+comes from a source independent of the code under test: the scikit-learn public API (each
+tree's `predict`, `rf.predict`, `rf.estimators_samples_`), closed forms from the method
+papers computed with scipy, brute-force enumeration, hand-worked cases, documented names,
+or the methods' statistical guarantees with a 3-sigma margin. Decisions and the per-test
+reference are in `docs/Testy.md`.
+
+- `tests/`: `conftest.py`, `test_contract.py` (one factory per method runs the shared
+  input/output checks), `test_fit_inputs.py`, `test_params.py`, `test_shared.py`,
+  `test_ib_pruning.py`, `test_hyper_own.py`, `test_glee.py`, `test_margin.py`,
+  `test_regression.py`: 76 test functions, 535 cases, about 9 s.
+- Coverage is measured on `src/quick_inference` only (`.coveragerc`): 96%.
+  `pyproject.toml` puts only `src` on the pytest path.
+- A mutation check (23 bugs injected one at a time) is caught in full; its first run found
+  three gaps (ties at even `T`, regression calibration), now covered.
+- Found bug, not fixed here: every `order="random"` method raises `IndexError` on an empty
+  batch (`TreeOrder._ask_trees`); recorded as a strict xfail in `test_empty_input`.
+- No longer tested by `pytest`: `benchmark/`, `analysis/` (including `metrics` and
+  `tradeoff`), `data_generate/`, and the validation of every config in the repository.
+
 # Changes: the installed library holds only the methods (2026-12-02)
 
 The first `quick_inference` package also shipped the benchmark, the dataset scripts and

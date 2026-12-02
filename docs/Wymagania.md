@@ -34,7 +34,7 @@ Sprawdzone przy tej analizie:
 | WF-07 | Testy statystyczne                        | ✅ ([[report]], [[stat_tests]])                                                  |
 | WF-08 | Wieloetykietowa                           | ➖ (brak, zgodnie z planem)                                                      |
 | NF-01 | Powtarzalność wyników                     | 🟡                                                                              |
-| NF-02 | Pokrycie testami ≥ 50%                    | ✅ (71% całości, 92% biblioteki)                                                 |
+| NF-02 | Pokrycie testami ≥ 50%                    | ✅ (96% biblioteki `quick_inference`)                                            |
 | NF-03 | Narzut ≤ 1,2× względem `predict`          | ✅ (online), 🟡 (batch)                                                          |
 | MVP   | Katalog 20 zbiorów                        | 🟡                                                                              |
 | MVP   | Publikacja w PyPI                         | ⏳ / ❌                                                                           |
@@ -131,8 +131,9 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
   `analysis/tradeoff.py`);
 - zwraca predykcję i liczbę drzew dla każdej próbki (kolumny `y_pred`, `n_used` w pliku wyników);
 - testy: `lam = 1` ≡ HYPER, `lam = 0` ≡ IB, wariant GLEE zatrzymuje się przy pierwszej
-  z reguł, `nu0 = 0` ≡ `ib_reg` — testy `test_own_*` w `tests/test_methods.py` i
-  `test_own_regression_nu0_zero_is_ib` w `tests/test_regression.py`.
+  z reguł (`test_own_lam1_equals_hyper`, `test_own_lam0_equals_ib`, `test_own_glee_is_or`
+  w `tests/test_hyper_own.py`); `own_reg`: a priori z wariancji out-of-bag i reguła ze wzoru
+  (`test_own_reg_prior_and_rule` w `tests/test_regression.py`), [[Testy]].
 
 Scenariusz „kilka progów”: `configs/*_config_ablation.toml` liczą każdą rodzinę (także
 metodę własną) dla `pi` 0,95 / 0,98 / 0,99; `*_config_main.toml` tylko dla `pi = 0.98`.
@@ -211,31 +212,31 @@ Reguła `multiclass = k` dotyczy wielu klas, nie wielu etykiet.
 ### NF-01 — Powtarzalność wyników 🟡
 - ziarna: podział danych, las (`random_state=seed`, `train_forest` (`data.py`)), permutacje drzew
   (`seed` metody, generator tworzony od nowa w `fit`), generowanie zbiorów (`seed` w `config.toml`);
-- test powtarzalności losowej kolejności GLEE — `test_glee_random_order_reproducible_and_agrees_with_full` w `tests/test_methods.py`.
+- test powtarzalności losowej kolejności GLEE — `test_random_order` w `tests/test_glee.py`
+  (ten sam seed → te same wyniki, inny seed → inne, `reset_rng` powtarza losowania).
 
 Brakuje testu całego przebiegu (dwa uruchomienia benchmarku z tymi samymi ziarnami → te same
 predykcje). Uwaga: trening z `n_jobs=-1` jest deterministyczny w scikit-learn przy ustalonym
 `random_state`, ale nie zostało to sprawdzone w repozytorium.
 
 ### NF-02 — Pokrycie kodu ≥ 50% ✅
-- 164 przypadki testowe (110 funkcji) w `tests/` (`test_methods.py`, `test_pipeline.py`,
-  `test_regression.py`, `test_proba.py`, `test_analysis_report.py`), opis w [[Testy]];
-  obejmują wszystkie metody, konfigurację, zapis wyników, metryki, raport i testy
-  statystyczne;
-- pomiar: `python -m pytest --cov` (konfiguracja `.coveragerc`, `pytest-cov==7.1.0`
-  w `requirements-dev.txt`), stan na 29.11.2026 (nazwy modułów sprzed przeniesienia do
-  pakietu `quick_inference` 2.12.2026):
+- Od 2.12.2026 testy (`tests/`, opis w [[Testy]]) obejmują tylko bibliotekę
+  `quick_inference`: 76 funkcji, 535 przypadków, ok. 9 s. Każda wartość oczekiwana pochodzi
+  ze źródła niezależnego od kodu (scikit-learn, wzory z artykułów, rachunek ręczny,
+  dokumentacja, gwarancje metod), a 23 wstrzyknięte błędy zostały wykryte (sprawdzenie
+  mutacyjne). `benchmark/`, `analysis/` i `data_generate/` nie są testowane
+  ([[Testy#Decyzje]]);
+- pomiar: `python -m pytest --cov` (`.coveragerc` mierzy tylko `src/quick_inference`,
+  `pytest-cov` w `requirements-dev.txt`), stan na 2.12.2026:
 
 | Zakres | Instrukcje | Pokrycie |
 |---|---|---|
-| cały kod (`src/`, `src/data_generate/`, `analysis/`) | 3121 | **71%** |
-| biblioteka (`src/methods`, `src/benchmarking`, `analysis/` bez `binary.py` i `summary.py`, `src/config.py`) | 2423 | **92%** |
-| metody (`src/methods`) | 1329 | **94%** |
+| biblioteka `src/quick_inference` | 1586 | **96%** |
+| najsłabiej pokryte moduły: `validation`, `ib_pruning`, `hyper`, `own` | — | 90–93% |
 
-Próg 50% jest spełniony także dla całego kodu. Pokrycie 0% mają tylko skrypty:
-`src/testing.py`, `analysis/binary.py`, `analysis/summary.py`,
-`src/data_generate/*.py`. W bibliotece najsłabiej pokryte są `benchmarking/data.py` (48%:
-`find_datasets`, `load_dataset`, `train_forest`) i `analysis/report.py` (74%: wykresy).
+Poprzedni zestaw (do 1.12.2026: 164 przypadki, także konfiguracja, zapis wyników, metryki
+i raport) dawał 71% całego kodu i 92% ówczesnej biblioteki (`src/methods`,
+`src/benchmarking`, `analysis/`, `src/config.py`).
 
 Przy pomiarze 24.11.2026 wyszedł błąd składni w niezacommitowanej zmianie `analysis/summary.py`
 (dosłowny znak nowej linii w f-stringu w `print_at_agreement`). Został poprawiony na `\n`.

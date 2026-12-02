@@ -21,5 +21,4 @@ roboczego. Moduł nie ma zależności i niczego nie tworzy na dysku. Do 2026-12-
 | `REPORT_DIR` | `data/results/report/` | domyślny katalog wyjściowy [[report]] |
 
 Tablic progów IB tu nie ma: są w bibliotece (`TABLE_DIR` w [[ib_pruning]]). Skrypty
-`analysis/` importują moduł jako `benchmark.paths`; `explore/binary_params.py` liczy
-katalog główny sam.
+`analysis/` importują moduł jako `benchmark.paths`.

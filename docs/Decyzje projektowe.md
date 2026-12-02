@@ -197,3 +197,15 @@ nakładają, nie są niezależne; wariancja średniej to s²(1/J + n_test/n_trai
 z OpenML, grupowa walidacja krzyżowa (po pacjencie w `ct_slices`, po czasie w
 `eeg_eye_state`): wyciek między foldami wpływa na jakość lasu, ale nie na zgodność metody
 z pełnym lasem, którą badamy.
+
+## Testy biblioteki
+
+**Nowy zestaw testów tylko dla biblioteki (2026-12-02).** Poprzednie testy (164 przypadki)
+obejmowały też konfigurację, zapis wyników, metryki i raport, a część wartości
+oczekiwanych wynikała z kodu. Nowy zestaw sprawdza wejście i wyjście `quick_inference`
+i każdą wartość oczekiwaną bierze ze źródła niezależnego od testowanego kodu
+(scikit-learn, wzory z artykułów, rachunek ręczny, dokumentacja, gwarancje metod).
+`.coveragerc` mierzy tylko bibliotekę (96%). Testy zostały sprawdzone wstrzykiwaniem
+błędów (23 z 23 wykryte). Szczegóły i uzasadnienie każdej decyzji: [[Testy#Decyzje]].
+Konfiguracji benchmarku nic już nie sprawdza w `pytest`: błąd w `configs/*.toml` wychodzi
+dopiero przy `python -m benchmark` (metody są budowane na starcie, przed liczeniem).

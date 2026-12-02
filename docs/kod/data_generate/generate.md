@@ -37,8 +37,9 @@ python -m data_generate.generate
 def dataset_seed(name: str) -> int
 ```
 Ziarno zbioru: `SeedSequence([SEED, crc32(name)])`, pierwsze 32 bity. Jest stałe dla danego
-`SEED` z [[config]] i nazwy, różne dla różnych nazw (sprawdza to
-`tests/test_data_generate.py`), więc:
+`SEED` z [[config]] i nazwy, różne dla różnych nazw (sprawdzał to
+`tests/test_data_generate.py`, usunięty 2.12.2026 razem z testami spoza biblioteki,
+[[Testy#Decyzje]]), więc:
 - zbiory o tych samych parametrach nie dzielą wierszy (wcześniej wszystkie miały
   `random_state=SEED`, przez co `noisy_labels` i `outliers` miały 19 600 wspólnych wierszy
   z 20 000, `reg_noisy` i `reg_outliers` tak samo),

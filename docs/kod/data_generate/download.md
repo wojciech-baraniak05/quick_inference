@@ -89,7 +89,8 @@ Wspólne przygotowanie surowej ramki, kolejno:
 
 Wiersze zachowują kolejność z pliku. `info`: `rows_raw`, `rows`, `n_classes` (`None`
 w regresji), `label_map` (`{etykieta: kod}`) i `changes` (opisy kroków, które coś zmieniły,
-poprzedzone `spec.note`). Testy: `tests/test_data_generate.py`.
+poprzedzone `spec.note`). Testów brak: od 2.12.2026 `tests/` sprawdza tylko bibliotekę
+([[Testy#Decyzje]]).
 
 ## save
 ```python
