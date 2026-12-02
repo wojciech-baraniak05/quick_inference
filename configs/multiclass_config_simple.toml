@@ -1,9 +1,9 @@
 # Szybkie sprawdzenie klasyfikacji wieloklasowej: jeden zbiór (multi_check, 3 klasy), jeden
 # seed, każda metoda w wariancie podstawowym i _top2. Do sprawdzenia, czy wszystko się liczy po
 # zmianach w kodzie, nie do wniosków. Wyniki w osobnym pliku. Uruchomienie:
-#   python -m quick_inference.benchmark configs/multiclass_config_simple.toml
+#   python -m benchmark configs/multiclass_config_simple.toml
 # podsumowanie z katalogu głównego:
-#   python analysis/summary.py data/results/multiclass_simple.parquet
+#   python -m analysis.summary data/results/multiclass_simple.parquet
 # Główne porównanie metod: configs/multiclass_config_main.toml, warianty:
 # configs/multiclass_config_ablation.toml.
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.

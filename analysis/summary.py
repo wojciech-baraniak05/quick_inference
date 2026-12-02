@@ -1,7 +1,7 @@
 """Podsumowanie pliku wyników: średnie po seedach (i foldach), sprawdzenie agree_full >= pi i koszt
 metod przy tej samej zgodności (tradeoff.py).
 
-Uruchomienie z katalogu głównego:  python analysis/summary.py [plik.parquet] [zgodność ...]
+Uruchomienie z katalogu głównego:  python -m analysis.summary [plik.parquet] [zgodność ...]
 (domyślnie out_file z config.toml i zgodności równe poziomom pi z pliku).
 Opis: docs/kod/analysis/summary.md."""
 import sys
@@ -9,11 +9,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
-from metrics import compute_metrics
-from tradeoff import at_agreement
-
-from quick_inference.benchmark import load_config, run_columns
-from quick_inference.paths import DATA_DIR
+from analysis.metrics import compute_metrics
+from analysis.tradeoff import at_agreement
+from benchmark import load_config, run_columns
+from benchmark.paths import DATA_DIR
 
 # kolumny jakości zależą od zadania; summary() pokazuje te, które są w wynikach
 SUMMARY_COLS = ["accuracy", "f1", "mae", "rmse", "r2", "agree_rf", "agree_full", "mad_full",

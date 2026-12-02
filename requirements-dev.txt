@@ -1,7 +1,7 @@
 # Interactive work: the "# %%" cells in analysis/.
 # Tests: python -m pytest (from the repository root, settings in pyproject.toml).
 -r requirements.txt
-# this repository as an editable package (quick_inference), so scripts run from anywhere
+# the methods library (src/quick_inference) in editable mode
 -e .
 ipykernel==7.4.0
 matplotlib==3.11.2

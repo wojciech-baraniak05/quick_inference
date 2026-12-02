@@ -14,9 +14,8 @@ import numpy as np
 import pandas as pd
 
 
-from quick_inference.paths import RESULTS_DIR, ROOT
-
-RESULTS = Path(os.environ.get("RESULTS_DIR", RESULTS_DIR))
+ROOT = Path(__file__).resolve().parents[1] if "__file__" in globals() else Path.cwd()
+RESULTS = Path(os.environ.get("RESULTS_DIR", ROOT / "data" / "results"))
 OUT = ROOT / "explore"
 
 # konfiguracje *_val uczą się na train_no_val, więc pełny las musi mieć to samo forest_data

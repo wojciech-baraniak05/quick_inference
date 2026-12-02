@@ -7,9 +7,9 @@
 # Pominięty HYPER_pi98_top3_id (type = "hyper", multiclass = 3, rivals = "identified"):
 # osobne a priori dla każdego podzbioru 3 klas, przy 26 klasach (letter) 2600 tablic.
 # Liczy się bardzo długo. Uruchomienie:
-#   python -m quick_inference.benchmark configs/multiclass_config_ablation.toml
+#   python -m benchmark configs/multiclass_config_ablation.toml
 # raport z katalogu głównego:
-#   python analysis/report.py data/results/multiclass_ablation.parquet
+#   python -m analysis.report data/results/multiclass_ablation.parquet
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)

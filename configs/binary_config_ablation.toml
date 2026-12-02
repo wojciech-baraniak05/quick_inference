@@ -5,9 +5,9 @@
 # Przy val_forest = "separate" las "train" jest identyczny jak w main (ten sam podział
 # i seed), więc warianty porównuje się z bazą na tych samych lasach.
 # Liczy się bardzo długo. Uruchomienie:
-#   python -m quick_inference.benchmark configs/binary_config_ablation.toml
+#   python -m benchmark configs/binary_config_ablation.toml
 # raport z katalogu głównego:
-#   python analysis/report.py data/results/binary_ablation.parquet
+#   python -m analysis.report data/results/binary_ablation.parquet
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
@@ -43,7 +43,7 @@ max_depth = "none"
 
 # ---------------------------------------------------------------------------
 # metody. Warianty _top2 pominięte: dla 2 klas dają te same predykcje co "full".
-# Tablice IB dla T = 501, 2 klas: pi 0.95, 0.98, 0.99, 0.995 (data/tablice/).
+# Tablice IB dla T = 501, 2 klas: pi 0.95, 0.98, 0.99, 0.995 (src/quick_inference/tables/).
 # ---------------------------------------------------------------------------
 [[methods]]
 type = "full_voting"                # odniesienie dla agree_full

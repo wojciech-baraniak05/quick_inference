@@ -6,13 +6,12 @@ import pickle
 import numpy as np
 import pandas as pd
 
-from quick_inference.benchmark import Benchmark, ForestMethods, run_columns, store_runs
-from quick_inference.benchmark.storage import expand_params
-from quick_inference.methods import (Glee, Hyper, IBPruning, build_method, build_methods,
-                                     method_params, method_type, params_json)
-from quick_inference.methods.base import _json_value
-
-from tradeoff import at_agreement, families, family_key
+from analysis.tradeoff import at_agreement, families, family_key
+from benchmark import Benchmark, ForestMethods, build_methods, run_columns, store_runs
+from benchmark.storage import expand_params
+from quick_inference import (Glee, Hyper, IBPruning, build_method, method_params, method_type,
+                             params_json)
+from quick_inference.base import _json_value
 
 
 def test_params_include_defaults_and_ignore_name():

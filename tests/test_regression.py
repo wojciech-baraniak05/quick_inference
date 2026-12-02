@@ -9,14 +9,13 @@ from sklearn.datasets import make_regression
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.model_selection import train_test_split
 
-from quick_inference.methods import GleeRegression, IBRegression, OwnRegression, SklearnRFReg
-from quick_inference.methods.base import fast_reg_trees
-from quick_inference.methods.oob import oob_outputs, oob_variance_stats
-from quick_inference.methods.calibration import (CALIB_MIN_OOB, calib_paths, oob_paths, path_stats,
-                                                 scale_grid, stop_error_rate, worst_case_on_paths)
-from quick_inference.methods.own_regression import fit_variance_prior
-from quick_inference.methods.regression import (student_multiplier, sum_sq_threshold,
-                                                worst_case_level)
+from quick_inference import GleeRegression, IBRegression, OwnRegression, SklearnRFReg
+from quick_inference.base import fast_reg_trees
+from quick_inference.oob import oob_outputs, oob_variance_stats
+from quick_inference.calibration import (CALIB_MIN_OOB, calib_paths, oob_paths, path_stats,
+                                         scale_grid, stop_error_rate, worst_case_on_paths)
+from quick_inference.own_regression import fit_variance_prior
+from quick_inference.regression import (student_multiplier, sum_sq_threshold, worst_case_level)
 
 
 def direct_stop(outputs: np.ndarray, c, delta: float, nu0: float = 0.0,
@@ -292,8 +291,8 @@ def test_own_regression_empirical_bayes(regression):
 def test_regression_variants_share_calibration(regression, monkeypatch):
     """Warianty różniące się tylko kolejnością drzew liczą kalibrację pi_adj raz na las,
     z tym samym wynikiem co obliczenie wprost; ścieżki out-of-bag są wspólne dla metod."""
-    import quick_inference.methods.own_regression as own_module
-    import quick_inference.methods.regression as reg_module
+    import quick_inference.own_regression as own_module
+    import quick_inference.regression as reg_module
     rf = RandomForestRegressor(n_estimators=T, max_depth=5, random_state=11)
     rf.fit(regression.X_train, regression.y_train)
     calls = {"worst": 0, "own": 0, "paths": 0}

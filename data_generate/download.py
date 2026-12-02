@@ -2,8 +2,8 @@
 regression}/ i zapisuje ich pochodzenie oraz wprowadzone zmiany w data/real_data/manifest.csv
 (licencja CC BY 4.0 wymaga podania autorów i zmian).
 
-    python -m quick_inference.datasets.download                      # brakujące zbiory
-    python -m quick_inference.datasets.download --only adult,susy --force
+    python -m data_generate.download                      # brakujące zbiory
+    python -m data_generate.download --only adult,susy --force
 
 Zbiór jest pomijany, gdy jego plik .parquet istnieje i ma wiersz w manifeście; --force pobiera
 go ponownie. Lista zbiorów i ich przygotowanie: REGISTRY; wspólne przygotowanie: prepare."""
@@ -23,8 +23,8 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from ..benchmark.config import config_seed
-from ..paths import REAL_DIR as DATA_DIR
+from benchmark.config import config_seed
+from benchmark.paths import REAL_DIR as DATA_DIR
 
 SEED = config_seed()          # seed z config.toml w katalogu głównym
 

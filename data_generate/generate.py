@@ -1,5 +1,5 @@
 """Generuje syntetyczne zbiory danych (.parquet) do data/generated/ i ich opis
-data/generated/manifest.csv:  python -m quick_inference.datasets.generate
+data/generated/manifest.csv:  python -m data_generate.generate
 
 Każdy zbiór ma własne ziarno (dataset_seed): zbiory o tych samych parametrach, np.
 noisy_labels i outliers, nie dzielą wierszy, a dodanie zbioru nie zmienia pozostałych. Małe
@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 from sklearn.datasets import make_classification, make_friedman1, make_regression
 
-from ..benchmark.config import config_seed
-from ..paths import GENERATED_DIR as DATA_DIR
+from benchmark.config import config_seed
+from benchmark.paths import GENERATED_DIR as DATA_DIR
 
 SEED = config_seed()          # seed z config.toml w katalogu głównym
 

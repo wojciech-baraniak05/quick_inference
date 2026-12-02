@@ -1,10 +1,10 @@
-"""Skrypty danych (quick_inference.datasets) bez sieci: ziarna zbiorów syntetycznych i wspólne
+"""Skrypty danych (data_generate/) bez sieci: ziarna zbiorów syntetycznych i wspólne
 przygotowanie zbiorów rzeczywistych (prepare) na małych ramkach."""
 import numpy as np
 import pandas as pd
 
-from quick_inference.datasets import generate as gd
-from quick_inference.datasets.download import MIN_CLASS_ROWS, REGISTRY, RealDataset, prepare
+from data_generate import generate as gd
+from data_generate.download import MIN_CLASS_ROWS, REGISTRY, RealDataset, prepare
 
 
 def names() -> list[str]:

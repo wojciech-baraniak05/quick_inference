@@ -13,9 +13,10 @@ import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestRegressor
 
-from ..methods import FullAveraging, FullVoting, InferenceMethod, SklearnRF, SklearnRFReg
-from ..methods.base import FloatArray, Forest, IntArray, Labels, Task, TreeOrder, params_json
-from ..methods.registry import method_type
+from quick_inference import (FullAveraging, FullVoting, InferenceMethod, SklearnRF, SklearnRFReg,
+                             method_type)
+from quick_inference.base import (FloatArray, Forest, IntArray, Labels, Task, TreeOrder,
+                                  params_json)
 
 # batch: cały X_test naraz; online: każda próbka osobno
 Mode = Literal["batch", "online"]

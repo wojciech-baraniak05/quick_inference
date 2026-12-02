@@ -1,14 +1,14 @@
 """Najprostszy przykład użycia metod szybkiej inferencji lasu losowego.
 
-Uruchomienie (po pip install -e .):  python demo/demo.py
+Uruchomienie (po pip install -e . albo pip install .):  python demo/demo.py
 """
 from sklearn.datasets import make_classification
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 
-from quick_inference.methods import FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, Own
+from quick_inference import FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, Own
 
-# 1. dane i las (501 drzew, 2 klasy - dla takiego lasu jest gotowa tablica IB w data/tablice)
+# 1. dane i las (501 drzew, 2 klasy - dla takiego lasu pakiet ma gotową tablicę IB)
 X, y = make_classification(n_samples=5000, n_features=20, random_state=0)
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=0)
 rf = RandomForestClassifier(n_estimators=501, max_depth=5, random_state=0, n_jobs=-1)

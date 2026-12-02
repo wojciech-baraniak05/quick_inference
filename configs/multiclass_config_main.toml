@@ -4,9 +4,9 @@
 # każdej liczbie klas (inaczej metoda wypada z testu Friedmana). Warianty "full", _top3
 # i pozostałe: configs/multiclass_config_ablation.toml.
 # Liczy się długo. Uruchomienie:
-#   python -m quick_inference.benchmark configs/multiclass_config_main.toml
+#   python -m benchmark configs/multiclass_config_main.toml
 # raport z testami z katalogu głównego:
-#   python analysis/report.py data/results/multiclass_main.parquet
+#   python -m analysis.report data/results/multiclass_main.parquet
 # Do końcowych pomiarów czasu: jedna sesja, bez --resume (docs/Badania.md).
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 

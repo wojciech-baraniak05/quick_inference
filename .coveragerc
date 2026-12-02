@@ -2,6 +2,8 @@
 [run]
 source =
     src/quick_inference
+    benchmark
+    data_generate
     analysis
 
 [report]

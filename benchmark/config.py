@@ -5,8 +5,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..methods.base import Task
-from ..paths import ROOT
+from quick_inference.base import Task
+
+from .paths import ROOT
 from .runner import Mode, check_modes
 
 VAL_FORESTS = ("separate", "shared")

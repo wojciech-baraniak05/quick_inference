@@ -1,9 +1,9 @@
 # Szybkie sprawdzenie klasyfikacji binarnej: jeden zbiór (binary_check), jeden seed, każda
 # metoda w podstawowym wariancie. Do sprawdzenia, czy wszystko się liczy po zmianach w kodzie,
 # nie do wniosków. Wyniki w osobnym pliku. Uruchomienie:
-#   python -m quick_inference.benchmark configs/binary_config_simple.toml
+#   python -m benchmark configs/binary_config_simple.toml
 # podsumowanie z katalogu głównego:
-#   python analysis/summary.py data/results/binary_simple.parquet
+#   python -m analysis.summary data/results/binary_simple.parquet
 # Główne porównanie metod: configs/binary_config_main.toml, warianty:
 # configs/binary_config_ablation.toml.
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.

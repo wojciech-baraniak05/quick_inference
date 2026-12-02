@@ -23,11 +23,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from metrics import REF_FULL, REF_FULL_REG, REF_RF
-from tradeoff import families
-
-from quick_inference.benchmark import ARRAY_COLS, INDEX_COLS, proba_matrix, run_columns
-from quick_inference.paths import ROOT
+from analysis.metrics import REF_FULL, REF_FULL_REG, REF_RF
+from analysis.tradeoff import families
+from benchmark import ARRAY_COLS, INDEX_COLS, proba_matrix, run_columns
+from benchmark.paths import ROOT
 
 REFS = (REF_RF, REF_FULL, REF_FULL_REG)
 GROUPS = ("binary", "multiclass", "regression")

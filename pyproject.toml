@@ -5,17 +5,22 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "quick_inference"
 version = "0.1.0"
-description = "Benchmark of early-stopping inference for random forests"
+description = "Early-stopping inference methods for random forests"
 requires-python = ">=3.12"
-# exact versions are pinned in requirements.txt
-dependencies = ["numpy", "pandas", "pyarrow", "scikit-learn", "scipy"]
+# the library needs only these; requirements.txt pins them and adds pandas/pyarrow for the
+# benchmark and analysis
+dependencies = ["numpy", "scikit-learn", "scipy"]
 
+# only the methods library; benchmark/, data_generate/ and analysis/ stay in the repository
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+quick_inference = ["tables/*.npz"]          # IB pruning threshold tables
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# src: tests work without `pip install -e .`; analysis: metrics, tradeoff, evaluation
-pythonpath = ["src", "analysis"]
+# ".": benchmark, data_generate, analysis; src: tests work without `pip install -e .`
+pythonpath = [".", "src"]
 addopts = "-ra"
 filterwarnings = ["error::RuntimeWarning"]

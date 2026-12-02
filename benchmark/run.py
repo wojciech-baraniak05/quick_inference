@@ -1,10 +1,10 @@
 """Benchmark metod inferencji (opis: docs/kod/benchmark/run.md):
 
-    python -m quick_inference.benchmark [CONFIG] [--resume]
+    python -m benchmark [CONFIG] [--resume]        (z katalogu głównego repozytorium)
 
 CONFIG domyślnie config.toml w katalogu głównym. Pętla: zbiór -> seed -> fold -> las(y) ->
 nowe instancje metod -> pomiar -> zapis surowych wyników do out_file (.parquet). Metryki
-i podsumowanie: python analysis/summary.py."""
+i podsumowanie: python -m analysis.summary."""
 import argparse
 import time
 from collections.abc import Iterator, Sequence
@@ -13,12 +13,13 @@ from typing import Any
 
 import numpy as np
 
-from ..methods import InferenceMethod, build_methods, methods_for_forest, uses_val
-from ..methods.registry import ForestData
-from ..paths import DATA_DIR, ROOT
+from quick_inference import InferenceMethod
+
 from .config import Config, load_config
 from .data import (can_stratify, dataset_path, dropped_columns, find_datasets, load_dataset,
                    make_splits, train_forest, val_split)
+from .methods import ForestData, build_methods, methods_for_forest, uses_val
+from .paths import DATA_DIR, ROOT
 from .runner import Benchmark, ForestMethods, run_settings
 from .storage import StoredRuns, code_version
 from .suite import BenchmarkSuite
@@ -119,7 +120,7 @@ class Runner:
         print(f"saved {len(self.suite)} runs to {self.out_file}"
               + (f"; {self.n_resumed} (run, method) pairs were already there"
                  if self.resume else ""))
-        print("metrics and summary: python analysis/summary.py")
+        print("metrics and summary: python -m analysis.summary")
 
     def run_dataset(self, path: Path) -> None:
         cfg = self.cfg
@@ -210,7 +211,7 @@ class Runner:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="python -m quick_inference.benchmark",
+    parser = argparse.ArgumentParser(prog="python -m benchmark",
                                      description=__doc__.splitlines()[0])
     parser.add_argument("config", nargs="?", help="settings file (default: config.toml)")
     parser.add_argument("--resume", action="store_true",

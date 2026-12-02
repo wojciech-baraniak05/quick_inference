@@ -1,4 +1,4 @@
-"""Metody klasyfikacyjne (quick_inference.methods): FastTree i pętle, IB pruning, HYPER, GLEE, margines,
+"""Metody klasyfikacyjne (quick_inference): FastTree i pętle, IB pruning, HYPER, GLEE, margines,
 metoda własna i głosy out-of-bag. Każda reguła stopu jest porównana z wzorem liczonym
 niezależnie od kodu albo z zależnością opisaną w docs/ / CHANGELOG.md."""
 import math
@@ -11,25 +11,24 @@ from conftest import (T, all_vote_states, check_batch_equals_online, full_vote,
 from scipy.stats import betabinom, binom, norm
 from sklearn.ensemble import RandomForestClassifier
 
-from quick_inference.paths import TABLE_DIR
-from quick_inference.methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
-                                     MarginWorstCase, Own, SklearnRF, build_method, generate_table,
-                                     ib_pruning)
-from quick_inference.methods.base import array_key, fast_trees, forest_memo
-from quick_inference.methods.glee import alpha_from_pi, default_min_votes, glee_table
-from quick_inference.methods.base import check_multiclass, stop_top, stop_top_one
-from quick_inference.methods.hyper import (MAX_CELLS, hyper_table, leader_weights, prior_from_votes,
-                                           smooth_valid, stop_hyper, stop_hyper_subsets,
-                                           stop_hyper_top, subset_keys, subset_priors,
-                                           subset_tables, topk_prior, topk_table, uniform_prior)
-from quick_inference.methods.ib_pruning import (fit_table, load_table, p_same, sorted_states,
-                                                stop_ib, stop_ib_one, table_shape)
-from quick_inference.methods.margin import (agreement_curve, calibration_predictions, margin_drop,
-                                            margin_stats, n_trees_for_agreement,
-                                            n_trees_for_quantile, n_trees_from_margin, trees_needed,
-                                            vote_margin, votes_from_predictions)
-from quick_inference.methods.oob import oob_predictions, oob_votes, sample_rows
-from quick_inference.methods.validation import val_predictions, val_votes
+from quick_inference import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
+                             MarginWorstCase, Own, SklearnRF, build_method, generate_table,
+                             ib_pruning)
+from quick_inference.base import array_key, fast_trees, forest_memo
+from quick_inference.glee import alpha_from_pi, default_min_votes, glee_table
+from quick_inference.base import check_multiclass, stop_top, stop_top_one
+from quick_inference.hyper import (MAX_CELLS, hyper_table, leader_weights, prior_from_votes,
+                                   smooth_valid, stop_hyper, stop_hyper_subsets, stop_hyper_top,
+                                   subset_keys, subset_priors, subset_tables, topk_prior,
+                                   topk_table, uniform_prior)
+from quick_inference.ib_pruning import (TABLE_DIR, fit_table, load_table, p_same, sorted_states,
+                                        stop_ib, stop_ib_one, table_shape)
+from quick_inference.margin import (agreement_curve, calibration_predictions, margin_drop,
+                                    margin_stats, n_trees_for_agreement, n_trees_for_quantile,
+                                    n_trees_from_margin, trees_needed, vote_margin,
+                                    votes_from_predictions)
+from quick_inference.oob import oob_predictions, oob_votes, sample_rows
+from quick_inference.validation import val_predictions, val_votes
 
 
 # ---------------------------------------------------------------------------------------

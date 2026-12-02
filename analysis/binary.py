@@ -8,8 +8,9 @@ fold = 0). Domyślnie pracuje na małym pliku testowym (binary_test.parquet, two
 pliku w komórce 1); pełna analiza po ustawieniu RESULTS_FILE = FULL_FILE. Testy statystyczne
 pochodzą z stat_tests.py (te same co w report.py).
 
-Uruchomienie: komórkami (# %%) w VS Code albo całość z katalogu głównego:
-    python analysis/binary.py
+Uruchomienie: komórkami (# %%) w VS Code (katalog roboczy = katalog główny repozytorium)
+albo całość z katalogu głównego:
+    python -m analysis.binary
 """
 from itertools import combinations
 from pathlib import Path
@@ -18,11 +19,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-import stat_tests as st
-from metrics import REF_FULL, REF_RF, compute_metrics
-
-from quick_inference.benchmark import run_columns
-from quick_inference.paths import RESULTS_DIR
+from analysis import stat_tests as st
+from analysis.metrics import REF_FULL, REF_RF, compute_metrics
+from benchmark import run_columns
+from benchmark.paths import RESULTS_DIR
 
 try:
     from IPython.display import display

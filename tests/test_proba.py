@@ -8,13 +8,11 @@ import pandas as pd
 import pytest
 from sklearn.metrics import average_precision_score
 
-from quick_inference.benchmark import (Benchmark, ForestMethods, proba_matrix, run_columns,
-                                       store_runs)
-from quick_inference.methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
-                                     MarginWorstCase, Own)
-from quick_inference.methods.base import FixedVoting
-
-import evaluation as ev
+from analysis import evaluation as ev
+from benchmark import Benchmark, ForestMethods, proba_matrix, run_columns, store_runs
+from quick_inference import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
+                             MarginWorstCase, Own)
+from quick_inference.base import FixedVoting
 
 
 def methods_for(case):

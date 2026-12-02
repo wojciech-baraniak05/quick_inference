@@ -6,18 +6,17 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from metrics import compute_metrics, method_metrics
-from tradeoff import at_agreement, cost_at, method_family
 
-from quick_inference.benchmark import (Benchmark, BenchmarkSuite, ForestMethods, StoredRuns,
-                                       can_stratify, code_version, dataset_path, dropped_columns,
-                                       load_config, make_splits, run_columns, run_settings,
-                                       store_runs, val_split)
-from quick_inference.benchmark import suite as suite_module
-from quick_inference.methods import (METHOD_TYPES, FullAveraging, FullVoting, Glee, IBPruning,
-                                     IBRegression, SklearnRF, SklearnRFReg, build_method,
-                                     build_methods, methods_for_forest)
-from quick_inference.paths import DATA_DIR
+from analysis.metrics import compute_metrics, method_metrics
+from analysis.tradeoff import at_agreement, cost_at, method_family
+from benchmark import (Benchmark, BenchmarkSuite, ForestMethods, StoredRuns, build_methods,
+                       can_stratify, code_version, dataset_path, dropped_columns, load_config,
+                       make_splits, methods_for_forest, run_columns, run_settings, store_runs,
+                       val_split)
+from benchmark import suite as suite_module
+from benchmark.paths import DATA_DIR
+from quick_inference import (METHOD_TYPES, FullAveraging, FullVoting, Glee, IBPruning, IBRegression,
+                             SklearnRF, SklearnRFReg, build_method)
 
 ROOT = Path(__file__).resolve().parents[1]
 

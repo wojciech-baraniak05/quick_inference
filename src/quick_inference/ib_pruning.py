@@ -12,15 +12,16 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier
 
-from ..paths import ROOT, TABLE_DIR
 from .base import (BoolArray, IntArray, Multiclass, Order, SequentialPruning, check_multiclass,
                    pi_tag, stop_top, stop_top_one, top_k)
 
 Votes = tuple[int, ...]         # liczba głosów na każdą klasę
+# tablice progów dostarczane z pakietem (T{T}_L{l}_pi{pi}.npz)
+TABLE_DIR = Path(__file__).resolve().parent / "tables"
 
 
-def table_path(T: int, l: int, pi: float) -> Path:
-    return TABLE_DIR / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"
+def table_path(T: int, l: int, pi: float, table_dir: Path | None = None) -> Path:
+    return (TABLE_DIR if table_dir is None else table_dir) / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"
 
 
 def table_shape(T: int, l: int) -> tuple[int, ...]:
@@ -86,8 +87,9 @@ def p_same(t: Iterable[int], T: int) -> float:
     return win_probability(tuple(sorted(map(int, t), reverse=True)), T)
 
 
-def generate_table(T: int, l: int, pi: float) -> Path:
-    """Liczy tablicę progów i zapisuje ją do data/tablice/T{T}_L{l}_pi{pi*100}.npz."""
+def generate_table(T: int, l: int, pi: float, out_dir: str | Path | None = None) -> Path:
+    """Liczy tablicę progów i zapisuje ją jako T{T}_L{l}_pi{pi*100}.npz w out_dir (domyślnie
+    tables/ pakietu, skąd IBPruning(pi=...) czyta tablice)."""
     start = time.perf_counter()
     threshold = np.full(table_shape(T, l), T + 1, dtype=np.min_scalar_type(T + 1))
     for rest in sorted_states(T, l):          # t_2 >= t_3 >= ... >= t_l
@@ -98,11 +100,12 @@ def generate_table(T: int, l: int, pi: float) -> Path:
     win_probability.cache_clear()             # zwolnienie pamięci po obliczeniach
     elapsed = time.perf_counter() - start
 
-    TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    path = table_path(T, l, pi)
+    out = TABLE_DIR if out_dir is None else Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    path = table_path(T, l, pi, out)
     # klucz "prog" w pliku zostaje dla zgodności z tablicami w repozytorium
     np.savez_compressed(path, prog=threshold, T=T, l=l, pi=pi, time=elapsed)
-    print(f"saved tablice/{path.name}: shape {threshold.shape}, {elapsed:.2f} s")
+    print(f"saved {path}: shape {threshold.shape}, {elapsed:.2f} s")
     return path
 
 
@@ -121,11 +124,12 @@ def _load_npz(path: str) -> IBTable:
 
 def load_table(table: str | Path, hint: str = "") -> IBTable:
     """(threshold, pi, T, l) z pliku .npz, progi w kształcie table_shape(T, l) (także ze starych,
-    gęstych plików); ścieżka względna jest liczona od data/tablice/."""
+    gęstych plików); ścieżka względna jest liczona od tables/ pakietu."""
     path = TABLE_DIR / table                        # ścieżka bezwzględna zostaje bez zmian
     if not path.exists():
-        # w komunikacie ścieżka względem repozytorium
-        shown = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path
+        # w komunikacie tablica pakietu jako tables/<plik>
+        shown = (path.relative_to(TABLE_DIR.parent).as_posix()
+                 if path.is_relative_to(TABLE_DIR.parent) else path)
         raise FileNotFoundError(f"threshold table not found: {shown}{hint}")
     return _load_npz(str(path))
 
