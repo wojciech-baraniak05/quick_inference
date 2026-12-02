@@ -7,7 +7,7 @@ aliases: [Nowa metoda, Własna metoda]
 
 ## 1. Klasa metody
 
-Utwórz moduł w `src/quick_inference/methods/`, np. `moja.py`, z podklasą [[base#InferenceMethod]]:
+Utwórz moduł w `src/quick_inference/`, np. `moja.py`, z podklasą [[base#InferenceMethod]]:
 
 ```python
 import numpy as np
@@ -73,7 +73,7 @@ przygotowania pod konkretny las; benchmark przekazuje dane uczące i zbiór wali
 
 ## 2. Rejestracja
 
-W [[registry]] (`src/quick_inference/methods/registry.py`):
+W [[registry]] (`src/quick_inference/registry.py`):
 
 ```python
 from .moja import FirstK
@@ -91,7 +91,7 @@ k = 25            # → FirstK(k=25)
 ## Bez configu
 
 ```python
-from quick_inference.benchmark import ForestMethods
+from benchmark import ForestMethods
 m = ForestMethods(rf)              # dodaje rf_sklearn i full_voting
                                    # X_train=..., y_train=... dla metod, które ich potrzebują
                                    # (hyper: X_train, margin: oba), X_val=..., y_val=... dla calib="val"

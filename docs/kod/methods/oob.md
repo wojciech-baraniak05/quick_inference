@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, kalibracja]
-źródło: src/quick_inference/methods/oob.py
+źródło: src/quick_inference/oob.py
 aliases: [oob.py, out-of-bag]
 ---
 
-# oob — `src/quick_inference/methods/oob.py`
+# oob — `src/quick_inference/oob.py`
 
 > Opis: [[Opcje wspólne#calib]]
 

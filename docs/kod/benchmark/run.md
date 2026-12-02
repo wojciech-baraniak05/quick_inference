@@ -1,18 +1,18 @@
 ---
 tags: [moduł, skrypt]
-źródło: src/quick_inference/benchmark/run.py
+źródło: benchmark/run.py
 aliases: [run.py, testing.py]
 ---
 
-# run — `src/quick_inference/benchmark/run.py`
+# run — `benchmark/run.py`
 
 Pętla benchmarku: zbiór → seed → fold → las(y) → nowe instancje metod → pomiar → zapis.
-Uruchomienie z dowolnego katalogu (`__main__.py` woła [[#main]]):
+Uruchomienie z katalogu głównego repozytorium (`__main__.py` woła [[#main]]):
 
 ```powershell
-python -m quick_inference.benchmark                                    # config.toml
-python -m quick_inference.benchmark configs/binary_config_main.toml
-python -m quick_inference.benchmark configs/binary_config_main.toml --resume
+python -m benchmark                                    # config.toml
+python -m benchmark configs/binary_config_main.toml
+python -m benchmark configs/binary_config_main.toml --resume
 ```
 
 Do 2026-12-02 był to skrypt `src/testing.py` bez funkcji (komórki `# %%`), uruchamiany
@@ -42,7 +42,7 @@ Lasy jednego podziału i czy dzielić między nie metody.
 | jest metoda z `calib = "val"` | `["train", "train_no_val"]` | tak |
 | brak metod `calib = "val"` | `["train"]` | tak |
 
-Przy dzieleniu [[registry#methods_for_forest]] daje lasowi `train` metody OOB i bez
+Przy dzieleniu [[methods#methods_for_forest]] daje lasowi `train` metody OOB i bez
 kalibracji, a lasowi `train_no_val` metody `calib = "val"`. Odniesienia idą do obu.
 
 ## print_header
@@ -67,7 +67,7 @@ Stan jednego uruchomienia: config, `out_file`, [[suite#BenchmarkSuite]], przy wz
 
 ### Runner — konstruktor
 - `resume = --resume or skip_existing`.
-- [[registry#build_methods]] raz — tylko walidacja configu przed pierwszym lasem i lista
+- [[methods#build_methods]] raz — tylko walidacja configu przed pierwszym lasem i lista
   nazw; [[#plan_forests]]; [[data#find_datasets]].
 - `BenchmarkSuite(out_file)` scala części przerwanego przebiegu.
 
@@ -75,7 +75,7 @@ Stan jednego uruchomienia: config, `out_file`, [[suite#BenchmarkSuite]], przy wz
 [[#print_header]], [[#run_dataset]] dla każdego zbioru, na końcu [[suite#save]] — scala
 części z `out_file` jednym zapisem. Gdy się nie uda (np. plik otwarty w innym programie),
 kończy się komunikatem, a części zostają do następnego uruchomienia. Metryki liczy się
-osobno: `python analysis/summary.py` ([[summary]]).
+osobno: `python -m analysis.summary` ([[summary]]).
 
 ### run_dataset
 [[data#load_dataset]], [[data#can_stratify]] (klasyfikacja i każda klasa ma
@@ -91,8 +91,8 @@ pochodzenie: `config` (ścieżka configu względem katalogu głównego) i `git_r
 przebiegu w pliku ([[storage#run_columns]]).
 
 ### todo_methods
-Nowe instancje metod dla lasu ([[registry#build_methods]], przy dzieleniu
-[[registry#methods_for_forest]]). **Nowe instancje dla każdego lasu** — `fit` dopasowuje
+Nowe instancje metod dla lasu ([[methods#build_methods]], przy dzieleniu
+[[methods#methods_for_forest]]). **Nowe instancje dla każdego lasu** — `fit` dopasowuje
 tablice do `T` i `l`, a kalibracja zależy od lasu. Wyniki pośrednie wspólne dla metod
 jednego lasu (predykcje out-of-bag i walidacyjne, ranking MARGIN, tablice HYPER,
 kalibracja regresji) liczone są raz na las ([[base#forest_memo]]).

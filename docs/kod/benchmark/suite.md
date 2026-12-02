@@ -1,10 +1,10 @@
 ---
 tags: [moduł, benchmark, zapis]
-źródło: src/quick_inference/benchmark/suite.py
+źródło: benchmark/suite.py
 aliases: [suite.py, BenchmarkSuite]
 ---
 
-# suite — `src/quick_inference/benchmark/suite.py`
+# suite — `benchmark/suite.py`
 
 `BenchmarkSuite` zapisuje każdy benchmark **od razu po policzeniu** jako mały plik części
 obok pliku wyników (`<out_file>.parts/000000.parquet`, ...), więc przerwany benchmark nie

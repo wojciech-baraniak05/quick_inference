@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, regresja]
-źródło: src/quick_inference/methods/regression.py
+źródło: src/quick_inference/regression.py
 aliases: [regression.py]
 ---
 
-# regression — `src/quick_inference/methods/regression.py`
+# regression — `src/quick_inference/regression.py`
 
 > Opis metody: [[Metody regresyjne]]
 

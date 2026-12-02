@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, rdzeń]
-źródło: src/quick_inference/methods/base.py
+źródło: src/quick_inference/base.py
 aliases: [base.py]
 ---
 
-# base — `src/quick_inference/methods/base.py`
+# base — `src/quick_inference/base.py`
 
 > Opis: [[Opcje wspólne]] (kolejność drzew, reguła pary), [[Dodawanie metody]]
 
@@ -364,7 +364,7 @@ Aliasy typów zdefiniowane na górze `base.py` i używane w całym kodzie:
 
 Inne aliasy są przy kodzie, który ich używa: `Ranking`, `Rule` (`margin.py`),
 `SmoothMode`, `PriorBalance` (`hyper.py`), `Interval` (`glee.py`), `CalibMode`
-(`calibration.py`), `MethodSpec` (`registry.py`), `Votes` (`methods/ib_pruning.py`);
+(`calibration.py`), `MethodSpec` (`registry.py`), `Votes` (`ib_pruning.py`);
 w benchmarku `Mode` i `ModeResult` ([[runner]]).
 
 **Kontrakt `InferenceMethod`:**
@@ -404,7 +404,7 @@ predict_one(x)   -> (y, n_used)          x: (1, n_cech), jedna próbka
   dla `votes` o kształcie `(l,)`; domyślna woła `_stop_batch` na jednym wierszu.
 
 Żeby metodę dało się wybrać w `config.toml`, trzeba ją dopisać do `METHOD_TYPES`
-w `src/quick_inference/methods/registry.py` ([[registry#Szczegóły implementacji|registry: Szczegóły implementacji]]).
+w `src/quick_inference/registry.py` ([[registry#Szczegóły implementacji|registry: Szczegóły implementacji]]).
 
 ### FastTree — drzewo bez narzutu scikit-learn
 

@@ -70,29 +70,29 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 ### WF-01 — Uruchomienie porównania metod 🟡
 **Spełnione:**
 - jedno polecenie z plikiem konfiguracyjnym:
-  `python -m quick_inference.benchmark configs/binary_config_main.toml` — [[run]] (`src/quick_inference/benchmark/run.py`), [[config]]
-  (`src/quick_inference/benchmark/config.py`);
+  `python -m benchmark configs/binary_config_main.toml` — [[run]] (`benchmark/run.py`), [[config]]
+  (`benchmark/config.py`);
 - konfiguracja obejmuje zbiory (`benchmark.datasets`), hiperparametry lasu (`[forest]`,
   `[forest.per_dataset.*]`), metody i ich parametry (`[[methods]]`), ziarna (`benchmark.seeds`)
   i podział (`benchmark.folds`: walidacja krzyżowa albo train/test) — `config.toml`
   i gotowe pliki w `configs/` (`*_config_main`, `*_config_ablation`, `*_config_simple`,
   `*_config_params` dla grup binarnej, wieloklasowej i regresji);
 - dla każdego zbioru, seeda i foldu trenowany jest las i uruchamiane wszystkie metody —
-  pętla główna `src/quick_inference/benchmark/run.py` ([[run]]), [[runner]];
+  pętla główna `benchmark/run.py` ([[run]]), [[runner]];
 - surowe wyniki trafiają do jednego pliku Parquet (`benchmark.out_file`) i są dopisywane
-  po każdym przebiegu — [[storage]] (`store_runs`, `src/quick_inference/benchmark/storage.py`), [[suite]].
+  po każdym przebiegu — [[storage]] (`store_runs`, `benchmark/storage.py`), [[suite]].
 
 **Brakuje:**
 - tabele zbiorcze **nie** powstają w tym samym poleceniu co benchmark: trzeba osobno
-  uruchomić `python analysis/report.py` ([[report]], zapisuje tabele w
-  `data/results/report/`), `python analysis/summary.py <plik>` ([[summary]], tylko
+  uruchomić `python -m analysis.report` ([[report]], zapisuje tabele w
+  `data/results/report/`), `python -m analysis.summary <plik>` ([[summary]], tylko
   konsola) albo `analysis/binary.py` ([[binary]]);
 - metryki nie są wybierane w konfiguracji (scenariusz akceptacyjny wymienia „metryki”
   w pliku konfiguracyjnym) — liczone są zawsze wszystkie.
 
 ### WF-02 — Klasyfikacja binarna, wieloklasowa i regresja ✅
 - `benchmark.task = "classification" | "regression"` wybiera `RandomForestClassifier`
-  albo `RandomForestRegressor` — `train_forest` w `src/quick_inference/benchmark/data.py`;
+  albo `RandomForestRegressor` — `train_forest` w `benchmark/data.py`;
 - wieloklasowa: pełne tablice (`multiclass = "full"`, do 3 klas przy 501 drzewach) oraz reguła
   dla lidera i `k − 1` najsilniejszych rywali (`multiclass = k`, `"pair"` = 2, dowolna liczba
   klas) dla IB, HYPER i `own`;
@@ -106,12 +106,12 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 ### WF-03 — Metody wczesnego zatrzymania z literatury ✅
 | Metoda | Publikacja | Klasa | Rozszerzenie |
 |---|---|---|---|
-| IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/quick_inference/methods/ib_pruning.py:98`) | regresja: `ib_reg` (`IBRegression`, `regression.py:289`), wiele klas: `multiclass = k` |
-| HYPER | Soto i in., NIPS 2016 | `Hyper` (`src/quick_inference/methods/hyper.py:207`) | wiele klas: `multiclass = k` (`rivals`), kalibracja `calib = "val"` |
-| GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/quick_inference/methods/glee.py:49`) | regresja: `glee_reg` (`GleeRegression`, `regression.py:302`) |
-| MARGIN | Barbareschi, Emmanuele, DSN-W 2025 | `MarginEarlyStop` (`src/quick_inference/methods/margin.py:102`) | kalibracja `calib = "val"`; warianty własne `MarginPi` (`margin_pi`) i `MarginWorstCase` (`margin_wc`) |
+| IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/quick_inference/ib_pruning.py:98`) | regresja: `ib_reg` (`IBRegression`, `regression.py:289`), wiele klas: `multiclass = k` |
+| HYPER | Soto i in., NIPS 2016 | `Hyper` (`src/quick_inference/hyper.py:207`) | wiele klas: `multiclass = k` (`rivals`), kalibracja `calib = "val"` |
+| GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/quick_inference/glee.py:49`) | regresja: `glee_reg` (`GleeRegression`, `regression.py:302`) |
+| MARGIN | Barbareschi, Emmanuele, DSN-W 2025 | `MarginEarlyStop` (`src/quick_inference/margin.py:102`) | kalibracja `calib = "val"`; warianty własne `MarginPi` (`margin_pi`) i `MarginWorstCase` (`margin_wc`) |
 
-- sekwencyjna ewaluacja drzew i zatrzymanie: `SequentialPruning` (`src/quick_inference/methods/base.py`),
+- sekwencyjna ewaluacja drzew i zatrzymanie: `SequentialPruning` (`src/quick_inference/base.py`),
   `FixedVoting` (`base.py`, MARGIN i jego warianty — stała liczba drzew);
 - każda metoda zwraca `(y_pred, n_used)` — interfejs `InferenceMethod` (`base.py`);
 - rejestr metod do konfiguracji — `METHOD_TYPES`, [[registry]];
@@ -122,7 +122,7 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
 (margines i a priori złożeń głosów nie mają prostego odpowiednika w regresji).
 
 ### WF-04 — Własna metoda wczesnego zatrzymania ✅
-- klasyfikacja: `Own` (`src/quick_inference/methods/own.py`) — HYPER z a priori
+- klasyfikacja: `Own` (`src/quick_inference/own.py`) — HYPER z a priori
   `lam · P_OOB + (1 − lam) · P_jednostajny`, wariant z regułą GLEE (`glee = true`)
   i dla `k` klas (`multiclass = k`);
 - regresja: `OwnRegression` (`own_regression.py:58`) — IB z a priori wariancji (empiryczny Bayes, `nu0`);
@@ -157,7 +157,7 @@ zbalansowaną.
 ### WF-06 — Metryki kosztu inferencji 🟡
 **Spełnione:**
 - tryb predykcji pojedynczej próbki: scenariusz `online` — [[runner#Scenariusze]],
-  `ForestMethods._predict` (`src/quick_inference/benchmark/runner.py`);
+  `ForestMethods._predict` (`benchmark/runner.py`);
 - wielokrotne powtórzenia i mediana czasu: `n_repeats`, `ForestMethods.run`;
 - średnia / mediana / maksymalna liczba drzew i `trees_frac` — `metrics.py`;
 - przyspieszenie względem pełnego zespołu we własnej implementacji (`speedup_vs_full`)

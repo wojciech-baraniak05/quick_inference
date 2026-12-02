@@ -11,7 +11,7 @@ Podsumowanie pliku wyników w konsoli: średnie po przebiegach (seedy i foldy), 
 i koszt metod przy tej samej zgodności ([[tradeoff]]).
 
 ```powershell
-python analysis/summary.py data/results/binary.parquet 0.98 0.99
+python -m analysis.summary data/results/binary.parquet 0.98 0.99
 ```
 Bez argumentu — `out_file` z [[config]]. Liczby po pliku to zgodności dla
 [[#print_at_agreement]] (domyślnie każde `pi` z pliku).

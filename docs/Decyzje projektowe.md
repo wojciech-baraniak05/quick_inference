@@ -73,7 +73,7 @@ wartość, która nic nie znaczy.
 **Jeden seed na powtórzenie.** Ten sam seed steruje podziałem danych i losowością lasu,
 więc przebieg `(dataset, seed, fold)` jest w pełni powtarzalny.
 
-**Podział `methods/` – `benchmark/` – `analysis/`.** Metody nie wiedzą nic o mierzeniu,
+**Podział biblioteka (`quick_inference`) – `benchmark/` – `analysis/`.** Metody nie wiedzą nic o mierzeniu,
 pomiar w `benchmark/` nic o configu (zna go tylko pętla [[run]]), a benchmark nie zna
 metryk. Nową metodę dodaje się bez
 dotykania benchmarku; benchmarku można używać bez configu, np. w notebooku
@@ -89,11 +89,28 @@ istniejącymi tablicami.
 **Jeden instalowany pakiet zamiast płaskich modułów w `src/`.** Do 2026-12-02 benchmark
 trzeba było uruchamiać z `src/` (`import config`, `from methods import ...`), a skrypty
 z `analysis/`, `demo/`, testy i skrypty danych dopisywały `src/` do `sys.path`. Teraz kod
-jest pakietem `src/quick_inference/` (`methods/`, `benchmark/`, `datasets/`, `paths.py`),
-instalowanym w trybie edytowalnym (`pip install -e .`, w `requirements-dev.txt`).
-Polecenia `python -m quick_inference...` działają z dowolnego katalogu, a ścieżki configu
-są liczone od bieżącego katalogu albo od katalogu głównego. Tryb edytowalny jest wymagany:
-[[paths]] liczy katalog `data/` od położenia pakietu w repozytorium.
+metod jest pakietem `src/quick_inference/` (instalowanym przez `pip install -e .`,
+w `requirements-dev.txt`), a skrypty importują go zwykłym `import`.
+
+**Biblioteka zawiera tylko metody.** Pierwsza wersja pakietu (też 2026-12-02) obejmowała
+także benchmark, skrypty danych i `paths.py`. Po zwykłej instalacji (`pip install`, nie
+`-e`) te części nie działały: [[paths]] szukał `data/` i `config.toml` dwa poziomy nad
+pakietem, a tablice IB z `data/tablice/` nie trafiały do pakietu. Teraz:
+
+- `src/quick_inference/` to płaska biblioteka metod (`from quick_inference import Hyper`)
+  z tablicami progów jako danymi pakietu (`tables/*.npz`); zależy tylko od numpy, scipy
+  i scikit-learn,
+- `benchmark/`, `data_generate/` i `analysis/` są pakietami w katalogu głównym
+  repozytorium, uruchamianymi z niego (`python -m benchmark`, `python -m analysis.summary`).
+  Nie są instalowane; Python znajduje je, bo katalog roboczy jest na ścieżce importu.
+  Ścieżki configu są liczone od bieżącego katalogu albo od katalogu głównego, a [[paths]]
+  liczy `data/` od położenia `benchmark/`,
+- część rejestru zależna od configu (`build_methods`, `rf_sklearn` przez
+  `sklearn_soft_voting`, podział metod między lasy) przeszła do [[methods|benchmark/methods]];
+  w bibliotece zostały `METHOD_TYPES`, [[registry#build_method]] i [[registry#method_type]].
+
+Katalog skryptów danych nazywa się `data_generate`, nie `datasets`, żeby nie zasłaniał
+pakietu `datasets` (HuggingFace).
 
 **Config jako obiekt, nie stałe modułu.** `config.py` czytał plik przy imporcie, a plik
 wybierała zmienna `QI_CONFIG`, którą `testing.py` ustawiał z argumentu przed importem.
@@ -110,8 +127,9 @@ wraca po każdym lesie bez osobnego `Benchmark.release()`.
 nie zapamiętuje; wcześniej wyniki i opis metod były trzymane w obu klasach i kopiowane.
 `forest_methods.py`, `benchmark.py` i `modes.py` są jednym modułem [[runner]].
 
-**Bez parametru katalogu tablic w `IBPruning`.** Metody importują [[paths]] (katalog
-`data/tablice/`) z wnętrza pakietu. Nowy argument konstruktora trafiłby do kolumny
+**Bez parametru katalogu tablic w `IBPruning`.** Katalog tablic (`TABLE_DIR`,
+`src/quick_inference/tables/`) jest stałą modułu [[ib_pruning]]; `generate_table` ma
+argument `out_dir`, bo to funkcja, nie metoda. Nowy argument konstruktora trafiłby do kolumny
 `params` pliku wyników i zmienił zapisane wiersze, a tożsamość metod musi zostać ta sama
 dla starych przebiegów.
 

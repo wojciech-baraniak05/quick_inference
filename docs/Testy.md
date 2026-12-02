@@ -5,8 +5,9 @@ tags: [index, testy]
 
 # Testy — `tests/`
 
-Uruchomienie (konfiguracja w `pyproject.toml`, `[tool.pytest.ini_options]`; `src/`
-i `analysis/` są na ścieżce, więc testy działają też bez `pip install -e .`):
+Uruchomienie z katalogu głównego (konfiguracja w `pyproject.toml`,
+`[tool.pytest.ini_options]`; katalog główny (`benchmark`, `data_generate`, `analysis`)
+i `src/` są na ścieżce, więc testy działają też bez `pip install -e .`):
 
 ```powershell
 python -m pytest
@@ -25,7 +26,7 @@ i `summary.py`, `src/config.py`; nazwy sprzed przeniesienia do pakietu
 (skrypty badawcze) nie jest testowane ani mierzone, poza `metrics` i `tradeoff`
 w `test_pipeline.py`; `tests/test_analysis_report.py` usunięto. Bez testów: pętla
 benchmarku [[run]] (jej części sprawdza porównanie wyników przed i po zmianie,
-[[Decyzje projektowe#Pakiet quick_inference]]). `quick_inference.datasets` testuje
+[[Decyzje projektowe#Pakiet quick_inference]]). `data_generate` testuje
 `tests/test_data_generate.py` (bez sieci).
 Szczegóły: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
 
@@ -128,8 +129,8 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   seed, train ∩ test = ∅, proporcje klas w foldzie, `test_idx` nieposortowane,
   determinizm dla seeda; podział train/test stratyfikowany (±1 próbka); `can_stratify`;
   `val_split` w części uczącej (`val_size` całego zbioru, stratyfikowany).
-- **[[registry]]**: wybór zadania i duplikaty nazw; `methods_for_forest` dzieli po
-  `calib` i zostawia odniesienia; wszystkie configi z repo się budują i przechodzą
+- **[[registry]]** i **[[methods]]** (benchmark): wybór zadania i duplikaty nazw;
+  `methods_for_forest` dzieli po `calib` i zostawia odniesienia; wszystkie configi z repo się budują i przechodzą
   walidację [[config#load_config]].
 - **[[runner]]**: wyniki `order = "random"` (GLEE, IB, `ib_reg`) nie zależą od
   `n_repeats` ani od wcześniejszego scenariusza ([[base#reset_rng]]); `reset_rng` powtarza

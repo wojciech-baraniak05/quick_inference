@@ -60,8 +60,8 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 ### Analiza — metryki z pliku wyników
 
 Katalog `analysis/` (poza pakietem; moduły importują się nawzajem płasko, `import metrics`,
-bo katalog skryptu jest na ścieżce) zależy od `quick_inference.benchmark` (układ pliku)
-i `quick_inference.methods` (nazwy metod odniesienia), a nie odwrotnie: benchmark nie zna
+bo katalog skryptu jest na ścieżce) zależy od `benchmark` (układ pliku)
+i `quick_inference` (nazwy metod odniesienia), a nie odwrotnie: benchmark nie zna
 metryk.
 
 `metrics.py`:
@@ -82,7 +82,7 @@ metryk.
   (`rf_sklearn`, `full_averaging`) muszą dać ten sam wynik z dokładnością arytmetyki
   (`np.isclose`). `mad_*`, `maxdiff_*`: średnia i największa różnica bezwzględna.
 
-`summary.py` (`python analysis/summary.py [plik]`, domyślnie `out_file` z configu):
+`summary.py` (`python -m analysis.summary [plik]`, domyślnie `out_file` z configu):
 
 - `aggregate(m, by, mode, stats)`: statystyki metryk po seedach, wiersz na
   (`by`..., metoda); `by=()` uśrednia po wszystkim.

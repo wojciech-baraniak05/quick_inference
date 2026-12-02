@@ -9,14 +9,14 @@ tags: [index, architektura]
 ```mermaid
 flowchart LR
   cfg[config.toml] --> config
-  subgraph methods [quick_inference.methods]
+  subgraph methods [quick_inference]
     registry --> base
     ib_pruning & hyper & glee & margin & own & regression & voting --> base
     hyper & margin --> oob & validation
     own_regression --> regression
     regression --> calibration & oob
   end
-  subgraph benchmark [quick_inference.benchmark]
+  subgraph benchmark [benchmark]
     config --> run
     run --> data
     run --> runner --> suite --> storage
@@ -27,33 +27,36 @@ flowchart LR
   pq --> binary
 ```
 
-Cały kod jest pakietem `quick_inference` (`src/quick_inference/`, instalowanym przez
-`pip install -e .`), więc nic nie dopisuje ścieżek do `sys.path`, a polecenia działają
-z dowolnego katalogu ([[Decyzje projektowe#Pakiet quick_inference]]).
+Instalowana biblioteka `quick_inference` (`src/quick_inference/`) zawiera **tylko metody**
+i tablice progów IB. Benchmark (`benchmark/`), skrypty danych (`data_generate/`) i analiza
+(`analysis/`) to narzędzia badań w repozytorium: nie są instalowane i uruchamia się je
+z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.path`
+([[Decyzje projektowe#Pakiet quick_inference]]).
 
 - **[[config]]** wczytuje `config.toml` (albo plik z argumentu) do obiektu `Config`.
 - **[[run]]** to pętla: zbiór → seed → fold → las → metody → benchmark → zapis. Tylko on
   zna `Config`.
 - **`methods`** nie zna configu ani plików wyników: dostaje las i dane, daje
-  `(y_pred, n_used)`. Spoza siebie importuje tylko [[paths]] (katalog tablic IB).
+  `(y_pred, n_used)`. Nie importuje niczego spoza siebie; tablice IB są w pakiecie
+  (`src/quick_inference/tables/`).
 - **Pomiar w `benchmark`** ([[runner]], [[suite]], [[storage]], [[data]]) nie zna
   configu: uruchamia metody, mierzy czas i zapisuje **tylko surowe dane** (predykcje,
   liczby drzew, czasy).
-- **`analysis/`** (katalog główny, poza `src/`) liczy metryki z pliku wyników, więc nowa metryka obejmuje też stare
+- **`analysis/`** (katalog główny, poza biblioteką) liczy metryki z pliku wyników, więc nowa metryka obejmuje też stare
   przebiegi.
 
 | Warstwa | Pliki | Odpowiedzialność |
 |---|---|---|
 | konfiguracja | `config.toml`, [[config]] | jedyne miejsce z parametrami badania ([[Konfiguracja]]) |
-| metody | `src/quick_inference/methods/` | *jak* przewidywać; każda metoda zwraca predykcję i liczbę odpytanych drzew ([[Przegląd metod]]) |
-| benchmark | `src/quick_inference/benchmark/` | *jak mierzyć*: predykcje, liczby drzew, czasy do pliku wyników; nie liczy metryk; config i pętla ([[run]]) łączą ustawienia z pomiarem |
+| metody (biblioteka) | `src/quick_inference/` | *jak* przewidywać; każda metoda zwraca predykcję i liczbę odpytanych drzew ([[Przegląd metod]]) |
+| benchmark | `benchmark/` | *jak mierzyć*: predykcje, liczby drzew, czasy do pliku wyników; nie liczy metryk; config i pętla ([[run]]) łączą ustawienia z pomiarem |
 | analiza | `analysis/` | metryki z pliku wyników, podsumowanie, koszt przy tej samej zgodności, raport i testy statystyczne |
-| dane | `src/quick_inference/datasets/` | generowanie i pobieranie zbiorów |
+| dane | `data_generate/` | generowanie i pobieranie zbiorów |
 
 ## Jeden przebieg krok po kroku
 
 1. [[config#load_config]] — walidacja ustawień, `forest_params(dataset)` daje `n_trees`, `max_depth`.
-2. [[registry#build_methods]] — tworzy niedopasowane metody z bloków `[[methods]]`
+2. [[methods#build_methods]] — tworzy niedopasowane metody z bloków `[[methods]]`
    (najpierw raz, tylko żeby zwalidować config).
 3. [[data#find_datasets]] → lista plików `.parquet`.
 4. Dla każdego pliku: [[data#load_dataset]] → `X, y`.
@@ -62,7 +65,7 @@ z dowolnego katalogu ([[Decyzje projektowe#Pakiet quick_inference]]).
    walidacyjnego ([[data#val_split]]).
 6. Dla każdego lasu (`train` / `train_no_val`, patrz [[run#Wybór lasów]]):
    1. [[data#train_forest]] — trening równoległy, potem `n_jobs=None` (predykcja w jednym wątku).
-   2. Nowe instancje metod, [[registry#methods_for_forest]] dzieli je między lasy.
+   2. Nowe instancje metod, [[methods#methods_for_forest]] dzieli je między lasy.
    3. [[runner#add_method]] → `method.fit(rf, X_train, y_train, X_val, y_val)`.
       Kalibracja: [[oob]] albo [[validation]]; wyniki wspólne dla metod lasu liczone raz
       ([[base#forest_memo]]).
@@ -72,11 +75,11 @@ z dowolnego katalogu ([[Decyzje projektowe#Pakiet quick_inference]]).
    niczego do policzenia nie powstaje — [[storage#StoredRuns]].)
 7. [[suite#save]] → [[storage#store_runs]]: wszystkie części scalone z plikiem wyników
    jednym zapisem.
-8. Analiza: `python analysis/summary.py` ([[summary#main]]) albo [[binary]].
+8. Analiza: `python -m analysis.summary` ([[summary#main]]) albo [[binary]].
 
 ## Diagram sekwencji
 
-`src/quick_inference/benchmark/run.py` dla domyślnego `config.toml` (`task = "classification"`,
+`benchmark/run.py` dla domyślnego `config.toml` (`task = "classification"`,
 `datasets = ["generated/binary"]`, seedy 1–10, `batch` i `online`, 501 drzew,
 `max_depth = 5`, dziewięć metod: `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`,
 `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee`;
@@ -118,7 +121,7 @@ sequenceDiagram
       loop każda metoda
         T->>F: add_method(method)
         F->>M: fit(rf, X_train, y_train, X_val, y_val)
-        Note over M: IB czyta data/tablice/T501_L2_pi98.npz<br/>HYPER, OWN, MARGIN* kalibrują się na głosach OOB<br/>(calib = "val": na X_val, y_val)<br/>GLEE liczy tablicę z T i pi
+        Note over M: IB czyta src/quick_inference/tables/T501_L2_pi98.npz<br/>HYPER, OWN, MARGIN* kalibrują się na głosach OOB<br/>(calib = "val": na X_val, y_val)<br/>GLEE liczy tablicę z T i pi
         M-->>F: dopasowana metoda z progami stopu
       end
       T->>B: Benchmark(m, X_test, y_test, metadane, n_online, n_repeats, save_proba)
@@ -165,7 +168,7 @@ sequenceDiagram
 | Dane | Skąd | Dokąd |
 |---|---|---|
 | `Config` (`task`, `datasets`, `seeds`, `modes`, `n_trees`, `max_depth`, `methods`, …) | [[config#load_config]] z `config.toml` | tylko [[run]]; `methods` i pomiar w `benchmark` nie czytają configu |
-| `list[InferenceMethod]` (niedopasowane) | [[registry#build_methods]]: blok `[[methods]]` = wywołanie konstruktora; `rf_sklearn` na początku przy `sklearn_soft_voting = true`; bloki z `enabled = false` i drugiego zadania pomijane | [[runner#add_method]] |
+| `list[InferenceMethod]` (niedopasowane) | [[methods#build_methods]]: blok `[[methods]]` = wywołanie konstruktora; `rf_sklearn` na początku przy `sklearn_soft_voting = true`; bloki z `enabled = false` i drugiego zadania pomijane | [[runner#add_method]] |
 | `X, y` | [[data#load_dataset]] z `.parquet` | [[data#make_splits]] |
 | `train_idx`, `test_idx` | [[data#make_splits]]: indeksy wierszy; `test_idx` permutowane | `X[test_idx]` → `Benchmark`, zapis w kolumnie `test_idx` |
 | `X_val, y_val` | [[data#val_split]] części uczącej przy `val_size > 0` (inaczej `None`); las ich nie widzi | `fit` metod z `calib = "val"` |

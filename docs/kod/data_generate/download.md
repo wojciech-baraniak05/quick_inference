@@ -1,10 +1,10 @@
 ---
 tags: [moduł, dane]
-źródło: src/quick_inference/datasets/download.py
+źródło: data_generate/download.py
 aliases: [download.py, data_download_real.py]
 ---
 
-# download — `src/quick_inference/datasets/download.py`
+# download — `data_generate/download.py`
 
 Pobiera rzeczywiste zbiory z repozytorium UCI (`UCI = https://archive.ics.uci.edu/static/public`)
 do `data/real_data/{binary,multiclass,regression}/` i zapisuje ich pochodzenie oraz
@@ -12,8 +12,8 @@ wprowadzone zmiany w `data/real_data/manifest.csv`. Lista zbiorów, kryteria dob
 i cytowania: [[Zbiory danych]].
 
 ```
-python -m quick_inference.datasets.download                      # brakujące zbiory
-python -m quick_inference.datasets.download --only adult,susy --force
+python -m data_generate.download                      # brakujące zbiory
+python -m data_generate.download --only adult,susy --force
 ```
 
 - `--only a,b` — tylko wymienione zbiory (nazwy z `REGISTRY`; nieznana nazwa to błąd),

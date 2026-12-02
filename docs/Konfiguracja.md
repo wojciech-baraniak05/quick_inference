@@ -10,7 +10,7 @@ niczego zmieniać. Inny plik podaje się argumentem (ścieżka względna jest sz
 w bieżącym katalogu, potem w katalogu głównym repozytorium):
 
 ```powershell
-python -m quick_inference.benchmark configs/binary_config_main.toml
+python -m benchmark configs/binary_config_main.toml
 ```
 
 Z `--resume` (albo `skip_existing = true` w `[benchmark]`) metody, których wiersze
@@ -19,7 +19,7 @@ dla którego nic nie zostało, nie jest nawet trenowany — po dopisaniu jednej 
 configu liczy się tylko ona:
 
 ```powershell
-python -m quick_inference.benchmark configs/binary_config_main.toml --resume
+python -m benchmark configs/binary_config_main.toml --resume
 ```
 
 Zastrzeżenie: `time_s` (i `speedup_vs_*`) metod doliczonych w ten sposób pochodzi z innej
@@ -32,13 +32,13 @@ Przebiegi trafiają od razu po policzeniu do plików części (`<out_file>.parts
 są scalane z `out_file` jednym zapisem ([[suite]]). Przerwany benchmark nie traci gotowych
 przebiegów: następne uruchomienie z tym samym `out_file` najpierw je scala.
 
-Plik czyta [[config#load_config]] (`src/quick_inference/benchmark/config.py`) do obiektu
+Plik czyta [[config#load_config]] (`benchmark/config.py`) do obiektu
 `Config` z polami o nazwach kluczy (`cfg.seeds`, `cfg.modes`, `cfg.methods`, …).
 
 ## Przykład z komentarzami
 
 ```toml
-seed = 1                              # tylko dla quick_inference.datasets
+seed = 1                              # tylko dla data_generate
 
 [benchmark]
 task = "classification"               # albo "regression": las regresyjny i metody *_reg
@@ -118,7 +118,7 @@ wartościami domyślnymi.
   przy losowej kolejności, i nie wymaga drugiego przebiegu. Plik wyników rośnie
   kilkukrotnie; `false` to wyłącza.
 - **Nowy parametr**: dopisz go do `config.toml` **i** jako pole `Config` (z walidacją
-  w `load_config`) w `src/quick_inference/benchmark/config.py`.
+  w `load_config`) w `benchmark/config.py`.
 
 ## Podział danych: `seeds` i `folds`
 
@@ -185,4 +185,4 @@ N >= 9 zbiorów ([[Decyzje projektowe]]). Pełne pliki `*_config_full.toml` (10 
 wszystkie warianty, 10 zbiorów) zastąpiły `main` i `ablation`; ich wyniki
 (`*_full.parquet`) dalej się wczytują (`fold = 0`).
 
-Zobacz też: [[config]] (kod), [[registry]] (bloki `[[methods]]` → obiekty).
+Zobacz też: [[config]] (kod), [[methods]] (bloki `[[methods]]` → obiekty, przez [[registry#build_method]]).

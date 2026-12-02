@@ -1,3 +1,40 @@
+# Changes: the installed library holds only the methods (2026-12-02)
+
+The first `quick_inference` package also shipped the benchmark, the dataset scripts and
+`paths.py`, which broke outside an editable install (`data/` and `config.toml` were looked
+up two levels above the package, and the IB tables in `data/tablice/` were not shipped).
+Now `pip install` gives only the methods; the research tooling stays in the repository and
+runs from its root. Results are unchanged (the three `configs/*_config_simple.toml` runs
+give identical rows, apart from `time_s`, `date`, `git_rev` and `config`). Reasons:
+`docs/Decyzje projektowe.md` (section "Pakiet quick_inference").
+
+**Layout**
+- `src/quick_inference/` is the flat methods library (was `src/quick_inference/methods/`):
+  `from quick_inference import Hyper`, `from quick_inference.hyper import ...`.
+- The IB threshold tables moved from `data/tablice/` to `src/quick_inference/tables/` and
+  are package data. `ib_pruning.TABLE_DIR` points there; `generate_table` takes an optional
+  `out_dir`. `IBPruning` keeps its constructor, so stored `params` are unchanged.
+- `benchmark/` (was `src/quick_inference/benchmark/`, with `paths.py`), `data_generate/`
+  (was `src/quick_inference/datasets/`) and `analysis/` (now a package, absolute imports)
+  are top-level directories that are not installed.
+- `benchmark/methods.py`: `build_methods`, `ForestData`, `FOREST_DATA`, `REFERENCE_TYPES`,
+  `uses_val` and `methods_for_forest` (was `registry.py`). The library's `registry.py`
+  keeps `METHOD_TYPES`, `build_method` and `method_type`; the `rf_sklearn` check moved to
+  the benchmark's `build_methods` (same message).
+- `pyproject.toml`: installs only `quick_inference` plus `tables/*.npz`; dependencies are
+  numpy, scipy and scikit-learn (pandas and pyarrow stay in `requirements.txt`). pytest
+  `pythonpath` is `.` and `src`.
+
+**Commands** (from the repo root)
+- `python -m benchmark [CONFIG] [--resume]`, `python -m data_generate.generate`,
+  `python -m data_generate.download`, `python -m analysis.summary`,
+  `python -m analysis.report`, `python -m analysis.binary`.
+
+**Docs**
+- New note `docs/kod/benchmark/methods.md`; `docs/kod/paths.md` →
+  `docs/kod/benchmark/paths.md`, `docs/kod/datasets/` → `docs/kod/data_generate/`; paths
+  and commands updated across the vault, README and `Decyzje projektowe.md`.
+
 # Changes: `quick_inference` package, config object, benchmark loop as functions (2026-12-02)
 
 `src/` held flat modules: the benchmark had to be run from `src/` (`import config`), and

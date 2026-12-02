@@ -1,10 +1,10 @@
 ---
 tags: [moduł, konfiguracja]
-źródło: src/quick_inference/benchmark/config.py
+źródło: benchmark/config.py
 aliases: [config.py]
 ---
 
-# config — `src/quick_inference/benchmark/config.py`
+# config — `benchmark/config.py`
 
 Wczytuje i sprawdza plik ustawień (`config.toml` albo `configs/*.toml`) do obiektu
 [[#Config]]. Nic nie dzieje się przy imporcie: plik czyta dopiero [[#load_config]], więc
@@ -39,7 +39,7 @@ Zamrożona `dataclass` z polami:
 | `skip_existing` | `skip_existing` (domyślnie `false`) | to samo co `--resume`: metody, których wiersze z tymi samymi ustawieniami przebiegu już są w `out_file`, nie są liczone ponownie ([[storage#StoredRuns]]) |
 | `n_trees`, `max_depth` | `[forest]` | przez [[#_n_trees]] i [[#_max_depth]] |
 | `forest_per_dataset` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS`; nieznany klucz → błąd |
-| `methods` | `[[methods]]` | lista słowników przekazywana do [[registry#build_methods]] |
+| `methods` | `[[methods]]` | lista słowników przekazywana do [[methods#build_methods]] |
 
 ### name
 Właściwość: `path` względem katalogu głównego (kolumna `config` pliku wyników), a dla pliku

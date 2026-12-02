@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, metoda]
-źródło: src/quick_inference/methods/hyper.py
+źródło: src/quick_inference/hyper.py
 aliases: [hyper.py]
 ---
 
-# hyper — `src/quick_inference/methods/hyper.py`
+# hyper — `src/quick_inference/hyper.py`
 
 > Opis metody: [[Metoda HYPER]]
 

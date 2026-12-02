@@ -1,16 +1,15 @@
 ---
 tags: [moduł, dane]
-źródło: src/quick_inference/paths.py
+źródło: benchmark/paths.py
 aliases: [paths.py, data_paths.py, katalogi danych]
 ---
 
-# paths — `src/quick_inference/paths.py`
+# paths — `benchmark/paths.py`
 
-Katalogi danych projektu w jednym miejscu. Ścieżki są bezwzględne, liczone od katalogu
-głównego repozytorium (`ROOT` = dwa poziomy nad `src/quick_inference/`), więc nie zależą
-od katalogu roboczego. Dlatego pakiet instaluje się w trybie edytowalnym
-(`pip install -e .`): zwykła instalacja skopiowałaby go poza repozytorium. Moduł nie ma
-zależności i niczego nie tworzy na dysku. Do 2026-12-02: `src/data_paths.py`.
+Katalogi danych badań w jednym miejscu. Ścieżki są bezwzględne, liczone od katalogu
+głównego repozytorium (`ROOT` = katalog nad `benchmark/`), więc nie zależą od katalogu
+roboczego. Moduł nie ma zależności i niczego nie tworzy na dysku. Do 2026-12-02:
+`src/data_paths.py`, potem krótko `src/quick_inference/paths.py`.
 
 | Stała | Katalog | Kto pisze / czyta |
 |---|---|---|
@@ -20,7 +19,7 @@ zależności i niczego nie tworzy na dysku. Do 2026-12-02: `src/data_paths.py`.
 | `REAL_DIR` | `data/real_data/` | [[download]] |
 | `RESULTS_DIR` | `data/results/` | pliki wyników ([[storage]]), `analysis/binary.py`, [[report]] |
 | `REPORT_DIR` | `data/results/report/` | domyślny katalog wyjściowy [[report]] |
-| `TABLE_DIR` | `data/tablice/` | tablice progów [[ib_pruning]] (jedyne dane w gicie) |
 
-Skrypty spoza pakietu (`analysis/`, `explore/`) importują go jako
-`quick_inference.paths`.
+Tablic progów IB tu nie ma: są w bibliotece (`TABLE_DIR` w [[ib_pruning]]). Skrypty
+`analysis/` importują moduł jako `benchmark.paths`; `explore/binary_params.py` liczy
+katalog główny sam.

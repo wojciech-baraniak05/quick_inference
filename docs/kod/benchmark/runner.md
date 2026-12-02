@@ -1,10 +1,10 @@
 ---
 tags: [moduł, benchmark]
-źródło: src/quick_inference/benchmark/runner.py
+źródło: benchmark/runner.py
 aliases: [runner.py, ForestMethods, Benchmark, scenariusze]
 ---
 
-# runner — `src/quick_inference/benchmark/runner.py`
+# runner — `benchmark/runner.py`
 
 Pomiar metod jednego lasu. `ForestMethods` dopasowuje metody do **jednego** wytrenowanego
 lasu i mierzy je w jednym scenariuszu; `Benchmark` zbiera wyniki scenariuszy na jednym
@@ -165,7 +165,7 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
   każdy z własnym `ForestMethods` i `Benchmark`. Metody out-of-bag i bez kalibracji dostają
   las uczony na całej części uczącej (`forest_data = "train"`), metody z `calib="val"` las
   uczony na niej bez zbioru walidacyjnego (`"train_no_val"`); `X_val` dostaje tylko ten
-  drugi. Podział robi [[registry#methods_for_forest]], który odniesienia
+  drugi. Podział robi [[methods#methods_for_forest]], który odniesienia
   (`rf_sklearn`, `full_voting`, `full_averaging`) daje obu lasom, więc `agree_full` jest
   liczone względem lasu metody. Obie strategie mają więc ten sam budżet danych, a koszt
   odłożenia zbioru walidacyjnego jest częścią porównania. Bez metod z `calib="val"` drugi

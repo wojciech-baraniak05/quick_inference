@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, kalibracja]
-źródło: src/quick_inference/methods/validation.py
+źródło: src/quick_inference/validation.py
 aliases: [validation.py]
 ---
 
-# validation — `src/quick_inference/methods/validation.py`
+# validation — `src/quick_inference/validation.py`
 
 > Opis: [[Opcje wspólne#calib]]; szczegóły implementacji: [[oob#Szczegóły implementacji]]
 

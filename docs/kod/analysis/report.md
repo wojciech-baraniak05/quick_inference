@@ -11,10 +11,10 @@ i wierności (WF-06), kalibracja progów i testy statystyczne (WF-07), tabele zb
 zapisane w katalogu wyników. Metryki liczy [[evaluation]], testy [[stat_tests]].
 
 ```powershell
-python analysis/report.py
+python -m analysis.report
 ```
 ```powershell
-python analysis/report.py data/results/binary_main.parquet data/results/regression_main.parquet --target 0.98 --alpha 0.05 --eps 0.01
+python -m analysis.report data/results/binary_main.parquet data/results/regression_main.parquet --target 0.98 --alpha 0.05 --eps 0.01
 ```
 
 Bez plików: te z `data/results/{binary,multiclass,regression}_main.parquet`, które

@@ -1,10 +1,10 @@
 ---
 tags: [moduł, benchmark, zapis]
-źródło: src/quick_inference/benchmark/storage.py
+źródło: benchmark/storage.py
 aliases: [storage.py, plik wyników]
 ---
 
-# storage — `src/quick_inference/benchmark/storage.py`
+# storage — `benchmark/storage.py`
 
 Format pliku wyników: **wszystkie przebiegi w jednym pliku Parquet** (kompresja `zstd`).
 Wiersz = (przebieg, scenariusz, metoda); tylko dane surowe.

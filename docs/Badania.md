@@ -29,9 +29,9 @@ powtórzenia.
 ## Uruchomienie i podsumowanie
 
 ```powershell
-python -m quick_inference.benchmark                 # albo: ... configs/binary_config_main.toml
-python analysis/summary.py                          # domyślnie out_file z configu
-python analysis/summary.py data/results/regression.parquet 0.98 0.99   # + koszt przy tych agree_full
+python -m benchmark          # albo: ... configs/binary_config_main.toml
+python -m analysis.summary   # domyślnie out_file z configu
+python -m analysis.summary data/results/regression.parquet 0.98 0.99   # + koszt przy tych agree_full
 ```
 
 `summary.py` ([[summary]]) wypisuje średnie metryk po przebiegach (seedy × foldy) dla
@@ -51,11 +51,11 @@ Wyniki do wniosków liczy się configami `configs/*_config_main.toml` (i
   ([[Decyzje projektowe#Protokół badań: zbiory, podziały, testy]]).
 - **Wszystkie zbiory zadania**: syntetyczne z `generated/<zadanie>` i rzeczywiste
   z `real_data/<zadanie>` ([[Zbiory danych]]); najpierw
-  `python -m quick_inference.datasets.generate` i `python -m quick_inference.datasets.download`. Zbiory z `generated/sanity` nie wchodzą do testów.
+  `python -m data_generate.generate` i `python -m data_generate.download`. Zbiory z `generated/sanity` nie wchodzą do testów.
 - **Pomiar czasu**: jedna sesja dla całego pliku, bez `--resume` i z
   `skip_existing = false` (czasy metod z różnych sesji nie są porównywalne), zasilanie
   sieciowe, bez innego obciążenia komputera, `n_repeats = 4`.
-- **Raport**: `python analysis/report.py` bez argumentów czyta trzy pliki
+- **Raport**: `python -m analysis.report` bez argumentów czyta trzy pliki
   `data/results/*_main.parquet` ([[report]]).
 
 Oczekiwana moc: przy N = 16–19 zbiorach i 8 porównaniach z kontrolą najmniejsze możliwe
@@ -135,7 +135,7 @@ from summary import aggregate, summary
 f = "data/results/binary.parquet"
 raw = pd.read_parquet(f)
 m = compute_metrics(raw)                            # te same wiersze, tablice → metryki
-summary(m)                                          # to samo, co python analysis/summary.py
+summary(m)                                          # to samo, co python -m analysis.summary
 aggregate(m, by=["dataset"], mode="batch")          # mean/std po seedach
 aggregate(m, by=[], mode="online", stats="mean")    # wiersz na metodę
 
@@ -157,7 +157,7 @@ w różnych uruchomieniach (różne `date`) porównuj ostrożnie.
 
 ## Pełna analiza i raport
 
-- [[binary]] (`python analysis/binary.py`, komórki `# %%`): klasyfikacja binarna — jakość
+- [[binary]] (`python -m analysis.binary`, komórki `# %%`): klasyfikacja binarna — jakość
   (accuracy, balanced accuracy, precision/recall/F1 klasy rzadkiej, macro F1, MCC), koszt
   (drzewa na próbkę, też per klasa), zgodność z `full_voting` (ogólna, zbalansowana, na
   klasie rzadkiej), szybkość i testy z [[stat_tests]] (dwumianowy `agree ≥ pi` i McNemar
@@ -169,8 +169,8 @@ w różnych uruchomieniach (różne `date`) porównuj ostrożnie.
   i `report.md` z diagramami różnic krytycznych w `data/results/report/`:
 
   ```powershell
-  python analysis/report.py                          # binary_main, multiclass_main, regression_main
-  python analysis/report.py data/results/binary_main.parquet --target 0.98 --eq-margin 0.005
+  python -m analysis.report                          # binary_main, multiclass_main, regression_main
+  python -m analysis.report data/results/binary_main.parquet --target 0.98 --eq-margin 0.005
   ```
 
   Z `--target` progi każdej rodziny metod są najpierw kalibrowane do tej zgodności na

@@ -1,10 +1,10 @@
 ---
 tags: [moduł, dane]
-źródło: src/quick_inference/datasets/generate.py
+źródło: data_generate/generate.py
 aliases: [generate.py, generate_datasets.py]
 ---
 
-# generate — `src/quick_inference/datasets/generate.py`
+# generate — `data_generate/generate.py`
 
 Generuje syntetyczne zbiory `.parquet` do `data/generated/{binary,multiclass,regression}/`,
 małe zbiory kontrolne do `data/generated/sanity/` i opis wszystkich plików
@@ -13,7 +13,7 @@ małe zbiory kontrolne do `data/generated/sanity/` i opis wszystkich plików
 Lista zbiorów i powody podziału: [[Zbiory danych]].
 
 ```
-python -m quick_inference.datasets.generate
+python -m data_generate.generate
 ```
 
 ## Definicje zbiorów (stałe modułu)

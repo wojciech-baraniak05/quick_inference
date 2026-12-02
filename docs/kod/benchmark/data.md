@@ -1,10 +1,10 @@
 ---
 tags: [moduł, benchmark, dane]
-źródło: src/quick_inference/benchmark/data.py
+źródło: benchmark/data.py
 aliases: [data.py]
 ---
 
-# data — `src/quick_inference/benchmark/data.py`
+# data — `benchmark/data.py`
 
 Zbiory danych i trening lasu do benchmarku. `DATA_DIR` = `<repo>/data` (z [[paths]]),
 `TASKS` =

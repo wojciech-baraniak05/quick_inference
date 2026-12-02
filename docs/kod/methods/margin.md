@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, metoda]
-źródło: src/quick_inference/methods/margin.py
+źródło: src/quick_inference/margin.py
 aliases: [margin.py]
 ---
 
-# margin — `src/quick_inference/methods/margin.py`
+# margin — `src/quick_inference/margin.py`
 
 > Opis metody: [[Metoda MARGIN]]
 

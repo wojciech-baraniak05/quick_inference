@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, odniesienie]
-źródło: src/quick_inference/methods/voting.py
+źródło: src/quick_inference/voting.py
 aliases: [voting.py]
 ---
 
-# voting — `src/quick_inference/methods/voting.py`
+# voting — `src/quick_inference/voting.py`
 
 > Opis: [[Przegląd metod#Metody odniesienia]]
 

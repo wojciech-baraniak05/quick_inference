@@ -41,7 +41,7 @@ setup_windows.bat
 ```
 
 Skrypt tworzy (albo używa istniejącego) `.venv`, instaluje `requirements-dev.txt` (razem
-z pakietem `quick_inference` w trybie edytowalnym),
+z biblioteką `quick_inference` w trybie edytowalnym),
 generuje zbiory syntetyczne do `data/generated/` i pobiera zbiory UCI do `data/real_data/`
 (pomija pobieranie, gdy już są; `--force-download` pobiera ponownie; SUSY jest duży).
 
@@ -50,20 +50,20 @@ generuje zbiory syntetyczne do `data/generated/` i pobiera zbiory UCI do `data/r
 ```sh
 python -m venv .venv
 # Windows: .venv\Scripts\activate   |   Linux/macOS: source .venv/bin/activate
-pip install -r requirements-dev.txt    # pakiety + ten projekt jako pakiet edytowalny (-e .)
-python -m quick_inference.datasets.generate
-python -m quick_inference.datasets.download
+pip install -r requirements-dev.txt    # pakiety + biblioteka quick_inference jako pakiet edytowalny (-e .)
+python -m data_generate.generate
+python -m data_generate.download
 ```
 
 ## Szybki start
 
 ```sh
-python -m quick_inference.benchmark                                     # ustawienia z config.toml
-python -m quick_inference.benchmark configs/binary_config_simple.toml   # szybkie sprawdzenie
-python -m quick_inference.benchmark configs/binary_config_main.toml     # główne porównanie
-python -m quick_inference.benchmark configs/binary_config_main.toml --resume  # bez zapisanych
-python analysis/summary.py                           # metryki z pliku wyników, kontrola agree_full >= pi
-python analysis/report.py                            # raport z testami statystycznymi (*_main.parquet)
+python -m benchmark                                     # ustawienia z config.toml
+python -m benchmark configs/binary_config_simple.toml   # szybkie sprawdzenie
+python -m benchmark configs/binary_config_main.toml     # główne porównanie
+python -m benchmark configs/binary_config_main.toml --resume  # bez zapisanych
+python -m analysis.summary                              # metryki z pliku wyników, kontrola agree_full >= pi
+python -m analysis.report                               # raport z testami statystycznymi (*_main.parquet)
 ```
 
 Wyniki do wniosków liczą `configs/{binary,multiclass,regression}_config_main.toml`:
@@ -77,10 +77,19 @@ Najprostszy przykład użycia samych metod (bez benchmarku i configu): `python d
 `Glee`, `MarginEarlyStop` i `Own` (trafność, zgodność z pełnym lasem, średnia liczba drzew)
 i pokazuje predykcję jednej próbki.
 
-Kod jest pakietem `quick_inference` (`src/quick_inference/`), zainstalowanym w trybie
-edytowalnym, więc polecenia `python -m quick_inference...` działają z dowolnego katalogu,
-a ścieżki configu są liczone od bieżącego katalogu albo od katalogu głównego. Skrypty
-z `analysis/` uruchamia się z katalogu głównego albo komórkami `# %%` w VS Code.
+Biblioteka `quick_inference` (`src/quick_inference/`) zawiera tylko metody i tablice
+progów IB; zależy od numpy, scipy i scikit-learn. Można jej używać bez reszty repozytorium:
+
+```sh
+pip install .                     # albo: pip install git+<adres repozytorium>
+python -c "from quick_inference import Hyper"
+```
+
+Benchmark (`benchmark/`), skrypty danych (`data_generate/`) i analiza (`analysis/`) nie są
+instalowane: uruchamia się je z katalogu głównego repozytorium (`python -m benchmark`,
+`python -m analysis.summary`, ...). Ścieżki configu są liczone od bieżącego katalogu albo od
+katalogu głównego. Komórki `# %%` w VS Code wymagają katalogu roboczego = katalog główny
+(`"jupyter.notebookFileRoot": "${workspaceFolder}"`).
 
 Domyślny `config.toml` porównuje `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`,
 `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98` i `OWN_lam0.5_pi98_glee`
@@ -99,10 +108,10 @@ Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
 
 ## Zbiory danych i licencje
 
-- **Syntetyczne** (`data/generated/`): `quick_inference.datasets.generate` (scikit-learn), każdy zbiór
+- **Syntetyczne** (`data/generated/`): `data_generate.generate` (scikit-learn), każdy zbiór
   z własnym ziarnem wyliczonym z nazwy, więc zbiory nie dzielą wierszy; małe i kontrolne
   (`*_small`, `*_check`) w `data/generated/sanity/`.
-- **Rzeczywiste** (`data/real_data/`): `quick_inference.datasets.download` pobiera ok. 10 zbiorów na
+- **Rzeczywiste** (`data/real_data/`): `data_generate.download` pobiera ok. 10 zbiorów na
   zadanie z [UCI Machine Learning Repository](https://archive.ics.uci.edu/), wyłącznie na
   licencji [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Licencja wymaga
   podania autorów, źródła i zmian: `data/real_data/manifest.csv` (tworzony przy
@@ -133,17 +142,15 @@ config.toml                ustawienia badania (zbiory, benchmark, las, metody)
 configs/                   gotowe konfiguracje: główne porównanie (main), ablacja, szybkie (simple) i parametryczne (params)
 demo/demo.py               najprostszy przykład użycia metod
 setup_windows.bat          venv + pakiety + zbiory
-pyproject.toml             pakiet quick_inference (pip install -e .) i ustawienia pytest
-requirements.txt           pakiety benchmarku; requirements-dev.txt: + notebooki, wykresy, testy
+pyproject.toml             biblioteka quick_inference (pip install -e .) i ustawienia pytest
+requirements.txt           pakiety biblioteki i benchmarku; requirements-dev.txt: + notebooki, wykresy, testy
 data/
   generated/, real_data/   zbiory (generowane / pobierane, poza gitem)
-  tablice/                 tablice progów IB pruning (.npz)
   results/                 wyniki benchmarku (poza gitem)
-src/quick_inference/
-  methods/                 metody inferencji, moduł na metodę (biblioteka, nie zna configu)
-  benchmark/               config, pętla benchmarku (run.py), pomiar batch / online, zapis wyników
-  datasets/                generowanie i pobieranie zbiorów
-  paths.py                 katalogi danych
+src/quick_inference/       BIBLIOTEKA (instalowana): metody inferencji, moduł na metodę; nie zna configu
+  tables/                  tablice progów IB pruning (.npz), dane pakietu
+benchmark/                 config, pętla benchmarku (run.py), pomiar batch / online, zapis wyników, paths.py
+data_generate/             generowanie i pobieranie zbiorów
 analysis/                  metryki, podsumowanie, porównanie przy tej samej zgodności, raport, testy statystyczne
 tests/                     pytest
 docs/                      dokumentacja (vault Obsidiana)
