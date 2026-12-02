@@ -1,4 +1,4 @@
-# Runtime: everything the benchmark, dataset scripts and src/methods need.
+# Runtime: everything the quick_inference package (methods, benchmark, datasets) needs.
 # The pinned numpy and scipy require Python 3.12 or newer.
 numpy==2.5.4
 pandas==3.0.6

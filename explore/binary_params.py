@@ -14,18 +14,9 @@ import numpy as np
 import pandas as pd
 
 
-def find_root():
-    """Katalog repozytorium: w górę od skryptu, a w Interactive Window (bez __file__)
-    od katalogu roboczego."""
-    start = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd().resolve()
-    for p in (start, *start.parents):
-        if (p / "src" / "data_paths.py").exists():
-            return p
-    raise FileNotFoundError(f"nie znaleziono katalogu repozytorium (z src/data_paths.py) nad {start}")
+from quick_inference.paths import RESULTS_DIR, ROOT
 
-
-ROOT = find_root()
-RESULTS = Path(os.environ.get("RESULTS_DIR", ROOT / "data" / "results"))
+RESULTS = Path(os.environ.get("RESULTS_DIR", RESULTS_DIR))
 OUT = ROOT / "explore"
 
 # konfiguracje *_val uczą się na train_no_val, więc pełny las musi mieć to samo forest_data

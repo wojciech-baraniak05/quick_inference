@@ -1,5 +1,5 @@
 """Plik wyników: wszystkie przebiegi w jednym pliku Parquet (opis:
-docs/kod/benchmarking/storage.md).
+docs/kod/benchmark/storage.md).
 
 Wiersz na (przebieg, scenariusz, metoda); tylko dane surowe. Metryki liczy analysis/."""
 import json
@@ -53,7 +53,7 @@ class StoredRuns:
     """Tożsamości wierszy zapisanych w pliku wyników (bez kolumn tablicowych, więc odczyt jest
     szybki nawet dla dużego pliku): has() mówi, czy wiersz o danych ustawieniach przebiegu,
     scenariuszu i metodzie już jest, czyli czy store_runs by go zastąpił. Do pomijania
-    policzonych metod (testing.py --resume)."""
+    policzonych metod (--resume)."""
 
     def __init__(self, path: str | Path) -> None:
         path = Path(path)

@@ -1,11 +1,11 @@
 """Zapis wielu benchmarków (zbiory danych, powtórzenia) do pliku wyników
-(opis: docs/kod/benchmarking/suite.md)."""
+(opis: docs/kod/benchmark/suite.md)."""
 from pathlib import Path
 from typing import Self
 
 import pandas as pd
 
-from .benchmark import Benchmark
+from .runner import Benchmark
 from .storage import store_runs
 
 

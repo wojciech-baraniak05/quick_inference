@@ -10,8 +10,8 @@ from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
 
-from data_paths import DATA_DIR
-from methods.base import FloatArray, Forest, Task
+from ..methods.base import FloatArray, Forest, Task
+from ..paths import DATA_DIR
 
 TASKS: tuple[Task, ...] = get_args(Task)
 IntIndex = NDArray[np.intp]             # indeksy wierszy zbioru

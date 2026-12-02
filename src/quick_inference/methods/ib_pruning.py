@@ -12,8 +12,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier
 
-from data_paths import ROOT, TABLE_DIR
-
+from ..paths import ROOT, TABLE_DIR
 from .base import (BoolArray, IntArray, Multiclass, Order, SequentialPruning, check_multiclass,
                    pi_tag, stop_top, stop_top_one, top_k)
 

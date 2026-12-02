@@ -3,8 +3,8 @@
 # kolejność drzew, siła a priori own_reg) razem z wariantem bazowym każdej rodziny oraz
 # poziomy pi 0.95 / 0.98 / 0.99 (krzywa koszt - zgodność: python analysis/summary.py).
 # Metody regresyjne nie mają calib = "val", więc val_size = 0 i lasy są te same co w main.
-# Liczy się bardzo długo. Uruchomienie z src/:
-#   python testing.py ../configs/regression_config_ablation.toml
+# Liczy się bardzo długo. Uruchomienie:
+#   python -m quick_inference.benchmark configs/regression_config_ablation.toml
 # raport z katalogu głównego:
 #   python analysis/report.py data/results/regression_ablation.parquet
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.

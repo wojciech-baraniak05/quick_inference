@@ -4,8 +4,8 @@
 # pi 0.95 / 0.98 / 0.99 (krzywa koszt - zgodność i test gwarancji pi przy kilku pi).
 # Przy val_forest = "separate" las "train" jest identyczny jak w main (ten sam podział
 # i seed), więc warianty porównuje się z bazą na tych samych lasach.
-# Liczy się bardzo długo. Uruchomienie z src/:
-#   python testing.py ../configs/binary_config_ablation.toml
+# Liczy się bardzo długo. Uruchomienie:
+#   python -m quick_inference.benchmark configs/binary_config_ablation.toml
 # raport z katalogu głównego:
 #   python analysis/report.py data/results/binary_ablation.parquet
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.

@@ -2,21 +2,17 @@
 expand_params i rodziny metod według parametrów (analysis/tradeoff.py)."""
 import json
 import pickle
-import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from benchmarking import Benchmark, ForestMethods, run_columns, store_runs
-from benchmarking.storage import expand_params
-from methods import (Glee, Hyper, IBPruning, build_method, build_methods, method_params,
-                     method_type, params_json)
-from methods.base import _json_value
+from quick_inference.benchmark import Benchmark, ForestMethods, run_columns, store_runs
+from quick_inference.benchmark.storage import expand_params
+from quick_inference.methods import (Glee, Hyper, IBPruning, build_method, build_methods,
+                                     method_params, method_type, params_json)
+from quick_inference.methods.base import _json_value
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
-
-from tradeoff import at_agreement, families, family_key  # noqa: E402
+from tradeoff import at_agreement, families, family_key
 
 
 def test_params_include_defaults_and_ignore_name():
@@ -50,7 +46,7 @@ def test_results_file_has_method_type_and_params(tmp_path, binary):
     m = ForestMethods(binary.rf, X_train=binary.X_train, y_train=binary.y_train)
     m.add_method(Glee(pi=0.95, name="my_glee"))
     b = Benchmark(m, binary.X_test, binary.y_test, metadata={"dataset": "d", "seed": 1})
-    path = store_runs(tmp_path / "r.parquet", [b.run(["batch"]).release().to_frame()])
+    path = store_runs(tmp_path / "r.parquet", [b.run(["batch"]).to_frame()])
     table = pd.read_parquet(path).set_index("method")
     assert table.loc["my_glee", "method_type"] == "glee"
     assert json.loads(table.loc["my_glee", "params"])["pi"] == 0.95

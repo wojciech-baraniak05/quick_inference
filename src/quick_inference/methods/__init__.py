@@ -14,10 +14,3 @@ from .registry import (FOREST_DATA, METHOD_TYPES, ForestData, build_method, buil
                        method_type, methods_for_forest, uses_val)
 from .voting import FullVoting, SklearnRF
 
-__all__ = ["InferenceMethod", "FastTree", "FastRegTree", "FixedVoting", "SequentialPruning",
-           "SklearnRF", "FullVoting", "IBPruning", "Hyper", "Glee", "MarginEarlyStop",
-           "MarginPi", "MarginWorstCase", "Own",
-           "RegressionMethod", "SequentialRegression", "SklearnRFReg", "FullAveraging",
-           "IBRegression", "GleeRegression", "OwnRegression", "stop_ib", "generate_table",
-           "METHOD_TYPES", "build_method", "build_methods", "FOREST_DATA", "ForestData",
-           "methods_for_forest", "uses_val", "method_type", "method_params", "params_json"]

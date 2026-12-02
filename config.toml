@@ -5,7 +5,7 @@ seed = 1   # seed generowania zbiorów syntetycznych
 
 
 # ---------------------------------------------------------------------------
-# benchmark (src/testing.py)
+# benchmark (python -m quick_inference.benchmark)
 # ---------------------------------------------------------------------------
 [benchmark]
 # zadanie: "classification" (las klasyfikacyjny, metody klasyfikacyjne) albo "regression"
@@ -78,8 +78,9 @@ save_proba = true
 
 # true: metody, których wiersze z tymi samymi ustawieniami przebiegu już są w out_file, nie są
 # liczone ponownie, a las bez niczego do policzenia nie jest trenowany (to samo daje
-# python testing.py <config> --resume). Czasy doliczonych metod pochodzą wtedy z innej sesji
-# niż zapisane, więc do końcowych pomiarów czasu lepiej liczyć wszystko od nowa
+# python -m quick_inference.benchmark <config> --resume). Czasy doliczonych metod pochodzą
+# wtedy z innej sesji niż zapisane, więc do końcowych pomiarów czasu lepiej liczyć wszystko
+# od nowa
 skip_existing = false
 
 

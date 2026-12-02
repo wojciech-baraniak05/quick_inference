@@ -1,7 +1,7 @@
 # Szybkie sprawdzenie regresji: jeden zbiór (reg_check), jeden seed, każda metoda regresyjna
 # w wariancie podstawowym. Do sprawdzenia, czy wszystko się liczy po zmianach w kodzie, nie do
-# wniosków. Wyniki w osobnym pliku. Uruchomienie z src/:
-#   python testing.py ../configs/regression_config_simple.toml
+# wniosków. Wyniki w osobnym pliku. Uruchomienie:
+#   python -m quick_inference.benchmark configs/regression_config_simple.toml
 # podsumowanie z katalogu głównego:
 #   python analysis/summary.py data/results/regression_simple.parquet
 # Główne porównanie metod: configs/regression_config_main.toml, warianty:

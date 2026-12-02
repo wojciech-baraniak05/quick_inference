@@ -3,8 +3,8 @@
 # zbiory: binary_check, hard_nonlinear (głosy bliskie remisu) i imbalanced (6% klasy rzadkiej),
 # pi = 0.98 wszędzie, każdy wariant w trzech kolejnościach drzew (fixed / _shuf / _rand).
 # 77 metod, 3 seedy; zmierzone ok. 8 min na seed, ok. 24 min całość.
-# Uruchomienie z src/:
-#   python testing.py ../configs/binary_config_params.toml
+# Uruchomienie:
+#   python -m quick_inference.benchmark configs/binary_config_params.toml
 # podsumowanie z katalogu głównego:
 #   python analysis/summary.py data/results/binary_params.parquet
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.

@@ -43,11 +43,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+import evaluation as ev
+import stat_tests as st
 
-import evaluation as ev  # noqa: E402  (dokłada src do sys.path)
-import stat_tests as st  # noqa: E402
-from data_paths import REPORT_DIR, RESULTS_DIR  # noqa: E402
+from quick_inference.paths import REPORT_DIR, RESULTS_DIR
 
 DEFAULT_OUT = REPORT_DIR
 # główne porównanie (configs/*_config_main.toml); brakujące pliki są pomijane

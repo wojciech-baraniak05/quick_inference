@@ -2,8 +2,8 @@
 regression}/ i zapisuje ich pochodzenie oraz wprowadzone zmiany w data/real_data/manifest.csv
 (licencja CC BY 4.0 wymaga podania autorów i zmian).
 
-    python src/data_generate/data_download_real.py                      # brakujące zbiory
-    python src/data_generate/data_download_real.py --only adult,susy --force
+    python -m quick_inference.datasets.download                      # brakujące zbiory
+    python -m quick_inference.datasets.download --only adult,susy --force
 
 Zbiór jest pomijany, gdy jego plik .parquet istnieje i ma wiersz w manifeście; --force pobiera
 go ponownie. Lista zbiorów i ich przygotowanie: REGISTRY; wspólne przygotowanie: prepare."""
@@ -17,16 +17,16 @@ import urllib.request
 import zipfile
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from config import SEED  # noqa: E402
-from data_paths import REAL_DIR as DATA_DIR  # noqa: E402
+from ..benchmark.config import config_seed
+from ..paths import REAL_DIR as DATA_DIR
+
+SEED = config_seed()          # seed z config.toml w katalogu głównym
 
 UCI = "https://archive.ics.uci.edu/static/public"
 UCI_API = "https://archive.ics.uci.edu/api/dataset?id="

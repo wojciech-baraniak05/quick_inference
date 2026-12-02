@@ -1,11 +1,10 @@
 """Generuje syntetyczne zbiory danych (.parquet) do data/generated/ i ich opis
-data/generated/manifest.csv.
+data/generated/manifest.csv:  python -m quick_inference.datasets.generate
 
 Każdy zbiór ma własne ziarno (dataset_seed): zbiory o tych samych parametrach, np.
 noisy_labels i outliers, nie dzielą wierszy, a dodanie zbioru nie zmienia pozostałych. Małe
 zbiory kontrolne (SANITY) trafiają do data/generated/sanity/, poza foldery zadań."""
 import json
-import sys
 import zlib
 from collections.abc import Callable
 from pathlib import Path
@@ -15,9 +14,10 @@ import numpy as np
 import pandas as pd
 from sklearn.datasets import make_classification, make_friedman1, make_regression
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from config import SEED  # noqa: E402
-from data_paths import GENERATED_DIR as DATA_DIR  # noqa: E402
+from ..benchmark.config import config_seed
+from ..paths import GENERATED_DIR as DATA_DIR
+
+SEED = config_seed()          # seed z config.toml w katalogu głównym
 
 Params = dict[str, Any]         # argumenty generatora scikit-learn dla jednego zbioru
 

@@ -2,8 +2,8 @@
 # i rzeczywiste z UCI, docs/Zbiory danych.md), 2x5 walidacja krzyżowa (KFold, bez
 # stratyfikacji) i po jednej metodzie z każdej rodziny (warianty:
 # configs/regression_config_ablation.toml).
-# Liczy się długo. Uruchomienie z src/:
-#   python testing.py ../configs/regression_config_main.toml
+# Liczy się długo. Uruchomienie:
+#   python -m quick_inference.benchmark configs/regression_config_main.toml
 # raport z testami z katalogu głównego:
 #   python analysis/report.py data/results/regression_main.parquet
 # Do końcowych pomiarów czasu: jedna sesja, bez --resume (docs/Badania.md).

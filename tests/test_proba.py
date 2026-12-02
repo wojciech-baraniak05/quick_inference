@@ -1,23 +1,20 @@
 """Rozkład głosów odpytanych drzew (predict_proba_batch, predict_proba_one, w benchmarku
 z głosów mierzonego wywołania predict_votes_*): zgodność z twardymi predykcjami, liczenie
 poza pomiarem czasu, zapis w pliku wyników i average precision w analizie."""
-import sys
 import time
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 from sklearn.metrics import average_precision_score
 
-from benchmarking import Benchmark, ForestMethods, proba_matrix, run_columns, store_runs
-from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
-                     MarginWorstCase, Own)
-from methods.base import FixedVoting
+from quick_inference.benchmark import (Benchmark, ForestMethods, proba_matrix, run_columns,
+                                       store_runs)
+from quick_inference.methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
+                                     MarginWorstCase, Own)
+from quick_inference.methods.base import FixedVoting
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
-
-import evaluation as ev  # noqa: E402
+import evaluation as ev
 
 
 def methods_for(case):
@@ -72,11 +69,11 @@ def test_proba_one_replays_predict_one(case_name, request):
 
 def test_sklearn_rf_proba_is_predict_proba(binary):
     m = ForestMethods(binary.rf)
-    m.run(binary.X_test, "batch", proba=True)
-    np.testing.assert_allclose(m.proba["batch"][m.index("rf_sklearn")],
+    P = m.run(binary.X_test, "batch", proba=True).proba
+    np.testing.assert_allclose(P[m.index("rf_sklearn")],
                                binary.rf.predict_proba(binary.X_test), rtol=1e-6)
-    m.run(binary.X_test[:10], "online", proba=True)
-    np.testing.assert_allclose(m.proba["online"][m.index("rf_sklearn")],
+    P = m.run(binary.X_test[:10], "online", proba=True).proba
+    np.testing.assert_allclose(P[m.index("rf_sklearn")],
                                binary.rf.predict_proba(binary.X_test[:10]), rtol=1e-6)
 
 
@@ -99,12 +96,12 @@ class SlowProba(FixedVoting):
 
 def test_proba_is_computed_outside_the_timed_run(binary):
     m = ForestMethods(binary.rf, methods=[FullVoting(), SlowProba()])
-    _, _, times = m.run(binary.X_test, "batch", n_repeats=2, proba=True)
-    assert times[1] < 0.15
-    assert m.proba["batch"].shape == (2, len(binary.X_test), 2)
-    _, _, times = m.run(binary.X_test[:10], "online", n_repeats=2, proba=True)
-    assert times[1] < 0.15
-    assert m.proba["online"].shape == (2, 10, 2)
+    res = m.run(binary.X_test, "batch", n_repeats=2, proba=True)
+    assert res.times[1] < 0.15
+    assert res.proba.shape == (2, len(binary.X_test), 2)
+    res = m.run(binary.X_test[:10], "online", n_repeats=2, proba=True)
+    assert res.times[1] < 0.15
+    assert res.proba.shape == (2, 10, 2)
 
 
 @pytest.mark.parametrize("mode", ["batch", "online"])
@@ -117,7 +114,7 @@ def test_benchmark_proba_equals_predict_proba(three, mode):
     for method in methods:
         m.add_method(method)
     X = three.X_test if mode == "batch" else three.X_test[:25]
-    m.run(X, mode, proba=True)
+    P = m.run(X, mode, proba=True).proba
     for i, method in enumerate(m.methods):
         if getattr(method, "order", "fixed") == "random":
             continue                            # kolejność zależy od stanu generatora
@@ -125,7 +122,7 @@ def test_benchmark_proba_equals_predict_proba(three, mode):
             ref = method.predict_proba_batch(X)
         else:
             ref = np.stack([method.predict_proba_one(x[None, :]) for x in X])
-        np.testing.assert_array_equal(m.proba[mode][i], ref.astype(np.float32),
+        np.testing.assert_array_equal(P[i], ref.astype(np.float32),
                                       err_msg=method.name)
 
 
@@ -134,8 +131,8 @@ def test_random_order_proba_uses_the_last_timed_permutations(three, mode):
     method = Glee(pi=0.9)                       # order="random": nowa permutacja co wywołanie
     m = ForestMethods(three.rf, methods=[FullVoting(), method])
     X = three.X_test if mode == "batch" else three.X_test[:30]
-    Y, N, _ = m.run(X, mode, n_repeats=3, proba=True)   # sprawdza też argmax
-    P = m.proba[mode][1]
+    Y, N, _, P = m.run(X, mode, n_repeats=3, proba=True)    # sprawdza też argmax
+    P = P[1]
     np.testing.assert_allclose(P * N[1][:, None], np.round(P * N[1][:, None]), atol=1e-4)
     # stan generatora po przebiegu taki jak bez rozkładu głosów: rozkład nie losuje
     # (ForestMethods.run i tak cofa generator przed każdym pomiarem, reset_rng)
@@ -146,13 +143,9 @@ def test_random_order_proba_uses_the_last_timed_permutations(three, mode):
 
 def test_proba_only_for_classification(binary, regression):
     m = ForestMethods(binary.rf)
-    m.run(binary.X_test[:10], "online", proba=True)
-    assert m.proba["online"].shape == (2, 10, 2)
-    m.run(binary.X_test[:10], "online")
-    assert "online" not in m.proba
-    r = ForestMethods(regression.rf)
-    r.run(regression.X_test, "batch", proba=True)
-    assert r.proba == {}
+    assert m.run(binary.X_test[:10], "online", proba=True).proba.shape == (2, 10, 2)
+    assert m.run(binary.X_test[:10], "online").proba is None
+    assert ForestMethods(regression.rf).run(regression.X_test, "batch", proba=True).proba is None
 
 
 def test_results_file_roundtrip_with_proba(tmp_path, three):
@@ -197,7 +190,7 @@ def test_run_metrics_uses_votes_for_average_precision(tmp_path, three):
     batch = met[met["mode"] == "batch"].set_index("method")
     assert (batch["ap_source"] == "votes").all()
     assert (met.loc[met["mode"] == "online", "ap_source"] == "votes").all()
-    P = m.proba["batch"][0]
+    P = b.results["batch"].proba[0]
     onehot = (three.y_test[:, None] == three.rf.classes_[None, :])
     assert batch.loc["full_voting", "avg_precision"] == pytest.approx(
         average_precision_score(onehot, P, average="macro"))
