@@ -8,7 +8,7 @@ aliases: [Pułapki]
 1. **Zadanie ustawia się ręcznie.** `benchmark.task` decyduje, czy powstaje
    `RandomForestClassifier`, czy `RandomForestRegressor`; kod nie zgaduje tego z danych.
    Zbiór regresyjny przy `task = "classification"` zrobi z każdej unikalnej wartości
-   `target` osobną klasę. Jeden przebieg `testing.py` to jedno zadanie.
+   `target` osobną klasę. Jedno uruchomienie benchmarku to jedno zadanie.
 
 2. **Liczba klas a tablice IB / HYPER.** Rekurencja odwiedza rzędu `C(T+l, l)` stanów:
 

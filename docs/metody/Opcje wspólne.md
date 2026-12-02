@@ -116,4 +116,4 @@ Domyślna nazwa składa się z przedrostka metody, poziomu i przyrostków opcji,
 - [[base#stop_top]] — reguła lidera i `k − 1` rywali (IB, GLEE: [[base#stop_pair]])
 - [[hyper#topk_prior]], [[hyper#subset_priors]] — a priori HYPER / OWN dla `multiclass = k`
 - [[oob]], [[validation]] — dane kalibracyjne
-- [[registry#methods_for_forest]] — podział metod między lasy
+- [[methods#methods_for_forest]] — podział metod między lasy

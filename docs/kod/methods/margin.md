@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, metoda]
-źródło: src/methods/margin.py
+źródło: src/quick_inference/margin.py
 aliases: [margin.py]
 ---
 
-# margin — `src/methods/margin.py`
+# margin — `src/quick_inference/margin.py`
 
 > Opis metody: [[Metoda MARGIN]]
 
@@ -234,7 +234,7 @@ próbkę głosowały (ok. 37% lasu), a nie przez `N`.
 `MarginEarlyStop(calib="val")` kalibruje się zamiast tego na zbiorze walidacyjnym
 (`val_predictions`, [[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]), bliżej artykułu: głosują wszystkie drzewa, `pred` nie ma
 wartości `-1`, a margines jest dzielony przez `T`. Zbiór testowy też zostaje cały, bo
-zbiór walidacyjny pochodzi z danych uczących ([[forest_methods#ForestMethods — metody jednego lasu|forest_methods: ForestMethods — metody jednego lasu]]). Nazwa: `MARGIN_k0_val`.
+zbiór walidacyjny pochodzi z danych uczących ([[runner#ForestMethods — metody jednego lasu|runner: ForestMethods — metody jednego lasu]]). Nazwa: `MARGIN_k0_val`.
 
 Funkcja zwraca `(pred, y)`:
 

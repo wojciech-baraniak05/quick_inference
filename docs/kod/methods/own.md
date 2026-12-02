@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, metoda, własne]
-źródło: src/methods/own.py
+źródło: src/quick_inference/own.py
 aliases: [own.py]
 ---
 
-# own — `src/methods/own.py`
+# own — `src/quick_inference/own.py`
 
 > Opis metody: [[Metoda własna OWN]]
 

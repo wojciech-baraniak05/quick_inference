@@ -9,10 +9,9 @@ import pandas as pd
 from sklearn.metrics import (accuracy_score, f1_score, mean_absolute_error, precision_score,
                              r2_score, recall_score, root_mean_squared_error)
 
-import paths  # noqa: F401  (src na sys.path)
-from benchmarking import ARRAY_COLS, INDEX_COLS, PROBA_COLS, run_columns
-from methods import FullAveraging, FullVoting, SklearnRF
-from methods.base import FloatArray, IntArray, Labels
+from benchmark import ARRAY_COLS, INDEX_COLS, PROBA_COLS, run_columns
+from quick_inference import FullAveraging, FullVoting, SklearnRF
+from quick_inference.base import FloatArray, IntArray, Labels
 
 REF_RF = SklearnRF.name
 REF_FULL = FullVoting.name                      # w regresji: REF_FULL_REG
@@ -85,7 +84,7 @@ def compute_metrics(raw: pd.DataFrame) -> pd.DataFrame:
     """Metryki dla tabeli z pliku wyników: te same wiersze, tablice zamienione na metryki.
 
     Potrzebne kolumny: method, mode, time_s, T, task, y_true, y_pred, n_used (w regresji też
-    delta). Przebiegi rozróżniają kolumny przebiegu (benchmarking.run_columns), więc najlepiej
+    delta). Przebiegi rozróżniają kolumny przebiegu (benchmark.run_columns), więc najlepiej
     podać całą tabelę. Można ją zawęzić do części zbiorów, seedów albo scenariuszy, ale nie
     metod: bez wiersza full_voting metody tracą kolumny agree_full i speedup_vs_full."""
     missing = [c for c in ["method", "mode", "time_s", "T", "task", *ARRAY_COLS]

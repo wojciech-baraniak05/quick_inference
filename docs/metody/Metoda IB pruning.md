@@ -29,7 +29,7 @@ głos trafia do klasy `i` z prawdopodobieństwem
 1. Offline (raz dla `T`, `l`, `pi`): rekurencja liczy dla każdego układu głosów
    prawdopodobieństwo, że lider ściśle wygra pełne głosowanie, i zapisuje **próg** —
    najmniejszą liczbę głosów lidera, od której to prawdopodobieństwo ≥ `pi`.
-   Wynik: plik `data/tablice/T{T}_L{l}_pi{pi·100}.npz`.
+   Wynik: plik `src/quick_inference/tables/T{T}_L{l}_pi{pi·100}.npz`.
 2. `fit`: wczytanie tablicy pasującej do lasu (`T` drzew, `l` klas).
 3. Predykcja: drzewo po drzewie; po każdym głosie sortujemy głosy malejąco i przerywamy,
    gdy `t_1 ≥ threshold[t_2, …, t_l]`.
@@ -70,7 +70,7 @@ głosie przeciw trzeba 7 za itd.
 ```toml
 [[methods]]
 type = "ib_pruning"
-pi = 0.98                  # → data/tablice/T501_L2_pi98.npz dla lasu 501 drzew, 2 klasy
+pi = 0.98                  # → src/quick_inference/tables/T501_L2_pi98.npz dla lasu 501 drzew, 2 klasy
 # multiclass = 2           # zbiory z 4+ klasami (albo 3: tablica T501_L3)
 ```
 

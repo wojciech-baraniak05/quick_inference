@@ -8,10 +8,10 @@ fold = 0). Domyślnie pracuje na małym pliku testowym (binary_test.parquet, two
 pliku w komórce 1); pełna analiza po ustawieniu RESULTS_FILE = FULL_FILE. Testy statystyczne
 pochodzą z stat_tests.py (te same co w report.py).
 
-Uruchomienie: komórkami (# %%) w VS Code albo całość z katalogu głównego:
-    python analysis/binary.py
+Uruchomienie: komórkami (# %%) w VS Code (katalog roboczy = katalog główny repozytorium)
+albo całość z katalogu głównego:
+    python -m analysis.binary
 """
-import sys
 from itertools import combinations
 from pathlib import Path
 
@@ -19,6 +19,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+from analysis import stat_tests as st
+from analysis.metrics import REF_FULL, REF_RF, compute_metrics
+from benchmark import run_columns
+from benchmark.paths import RESULTS_DIR
 
 try:
     from IPython.display import display
@@ -26,29 +30,6 @@ except ImportError:                                 # bez IPython: zwykły wydru
     def display(obj: object) -> None:
         print(obj.to_string() if isinstance(obj, pd.DataFrame) else obj)
 
-
-def _find_root() -> Path:
-    """Katalog główny repozytorium (ten z analysis/metrics.py): od pliku, a w Interactive
-    Window, gdzie __file__ bywa nieustawione, od katalogu roboczego w górę."""
-    starts = [Path(__file__).resolve().parent] if "__file__" in globals() else []
-    starts.append(Path.cwd().resolve())
-    for start in starts:
-        for p in (start, *start.parents):
-            if (p / "analysis" / "metrics.py").exists() and (p / "src").is_dir():
-                return p
-    raise FileNotFoundError("repository root (directory with analysis/ and src/) not found")
-
-
-ROOT = _find_root()
-# analysis/ (metrics, tradeoff) i src (benchmarking, methods) na początek ścieżki
-for _p in (ROOT / "src", ROOT / "analysis"):
-    if str(_p) not in sys.path:
-        sys.path.insert(0, str(_p))
-
-import stat_tests as st  # noqa: E402
-from benchmarking import run_columns  # noqa: E402
-from data_paths import RESULTS_DIR  # noqa: E402
-from metrics import REF_FULL, REF_RF, compute_metrics  # noqa: E402
 
 # binary_main.parquet (configs/binary_config_main.toml), a bez niego starszy binary_full
 FULL_FILE = next((p for p in (RESULTS_DIR / "binary_main.parquet",

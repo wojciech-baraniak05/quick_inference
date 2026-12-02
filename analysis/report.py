@@ -3,7 +3,7 @@ i wierności (WF-06), kalibracja progów i testy statystyczne (WF-07) oraz tabel
 zapisane w katalogu wyników.
 
 Uruchomienie z katalogu głównego repozytorium:
-    python analysis/report.py [pliki.parquet ...] [--out DIR] [--alpha 0.05] [--eps 0.01]
+    python -m analysis.report [pliki.parquet ...] [--out DIR] [--alpha 0.05] [--eps 0.01]
                               [--target 0.98] [--val-frac 0.5] [--speed-mode online]
                               [--eq-margin 0.005]
 Bez plików: data/results/{binary,multiclass,regression}_main.parquet (te, które istnieją).
@@ -43,11 +43,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import evaluation as ev  # noqa: E402  (dokłada src do sys.path)
-import stat_tests as st  # noqa: E402
-from data_paths import REPORT_DIR, RESULTS_DIR  # noqa: E402
+from analysis import evaluation as ev
+from analysis import stat_tests as st
+from benchmark.paths import REPORT_DIR, RESULTS_DIR
 
 DEFAULT_OUT = REPORT_DIR
 # główne porównanie (configs/*_config_main.toml); brakujące pliki są pomijane

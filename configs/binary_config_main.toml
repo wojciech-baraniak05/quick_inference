@@ -3,10 +3,10 @@
 # jednej metodzie z każdej rodziny (warianty: configs/binary_config_ablation.toml).
 # Każda próbka jest w teście dokładnie raz na seed, więc McNemar i test gwarancji pi liczą
 # się na całym zbiorze bez powtórzeń próbek; testy między metodami mają N = liczba zbiorów.
-# Liczy się długo. Uruchomienie z src/:
-#   python testing.py ../configs/binary_config_main.toml
+# Liczy się długo. Uruchomienie:
+#   python -m benchmark configs/binary_config_main.toml
 # raport z testami z katalogu głównego:
-#   python analysis/report.py data/results/binary_main.parquet
+#   python -m analysis.report data/results/binary_main.parquet
 # Do końcowych pomiarów czasu: jedna sesja, bez --resume (docs/Badania.md).
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 

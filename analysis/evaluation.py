@@ -17,21 +17,16 @@ benchmark przy save_proba = true; liczona poza pomiarem czasu i używana tylko t
 metryk). Gdy pliku jej nie ma (starsze wyniki; do 2026-11-28 także scenariusz online), AP
 liczona jest z twardych predykcji (wynik 0/1 dla klasy): AP = R * P + (1 - R) * częstość klasy. Kolumna ap_source
 mówi, które źródło użyto; avg_precision_hard jest zawsze."""
-import sys
 import zlib
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from paths import ROOT  # noqa: E402  (też: src na sys.path)
-from metrics import REF_FULL, REF_FULL_REG, REF_RF  # noqa: E402
-from tradeoff import families  # noqa: E402
-from benchmarking import ARRAY_COLS, INDEX_COLS, proba_matrix, run_columns  # noqa: E402
+from analysis.metrics import REF_FULL, REF_FULL_REG, REF_RF
+from analysis.tradeoff import families
+from benchmark import ARRAY_COLS, INDEX_COLS, proba_matrix, run_columns
+from benchmark.paths import ROOT
 
 REFS = (REF_RF, REF_FULL, REF_FULL_REG)
 GROUPS = ("binary", "multiclass", "regression")

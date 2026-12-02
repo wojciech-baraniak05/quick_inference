@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, metoda]
-źródło: src/methods/glee.py
+źródło: src/quick_inference/glee.py
 aliases: [glee.py]
 ---
 
-# glee — `src/methods/glee.py`
+# glee — `src/quick_inference/glee.py`
 
 > Opis metody: [[Metoda GLEE]]
 

@@ -5,7 +5,9 @@ tags: [index, testy]
 
 # Testy — `tests/`
 
-Uruchomienie (konfiguracja w `pytest.ini`):
+Uruchomienie z katalogu głównego (konfiguracja w `pyproject.toml`,
+`[tool.pytest.ini_options]`; katalog główny (`benchmark`, `data_generate`, `analysis`)
+i `src/` są na ścieżce, więc testy działają też bez `pip install -e .`):
 
 ```powershell
 python -m pytest
@@ -19,10 +21,13 @@ python -m pytest --cov
 
 Stan na 29.11.2026 (164 przypadki testowe ze 110 funkcji, ok. 19 s): **71%** całego kodu,
 **92%** biblioteki (`src/methods`, `src/benchmarking`, `analysis/` bez skryptów `binary.py`
-i `summary.py`, `src/config.py`), **94%** samych metod. Od 1.12.2026 `analysis/`
+i `summary.py`, `src/config.py`; nazwy sprzed przeniesienia do pakietu
+`quick_inference`), **94%** samych metod. Od 1.12.2026 `analysis/`
 (skrypty badawcze) nie jest testowane ani mierzone, poza `metrics` i `tradeoff`
-w `test_pipeline.py`; `tests/test_analysis_report.py` usunięto. Bez testów: skrypt
-`src/testing.py`. `src/data_generate/` testuje `tests/test_data_generate.py` (bez sieci).
+w `test_pipeline.py`; `tests/test_analysis_report.py` usunięto. Bez testów: pętla
+benchmarku [[run]] (jej części sprawdza porównanie wyników przed i po zmianie,
+[[Decyzje projektowe#Pakiet quick_inference]]). `data_generate` testuje
+`tests/test_data_generate.py` (bez sieci).
 Szczegóły: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
 
 ## conftest.py — wspólne dane i pomocnicze
@@ -124,13 +129,13 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   seed, train ∩ test = ∅, proporcje klas w foldzie, `test_idx` nieposortowane,
   determinizm dla seeda; podział train/test stratyfikowany (±1 próbka); `can_stratify`;
   `val_split` w części uczącej (`val_size` całego zbioru, stratyfikowany).
-- **[[registry]]**: wybór zadania i duplikaty nazw; `methods_for_forest` dzieli po
-  `calib` i zostawia odniesienia; wszystkie configi z repo się budują i przechodzą
-  walidację `config.py`.
-- **[[forest_methods]]**: wyniki `order = "random"` (GLEE, IB, `ib_reg`) nie zależą od
+- **[[registry]]** i **[[methods]]** (benchmark): wybór zadania i duplikaty nazw;
+  `methods_for_forest` dzieli po `calib` i zostawia odniesienia; wszystkie configi z repo się budują i przechodzą
+  walidację [[config#load_config]].
+- **[[runner]]**: wyniki `order = "random"` (GLEE, IB, `ib_reg`) nie zależą od
   `n_repeats` ani od wcześniejszego scenariusza ([[base#reset_rng]]); `reset_rng` powtarza
   pierwsze losowania po `fit`, także przy `seed = None`.
-- **[[benchmark]]**: układ `to_frame` i `release`; `test_idx` (`int32`) zgodne z `y_true`
+- **[[runner]]**: układ `to_frame` i `release`; `test_idx` (`int32`) zgodne z `y_true`
   w batch i online, poza tożsamością przebiegu, błąd przy złej długości.
 - **[[storage]]**: `store_runs` zastępuje tylko policzone metody i dopisuje inne
   ustawienia; przy kilku ramkach w jednym wywołaniu wygrywa późniejsza; brakująca kolumna
@@ -152,7 +157,7 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   klasyfikacyjnych (IB, HYPER, GLEE, MARGIN, MARGINPI, MARGINWC, OWN): argmax = twarda
   predykcja, suma głosów = `n_used`; `predict_proba_one` odtwarza przebieg `predict_one`;
   `rf_sklearn` = `rf.predict_proba` (batch i online).
-- **[[forest_methods]]**: rozkład liczony poza pomiarem czasu z głosów mierzonego
+- **[[runner]]**: rozkład liczony poza pomiarem czasu z głosów mierzonego
   wywołania, bez drugiego przebiegu (`predict_proba_*` nie są wołane); równy co do bitu
   `predict_proba_*` (także `rf_sklearn` i GLEE z soft votingiem); przy `order = "random"`
   dotyczy permutacji z ostatniego mierzonego powtórzenia (batch i online); tylko
@@ -162,9 +167,9 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   AP z rozkładu głosów.
 
 ## test_data_generate.py — zbiory danych (bez sieci)
-- **[[generate_datasets]]**: `dataset_seed` stały dla nazwy i różny dla wszystkich zbiorów
+- **[[generate]]**: `dataset_seed` stały dla nazwy i różny dla wszystkich zbiorów
   generatora; zbiory kontrolne (`SANITY`) poza folderami zadań.
-- **[[data_download_real]]**: rejestr (29 unikalnych nazw: 11 / 8 / 10 na zadanie, DOI UCI);
+- **[[download]]**: rejestr (29 unikalnych nazw: 11 / 8 / 10 na zadanie, DOI UCI);
   `prepare` na małej ramce: usuwanie kolumn i normalizacja etykiet, kodowanie klas
   `0..l−1` w porządku rosnącym, usuwanie klas < 100 wierszy, `bool` → `int`, przycięcie
   warstwowe (proporcje klas), NaN w cechach liczbowych usuwa wiersz, a w kategorycznych

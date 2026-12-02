@@ -1,7 +1,7 @@
 """Podsumowanie pliku wyników: średnie po seedach (i foldach), sprawdzenie agree_full >= pi i koszt
 metod przy tej samej zgodności (tradeoff.py).
 
-Uruchomienie z katalogu głównego:  python analysis/summary.py [plik.parquet] [zgodność ...]
+Uruchomienie z katalogu głównego:  python -m analysis.summary [plik.parquet] [zgodność ...]
 (domyślnie out_file z config.toml i zgodności równe poziomom pi z pliku).
 Opis: docs/kod/analysis/summary.md."""
 import sys
@@ -9,13 +9,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import paths  # noqa: E402, F401  (src na sys.path)
-from benchmarking import run_columns  # noqa: E402
-from metrics import compute_metrics  # noqa: E402
-from tradeoff import at_agreement  # noqa: E402
+from analysis.metrics import compute_metrics
+from analysis.tradeoff import at_agreement
+from benchmark import load_config, run_columns
+from benchmark.paths import DATA_DIR
 
 # kolumny jakości zależą od zadania; summary() pokazuje te, które są w wynikach
 SUMMARY_COLS = ["accuracy", "f1", "mae", "rmse", "r2", "agree_rf", "agree_full", "mad_full",
@@ -114,6 +111,4 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         main(sys.argv[1], [float(a) for a in sys.argv[2:]])
     else:
-        import config as cfg
-        from benchmarking import DATA_DIR
-        main(DATA_DIR / cfg.OUT_FILE)
+        main(DATA_DIR / load_config().out_file)

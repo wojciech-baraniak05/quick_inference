@@ -41,17 +41,17 @@ Pełna lista z liczbami wierszy, cech i klas, licencjami (CC BY 4.0) i opisem zm
 
 | Folder | Zawartość |
 |---|---|
-| `generated/binary`, `generated/multiclass`, `generated/regression` | syntetyczne ([[generate_datasets]]), każdy z własnym ziarnem wyliczonym z nazwy i `seed` z configu, więc zbiory nie dzielą wierszy |
+| `generated/binary`, `generated/multiclass`, `generated/regression` | syntetyczne ([[generate]]), każdy z własnym ziarnem wyliczonym z nazwy i `seed` z configu, więc zbiory nie dzielą wierszy |
 | `generated/sanity` | małe i kontrolne (`*_small`, `*_check`): do szybkich sprawdzeń i configów `simple` / `params`, nie do testów statystycznych |
-| `real_data/binary`, `real_data/multiclass`, `real_data/regression` | rzeczywiste z UCI ([[data_download_real]]), najwyżej 100 000 wierszy (przycięte losowo, w klasyfikacji ze stratyfikacją), klasy zakodowane jako `0..l−1`, klasy < 100 wierszy usunięte; `manifest.csv` obok z atrybucją |
+| `real_data/binary`, `real_data/multiclass`, `real_data/regression` | rzeczywiste z UCI ([[download]]), najwyżej 100 000 wierszy (przycięte losowo, w klasyfikacji ze stratyfikacją), klasy zakodowane jako `0..l−1`, klasy < 100 wierszy usunięte; `manifest.csv` obok z atrybucją |
 
 Liczba klas jest istotna dla IB i HYPER ([[Ograniczenia]]). Katalogi danych
-(`data/generated`, `data/real_data`, `data/results`, `data/tablice`) są zdefiniowane
-w jednym miejscu: [[data_paths]].
+(`data/generated`, `data/real_data`, `data/results`, `src/quick_inference/tables`) są zdefiniowane
+w jednym miejscu: [[paths]].
 
 ## Tablice progów
 
-Plik `data/tablice/T{T}_L{l}_pi{pi·100}.npz` ([[Metoda IB pruning]]):
+Plik `src/quick_inference/tables/T{T}_L{l}_pi{pi·100}.npz` ([[Metoda IB pruning]]):
 
 | Klucz | Kształt / typ | Znaczenie |
 |---|---|---|
@@ -67,12 +67,16 @@ do pudełka, więc działają bez przeliczania. Typ to
 najmniejszy typ całkowity mieszczący `T+1`. Klucz `prog` (a nie `threshold`) został ze
 starszej wersji, żeby pasowały istniejące pliki.
 
-Generowanie (z `src/`):
+Generowanie:
 
 ```python
-from methods import generate_table
-generate_table(T=501, l=2, pi=0.95)       # → data/tablice/T501_L2_pi95.npz
+from quick_inference import generate_table
+generate_table(T=501, l=2, pi=0.95)       # → src/quick_inference/tables/T501_L2_pi95.npz
+generate_table(T=501, l=2, pi=0.95, out_dir="moje_tablice")   # inny katalog
 ```
+
+Tablice są danymi pakietu `quick_inference`, więc instalacja biblioteki (także zwykła,
+nie edytowalna) je zawiera.
 
 Czasy: `T=501, l=2` ok. 0,2 s; `T=501, l=3` ok. 83 s. `T` musi być równe `n_estimators`
 lasu, a `l` liczbie klas, inaczej `IBPruning.fit` zgłasza błąd. W repozytorium są

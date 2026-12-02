@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, regresja]
-źródło: src/methods/calibration.py
+źródło: src/quick_inference/calibration.py
 aliases: [calibration.py]
 ---
 
-# calibration — `src/methods/calibration.py`
+# calibration — `src/quick_inference/calibration.py`
 
 > Opis: [[Metody regresyjne]] (kalibracja `pi_adj`)
 

@@ -1,10 +1,10 @@
 ---
 tags: [moduł, methods, metoda]
-źródło: src/methods/ib_pruning.py
+źródło: src/quick_inference/ib_pruning.py
 aliases: [ib_pruning.py]
 ---
 
-# ib_pruning — `src/methods/ib_pruning.py`
+# ib_pruning — `src/quick_inference/ib_pruning.py`
 
 > Opis metody: [[Metoda IB pruning]]
 
@@ -13,15 +13,18 @@ IEEE TPAMI 2009) oraz generowanie tablic progów stopu. Model: głosy drzew jak 
 z **urny Polyi** z jednostajnym a priori — stop, gdy klasa prowadząca wygra pełne
 głosowanie z prawdopodobieństwem ≥ `pi`.
 
-Tablice są liczone raz i zapisywane do `data/tablice/T{T}_L{l}_pi{pi}.npz` (`TABLE_DIR` z [[data_paths]]).
+Tablice są liczone raz i zapisywane do `src/quick_inference/tables/T{T}_L{l}_pi{pi}.npz`
+(`TABLE_DIR`, stała modułu). Są danymi pakietu (`package-data` w `pyproject.toml`), więc
+instalacja biblioteki zawiera je razem z kodem.
 
 ## Funkcje
 
 ### table_path
 ```python
-def table_path(T, l, pi) -> Path
+def table_path(T, l, pi, table_dir=None) -> Path
 ```
-`TABLE_DIR / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"` (patrz [[base#pi_tag]]).
+`table_dir / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"` (patrz [[base#pi_tag]]); domyślnie
+`table_dir = TABLE_DIR`, odczytywane przy wywołaniu (test podmienia `TABLE_DIR`).
 
 ### table_shape
 ```python
@@ -101,7 +104,7 @@ Sortuje głosy malejąco; stop, gdy `t[0] >= threshold[tuple(t[1:])]`.
 ```python
 def load_table(table, hint="") -> IBTable
 ```
-Ścieżka względna liczona od `data/tablice/` (bezwzględna zostaje). Brak pliku →
+Ścieżka względna liczona od `src/quick_inference/tables/` (bezwzględna zostaje). Brak pliku →
 `FileNotFoundError` ze ścieżką względną do repo i podpowiedzią `hint`
 (np. jak wygenerować tablicę).
 
@@ -229,7 +232,7 @@ potrzebne. Pliki zapisane przed tą zmianą są gęste i [[#load_table]] je przy
 
 ```python
 IBPruning(pi=0.98)                    # plik T{T}_L{l}_pi98.npz dobierany w fit() do lasu
-IBPruning(table="T501_L2_pi98.npz")   # konkretny plik (ścieżka względem data/tablice/)
+IBPruning(table="T501_L2_pi98.npz")   # konkretny plik (ścieżka względem src/quick_inference/tables/)
 IBPruning(threshold, pi=0.98)              # gotowa tablica
 ```
 

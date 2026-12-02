@@ -59,9 +59,10 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 
 ### Analiza — metryki z pliku wyników
 
-Katalog `analysis/` (poza `src/`, moduły importowane płasko: `import metrics`; `paths.py`
-dokłada `src` do `sys.path`) zależy od `benchmarking` (układ pliku) i `methods` (nazwy metod
-odniesienia), a nie odwrotnie: benchmark nie zna metryk.
+Katalog `analysis/` (poza pakietem; moduły importują się nawzajem płasko, `import metrics`,
+bo katalog skryptu jest na ścieżce) zależy od `benchmark` (układ pliku)
+i `quick_inference` (nazwy metod odniesienia), a nie odwrotnie: benchmark nie zna
+metryk.
 
 `metrics.py`:
 
@@ -81,7 +82,7 @@ odniesienia), a nie odwrotnie: benchmark nie zna metryk.
   (`rf_sklearn`, `full_averaging`) muszą dać ten sam wynik z dokładnością arytmetyki
   (`np.isclose`). `mad_*`, `maxdiff_*`: średnia i największa różnica bezwzględna.
 
-`summary.py` (`python analysis/summary.py [plik]`, domyślnie `out_file` z configu):
+`summary.py` (`python -m analysis.summary [plik]`, domyślnie `out_file` z configu):
 
 - `aggregate(m, by, mode, stats)`: statystyki metryk po seedach, wiersz na
   (`by`..., metoda); `by=()` uśrednia po wszystkim.
@@ -89,7 +90,7 @@ odniesienia), a nie odwrotnie: benchmark nie zna metryk.
   zbioru (np. dwa `max_depth` w pliku), żeby przebiegi o różnych ustawieniach nie były
   uśredniane razem.
 - `summary(m, by)`: tabele średnich dla każdego scenariusza (to, co wcześniej wypisywał
-  `testing.py`); `check_pi(m, by)`: przebiegi z `agree_full < pi`.
+  benchmark); `check_pi(m, by)`: przebiegi z `agree_full < pi`.
 - `print_at_agreement(m, targets, by)`: koszt metod przy tej samej zgodności (niżej);
   zgodności podaje się po ścieżce pliku, domyślnie każde `pi` z pliku.
 

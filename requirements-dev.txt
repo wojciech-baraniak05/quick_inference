@@ -1,6 +1,8 @@
-# Interactive work: the "# %%" cells in analysis/ and src/testing.py.
-# Tests: python -m pytest (from the repository root, settings in pytest.ini).
+# Interactive work: the "# %%" cells in analysis/.
+# Tests: python -m pytest (from the repository root, settings in pyproject.toml).
 -r requirements.txt
+# the methods library (src/quick_inference) in editable mode
+-e .
 ipykernel==7.4.0
 matplotlib==3.11.2
 pytest==9.2.0

@@ -7,7 +7,7 @@ aliases: [Nowa metoda, Własna metoda]
 
 ## 1. Klasa metody
 
-Utwórz moduł w `src/methods/`, np. `moja.py`, z podklasą [[base#InferenceMethod]]:
+Utwórz moduł w `src/quick_inference/`, np. `moja.py`, z podklasą [[base#InferenceMethod]]:
 
 ```python
 import numpy as np
@@ -53,7 +53,7 @@ gdzie `n_used` to liczba odpytanych drzew. W klasyfikacji przy `benchmark.save_p
 (domyślnie) benchmark woła też `predict_proba_batch(X) -> (n, l)` i
 `predict_proba_one(x) -> (l,)`: rozkład głosów odpytanych drzew, liczony poza pomiarem
 czasu; jego argmax musi być równy predykcji (inaczej `RuntimeError`,
-[[forest_methods#run]]). Bez tych metod `InferenceMethod` zgłasza `NotImplementedError`,
+[[runner#ForestMethods.run]]). Bez tych metod `InferenceMethod` zgłasza `NotImplementedError`,
 więc podklasa `InferenceMethod` musi je dopisać albo przebieg ustawić `save_proba = false`;
 `FixedVoting` i `SequentialPruning` mają je gotowe. `fit(rf, X_train=None, y_train=None, X_val=None,
 y_val=None)` z klasy bazowej ustawia `self.trees` (lista [[base#FastTree]] — **nie**
@@ -73,7 +73,7 @@ przygotowania pod konkretny las; benchmark przekazuje dane uczące i zbiór wali
 
 ## 2. Rejestracja
 
-W [[registry]] (`src/methods/registry.py`):
+W [[registry]] (`src/quick_inference/registry.py`):
 
 ```python
 from .moja import FirstK
@@ -91,7 +91,7 @@ k = 25            # → FirstK(k=25)
 ## Bez configu
 
 ```python
-from benchmarking import ForestMethods
+from benchmark import ForestMethods
 m = ForestMethods(rf)              # dodaje rf_sklearn i full_voting
                                    # X_train=..., y_train=... dla metod, które ich potrzebują
                                    # (hyper: X_train, margin: oba), X_val=..., y_val=... dla calib="val"

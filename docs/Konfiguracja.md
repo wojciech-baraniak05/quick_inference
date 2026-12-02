@@ -6,13 +6,11 @@ aliases: [config.toml, Ustawienia]
 # Konfiguracja (`config.toml`)
 
 Wszystkie parametry badania są w `config.toml` w katalogu głównym — w kodzie nie trzeba
-niczego zmieniać. Inny plik podaje się argumentem albo zmienną `QI_CONFIG`
-(też dla komórek `# %%`; ścieżka względna jest szukana najpierw w bieżącym katalogu,
-potem w katalogu głównym repozytorium):
+niczego zmieniać. Inny plik podaje się argumentem (ścieżka względna jest szukana najpierw
+w bieżącym katalogu, potem w katalogu głównym repozytorium):
 
 ```powershell
-cd src
-python testing.py ../configs/binary_config_main.toml
+python -m benchmark configs/binary_config_main.toml
 ```
 
 Z `--resume` (albo `skip_existing = true` w `[benchmark]`) metody, których wiersze
@@ -21,7 +19,7 @@ dla którego nic nie zostało, nie jest nawet trenowany — po dopisaniu jednej 
 configu liczy się tylko ona:
 
 ```powershell
-python testing.py ../configs/binary_config_main.toml --resume
+python -m benchmark configs/binary_config_main.toml --resume
 ```
 
 Zastrzeżenie: `time_s` (i `speedup_vs_*`) metod doliczonych w ten sposób pochodzi z innej
@@ -34,13 +32,13 @@ Przebiegi trafiają od razu po policzeniu do plików części (`<out_file>.parts
 są scalane z `out_file` jednym zapisem ([[suite]]). Przerwany benchmark nie traci gotowych
 przebiegów: następne uruchomienie z tym samym `out_file` najpierw je scala.
 
-Plik czyta [[config]] (`src/config.py`) i wystawia wartości jako stałe modułu
-(`from config import SEED, MODES, METHODS`).
+Plik czyta [[config#load_config]] (`benchmark/config.py`) do obiektu
+`Config` z polami o nazwach kluczy (`cfg.seeds`, `cfg.modes`, `cfg.methods`, …).
 
 ## Przykład z komentarzami
 
 ```toml
-seed = 1                              # tylko dla generate_datasets.py
+seed = 1                              # tylko dla data_generate
 
 [benchmark]
 task = "classification"               # albo "regression": las regresyjny i metody *_reg
@@ -97,7 +95,7 @@ Parametry każdej metody: notatki w [[Przegląd metod]].
 | `[forest.per_dataset.<zbiór>]` | opcjonalne nadpisanie `n_trees` i/lub `max_depth` dla jednego zbioru |
 | `[[methods]]` | `type`, opcjonalnie `name` i `enabled`, reszta to parametry konstruktora metody |
 
-Brak klucza w pliku daje `KeyError` przy imporcie `config.py`, poza wymienionymi wyżej
+Brak klucza w pliku daje `KeyError` w `load_config`, poza wymienionymi wyżej
 wartościami domyślnymi.
 
 ## Zasady
@@ -116,10 +114,11 @@ wartościami domyślnymi.
   które metoda odpytała (`y_proba`, `proba_classes`; dla `rf_sklearn`:
   `rf.predict_proba`). Służy tylko metrykom probabilistycznym (average precision
   w [[report]]) i jest liczony z głosów ostatniego mierzonego wywołania, poza pomiarem
-  czasu ([[forest_methods#run]]), więc obejmuje te same drzewa co zapisane predykcje, także
+  czasu ([[runner#ForestMethods.run]]), więc obejmuje te same drzewa co zapisane predykcje, także
   przy losowej kolejności, i nie wymaga drugiego przebiegu. Plik wyników rośnie
   kilkukrotnie; `false` to wyłącza.
-- **Nowy parametr**: dopisz go do `config.toml` **i** wystaw jako stałą w `src/config.py`.
+- **Nowy parametr**: dopisz go do `config.toml` **i** jako pole `Config` (z walidacją
+  w `load_config`) w `benchmark/config.py`.
 
 ## Podział danych: `seeds` i `folds`
 
@@ -144,7 +143,7 @@ próbek testowych (wiersze zbioru) zapisują się w kolumnie `test_idx`
 pierwsze `n_online` z nich, dlatego `test_idx` jest permutowane (`KFold` zwraca indeksy
 posortowane).
 
-`config.py` sprawdza: `folds` to 0 albo liczba całkowita >= 2, udział testu w (0, 1),
+[[config#load_config]] sprawdza: `folds` to 0 albo liczba całkowita >= 2, udział testu w (0, 1),
 `val_size < 1 − udział testu`.
 
 ## Zbiór walidacyjny
@@ -186,4 +185,4 @@ N >= 9 zbiorów ([[Decyzje projektowe]]). Pełne pliki `*_config_full.toml` (10 
 wszystkie warianty, 10 zbiorów) zastąpiły `main` i `ablation`; ich wyniki
 (`*_full.parquet`) dalej się wczytują (`fold = 0`).
 
-Zobacz też: [[config]] (kod), [[registry]] (bloki `[[methods]]` → obiekty).
+Zobacz też: [[config]] (kod), [[methods]] (bloki `[[methods]]` → obiekty, przez [[registry#build_method]]).

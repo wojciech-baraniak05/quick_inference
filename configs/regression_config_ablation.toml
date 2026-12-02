@@ -1,12 +1,12 @@
 # Ablacja metod regresyjnych: te same zbiory, seedy i foldy co
 # configs/regression_config_main.toml, warianty metod (kalibracja oob / normal / none,
 # kolejność drzew, siła a priori own_reg) razem z wariantem bazowym każdej rodziny oraz
-# poziomy pi 0.95 / 0.98 / 0.99 (krzywa koszt - zgodność: python analysis/summary.py).
+# poziomy pi 0.95 / 0.98 / 0.99 (krzywa koszt - zgodność: python -m analysis.summary).
 # Metody regresyjne nie mają calib = "val", więc val_size = 0 i lasy są te same co w main.
-# Liczy się bardzo długo. Uruchomienie z src/:
-#   python testing.py ../configs/regression_config_ablation.toml
+# Liczy się bardzo długo. Uruchomienie:
+#   python -m benchmark configs/regression_config_ablation.toml
 # raport z katalogu głównego:
-#   python analysis/report.py data/results/regression_ablation.parquet
+#   python -m analysis.report data/results/regression_ablation.parquet
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)

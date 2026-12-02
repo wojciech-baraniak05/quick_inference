@@ -1,7 +1,5 @@
 """Wszystko wokół metod: config.py, rejestr metod, Benchmark, plik wyników (storage.py,
 suite.py), metryki i porównanie przy tej samej zgodności (analysis/)."""
-import importlib
-import sys
 import tomllib
 from pathlib import Path
 
@@ -9,17 +7,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from benchmarking import (DATA_DIR, Benchmark, BenchmarkSuite, ForestMethods, StoredRuns,
-                          can_stratify, code_version, dataset_path, dropped_columns,
-                          make_splits, run_columns, run_settings, store_runs, val_split)
-from benchmarking import suite as suite_module
-from methods import (METHOD_TYPES, FullAveraging, FullVoting, Glee, IBPruning, IBRegression,
-                     SklearnRF, SklearnRFReg, build_method, build_methods, methods_for_forest)
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
-
-from metrics import compute_metrics, method_metrics  # noqa: E402
-from tradeoff import at_agreement, cost_at, method_family  # noqa: E402
+from analysis.metrics import compute_metrics, method_metrics
+from analysis.tradeoff import at_agreement, cost_at, method_family
+from benchmark import (Benchmark, BenchmarkSuite, ForestMethods, StoredRuns, build_methods,
+                       can_stratify, code_version, dataset_path, dropped_columns, load_config,
+                       make_splits, methods_for_forest, run_columns, run_settings, store_runs,
+                       val_split)
+from benchmark import suite as suite_module
+from benchmark.paths import DATA_DIR
+from quick_inference import (METHOD_TYPES, FullAveraging, FullVoting, Glee, IBPruning, IBRegression,
+                             SklearnRF, SklearnRFReg, build_method)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,36 +40,18 @@ sklearn_soft_voting = true
 
 
 @pytest.fixture
-def import_config(monkeypatch):
-    """Świeży import config z QI_CONFIG wskazującym podany plik; po teście moduł config
-    wraca do stanu sprzed."""
-    saved = sys.modules.get("config")
-
-    def load(path: Path):
-        monkeypatch.setenv("QI_CONFIG", str(path))
-        sys.modules.pop("config", None)
-        return importlib.import_module("config")
-
-    yield load
-    if saved is None:
-        sys.modules.pop("config", None)
-    else:
-        sys.modules["config"] = saved
-
-
-@pytest.fixture
-def load_config(import_config, tmp_path):
-    """Jak import_config, ale z pliku o treści BASE_CONFIG + text."""
+def config_from(tmp_path):
+    """Config z pliku o treści BASE_CONFIG + text."""
     def load(text: str):
         path = tmp_path / "cfg.toml"
         path.write_text(BASE_CONFIG + text, encoding="utf-8")
-        return import_config(path)
+        return load_config(path)
 
     return load
 
 
-def test_config_defaults_and_per_dataset_override(load_config):
-    cfg = load_config("""
+def test_config_defaults_and_per_dataset_override(config_from):
+    cfg = config_from("""
 [forest]
 n_trees = 51
 [forest.per_dataset.big]
@@ -80,9 +59,9 @@ max_depth = 7
 [forest.per_dataset.small]
 n_trees = 11
 """)
-    assert cfg.TASK == "classification"
-    assert cfg.VAL_SIZE == 0.0 and cfg.DROP_COLUMNS == [] and cfg.METHODS == []
-    assert cfg.VAL_FOREST == "separate"
+    assert cfg.task == "classification"
+    assert cfg.val_size == 0.0 and cfg.drop_columns == [] and cfg.methods == []
+    assert cfg.val_forest == "separate"
     assert cfg.forest_params("other") == {"n_trees": 51, "max_depth": None}  # brak = bez limitu
     assert cfg.forest_params("big") == {"n_trees": 51, "max_depth": 7}
     assert cfg.forest_params("small") == {"n_trees": 11, "max_depth": None}
@@ -93,9 +72,9 @@ n_trees = 11
     ("[forest]\nn_trees = 51\nmax_depth = 0\n", "max_depth"),
     ("[forest]\nn_trees = 51\n[forest.per_dataset.x]\nn_tree = 3\n", "unknown keys"),
 ])
-def test_config_forest_validation(load_config, forest, match):
+def test_config_forest_validation(config_from, forest, match):
     with pytest.raises(ValueError, match=match):
-        load_config(forest)
+        config_from(forest)
 
 
 # ---------------------------------------------------------------------------------------
@@ -116,24 +95,24 @@ def test_build_methods_selects_task_and_rejects_duplicates():
         build_methods([{"type": "glee", "pi": 0.98}, {"type": "glee", "pi": 0.98}])
 
 
-def test_config_rejects_unknown_val_forest(load_config):
+def test_config_rejects_unknown_val_forest(config_from):
     with pytest.raises(ValueError, match="val_forest"):
-        load_config('val_forest = "both"\n[forest]\nn_trees = 51\n')   # klucz w [benchmark]
+        config_from('val_forest = "both"\n[forest]\nn_trees = 51\n')   # klucz w [benchmark]
 
 
-def test_config_folds_set_test_share_and_limit_val_size(load_config):
-    cfg = load_config("[forest]\nn_trees = 51\n")
-    assert cfg.FOLDS == 0 and cfg.TEST_SIZE == 0.3              # domyślnie podział train/test
-    cfg = load_config("folds = 5\nval_size = 0.1\n[forest]\nn_trees = 51\n")
-    assert cfg.FOLDS == 5 and cfg.TEST_SIZE == pytest.approx(0.2)  # test_size ignorowane
+def test_config_folds_set_test_share_and_limit_val_size(config_from):
+    cfg = config_from("[forest]\nn_trees = 51\n")
+    assert cfg.folds == 0 and cfg.test_size == 0.3              # domyślnie podział train/test
+    cfg = config_from("folds = 5\nval_size = 0.1\n[forest]\nn_trees = 51\n")
+    assert cfg.folds == 5 and cfg.test_size == pytest.approx(0.2)  # test_size ignorowane
     for bad in ("folds = 1", "folds = -2", "folds = true", "folds = 2.5"):
         with pytest.raises(ValueError, match="folds must be"):
-            load_config(f"{bad}\n[forest]\nn_trees = 51\n")
+            config_from(f"{bad}\n[forest]\nn_trees = 51\n")
     # val_size < 1 - udział testu: przy 2-fold test to połowa zbioru
     with pytest.raises(ValueError, match="val_size"):
-        load_config("folds = 2\nval_size = 0.5\n[forest]\nn_trees = 51\n")
+        config_from("folds = 2\nval_size = 0.5\n[forest]\nn_trees = 51\n")
     with pytest.raises(ValueError, match="val_size"):
-        load_config("val_size = 0.7\n[forest]\nn_trees = 51\n")
+        config_from("val_size = 0.7\n[forest]\nn_trees = 51\n")
 
 
 # ---------------------------------------------------------------------------------------
@@ -202,7 +181,7 @@ def test_methods_for_forest_splits_by_calib_and_keeps_references():
 
 @pytest.mark.parametrize("path", [ROOT / "config.toml", *sorted((ROOT / "configs").glob("*.toml"))],
                          ids=lambda p: p.name)
-def test_repository_configs_build(path, import_config):
+def test_repository_configs_build(path):
     """Każdy blok [[methods]] plików z repozytorium (także enabled = false) daje się zbudować,
     a [benchmark] i [forest] przechodzą walidację config.py (folds, val_size, ...): literówka
     w nazwie parametru albo zmiana konstruktora wyszłaby dopiero w środku długiego
@@ -214,8 +193,7 @@ def test_repository_configs_build(path, import_config):
         build_method(s)
     for task in {METHOD_TYPES[s["type"]].task for s in specs}:
         assert build_methods(specs, cfg["benchmark"]["sklearn_soft_voting"], task)
-    loaded = import_config(path)
-    assert loaded.FOLDS == cfg["benchmark"].get("folds", 0)
+    assert load_config(path).folds == cfg["benchmark"].get("folds", 0)
 
 
 # ---------------------------------------------------------------------------------------
@@ -238,13 +216,13 @@ def test_random_order_results_do_not_depend_on_repeats_or_modes(binary, regressi
     case = binary if task == "classification" else regression
     X = case.X_test[:60]
     once = _random_order_methods(case, task)
-    Y1, N1, _ = once.run(X, "batch", n_repeats=1)
-    Y3, N3, _ = _random_order_methods(case, task).run(X, "batch", n_repeats=3)
+    Y1, N1, *_ = once.run(X, "batch", n_repeats=1)
+    Y3, N3, *_ = _random_order_methods(case, task).run(X, "batch", n_repeats=3)
     np.testing.assert_array_equal(Y1, Y3)
     np.testing.assert_array_equal(N1, N3)
     # online po batchu (once) = online w świeżym ForestMethods, bez batcha
-    Yo, No, _ = once.run(X, "online", n_repeats=2)
-    Yo_fresh, No_fresh, _ = _random_order_methods(case, task).run(X, "online")
+    Yo, No, *_ = once.run(X, "online", n_repeats=2)
+    Yo_fresh, No_fresh, *_ = _random_order_methods(case, task).run(X, "online")
     np.testing.assert_array_equal(Yo, Yo_fresh)
     np.testing.assert_array_equal(No, No_fresh)
 
@@ -267,15 +245,12 @@ def test_reset_rng_repeats_the_first_draws(binary):
 # Benchmark i plik wyników (benchmark.py, storage.py, suite.py)
 # ---------------------------------------------------------------------------------------
 
-def test_benchmark_to_frame_layout_and_release(binary):
+def test_benchmark_to_frame_layout(binary):
     m = ForestMethods(binary.rf, X_train=binary.X_train, y_train=binary.y_train)
     b = Benchmark(m, binary.X_test, binary.y_test, metadata={"dataset": "d", "seed": 1},
                   n_online=10)
     m.add_method(IBPruning(pi=0.95))                # metoda dodana po utworzeniu benchmarku
-    b.run(["batch", "online"]).release()
-    with pytest.raises(RuntimeError, match="release"):
-        b.run(["batch"])
-    df = b.to_frame()                               # wyniki zostają po release()
+    df = b.run(["batch", "online"]).to_frame()
     assert len(df) == 2 * 3
     assert list(df["method"].unique()) == ["rf_sklearn", "full_voting", "IB_pi95"]
     batch = df[df["mode"] == "batch"].iloc[0]
@@ -296,7 +271,7 @@ def test_benchmark_stores_test_idx_aligned_with_y_true(binary):
     m = ForestMethods(binary.rf, X_train=binary.X_train, y_train=binary.y_train)
     b = Benchmark(m, X[test_idx], y[test_idx], metadata={"dataset": "d", "seed": 1, "fold": 3},
                   n_online=10, test_idx=test_idx)
-    df = b.run(["batch", "online"]).release().to_frame()
+    df = b.run(["batch", "online"]).to_frame()
     for _, row in df.iterrows():
         assert row["test_idx"].dtype == np.int32
         np.testing.assert_array_equal(y[row["test_idx"]], row["y_true"])
@@ -384,7 +359,7 @@ def test_stored_runs_matches_identity_built_before_training(tmp_path, binary):
             "config": "configs/a.toml", "git_rev": "abc"}
     m = ForestMethods(binary.rf, X_train=binary.X_train, y_train=binary.y_train)
     b = Benchmark(m, binary.X_test, binary.y_test, metadata=meta, n_online=10_000)
-    store_runs(tmp_path / "r.parquet", [b.run(["batch"]).release().to_frame()])
+    store_runs(tmp_path / "r.parquet", [b.run(["batch"]).to_frame()])
     stored = StoredRuns(tmp_path / "r.parquet")
     run = {**meta, **run_settings("classification", m.T, len(np.unique(binary.y_train)),
                                   len(binary.X_test), 10_000, 1)}
@@ -556,7 +531,7 @@ def test_end_to_end_file_to_metrics(tmp_path, binary, regression):
             m.add_method(method)
         b = Benchmark(m, case.X_test, case.y_test, metadata={"dataset": "d", "seed": seed},
                       n_online=15).run(["batch", "online"])
-        paths.append(store_runs(tmp_path / f"{seed}.parquet", [b.release().to_frame()]))
+        paths.append(store_runs(tmp_path / f"{seed}.parquet", [b.to_frame()]))
     metrics = compute_metrics(pd.concat([pd.read_parquet(p) for p in paths],
                                         ignore_index=True))
     assert len(metrics) == 2 * 4 + 2 * 3

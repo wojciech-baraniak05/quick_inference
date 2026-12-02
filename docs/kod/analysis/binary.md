@@ -12,7 +12,7 @@ z [[stat_tests]], te same co w [[report]]). Skrypt komórkowy (`# %%`) — w VS 
 po komórce albo całość:
 
 ```powershell
-python analysis/binary.py
+python -m analysis.binary
 ```
 
 ## Ustawienia (na górze pliku)

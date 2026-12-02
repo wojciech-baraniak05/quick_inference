@@ -69,30 +69,30 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 
 ### WF-01 — Uruchomienie porównania metod 🟡
 **Spełnione:**
-- jedno polecenie z plikiem konfiguracyjnym: `python testing.py ../configs/binary_config_main.toml`
-  (z `src/`), albo zmienna `QI_CONFIG` — [[testing]] (`src/testing.py`), [[config]]
-  (`src/config.py`);
+- jedno polecenie z plikiem konfiguracyjnym:
+  `python -m benchmark configs/binary_config_main.toml` — [[run]] (`benchmark/run.py`), [[config]]
+  (`benchmark/config.py`);
 - konfiguracja obejmuje zbiory (`benchmark.datasets`), hiperparametry lasu (`[forest]`,
   `[forest.per_dataset.*]`), metody i ich parametry (`[[methods]]`), ziarna (`benchmark.seeds`)
   i podział (`benchmark.folds`: walidacja krzyżowa albo train/test) — `config.toml`
   i gotowe pliki w `configs/` (`*_config_main`, `*_config_ablation`, `*_config_simple`,
   `*_config_params` dla grup binarnej, wieloklasowej i regresji);
 - dla każdego zbioru, seeda i foldu trenowany jest las i uruchamiane wszystkie metody —
-  pętla główna `src/testing.py`, [[benchmark]], [[forest_methods]];
+  pętla główna `benchmark/run.py` ([[run]]), [[runner]];
 - surowe wyniki trafiają do jednego pliku Parquet (`benchmark.out_file`) i są dopisywane
-  po każdym przebiegu — [[storage]] (`store_runs`, `src/benchmarking/storage.py`), [[suite]].
+  po każdym przebiegu — [[storage]] (`store_runs`, `benchmark/storage.py`), [[suite]].
 
 **Brakuje:**
 - tabele zbiorcze **nie** powstają w tym samym poleceniu co benchmark: trzeba osobno
-  uruchomić `python analysis/report.py` ([[report]], zapisuje tabele w
-  `data/results/report/`), `python analysis/summary.py <plik>` ([[summary]], tylko
+  uruchomić `python -m analysis.report` ([[report]], zapisuje tabele w
+  `data/results/report/`), `python -m analysis.summary <plik>` ([[summary]], tylko
   konsola) albo `analysis/binary.py` ([[binary]]);
 - metryki nie są wybierane w konfiguracji (scenariusz akceptacyjny wymienia „metryki”
   w pliku konfiguracyjnym) — liczone są zawsze wszystkie.
 
 ### WF-02 — Klasyfikacja binarna, wieloklasowa i regresja ✅
 - `benchmark.task = "classification" | "regression"` wybiera `RandomForestClassifier`
-  albo `RandomForestRegressor` — `train_forest` w `src/benchmarking/data.py`;
+  albo `RandomForestRegressor` — `train_forest` w `benchmark/data.py`;
 - wieloklasowa: pełne tablice (`multiclass = "full"`, do 3 klas przy 501 drzewach) oraz reguła
   dla lidera i `k − 1` najsilniejszych rywali (`multiclass = k`, `"pair"` = 2, dowolna liczba
   klas) dla IB, HYPER i `own`;
@@ -106,12 +106,12 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 ### WF-03 — Metody wczesnego zatrzymania z literatury ✅
 | Metoda | Publikacja | Klasa | Rozszerzenie |
 |---|---|---|---|
-| IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/methods/ib_pruning.py:98`) | regresja: `ib_reg` (`IBRegression`, `regression.py:289`), wiele klas: `multiclass = k` |
-| HYPER | Soto i in., NIPS 2016 | `Hyper` (`src/methods/hyper.py:207`) | wiele klas: `multiclass = k` (`rivals`), kalibracja `calib = "val"` |
-| GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/methods/glee.py:49`) | regresja: `glee_reg` (`GleeRegression`, `regression.py:302`) |
-| MARGIN | Barbareschi, Emmanuele, DSN-W 2025 | `MarginEarlyStop` (`src/methods/margin.py:102`) | kalibracja `calib = "val"`; warianty własne `MarginPi` (`margin_pi`) i `MarginWorstCase` (`margin_wc`) |
+| IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/quick_inference/ib_pruning.py:98`) | regresja: `ib_reg` (`IBRegression`, `regression.py:289`), wiele klas: `multiclass = k` |
+| HYPER | Soto i in., NIPS 2016 | `Hyper` (`src/quick_inference/hyper.py:207`) | wiele klas: `multiclass = k` (`rivals`), kalibracja `calib = "val"` |
+| GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/quick_inference/glee.py:49`) | regresja: `glee_reg` (`GleeRegression`, `regression.py:302`) |
+| MARGIN | Barbareschi, Emmanuele, DSN-W 2025 | `MarginEarlyStop` (`src/quick_inference/margin.py:102`) | kalibracja `calib = "val"`; warianty własne `MarginPi` (`margin_pi`) i `MarginWorstCase` (`margin_wc`) |
 
-- sekwencyjna ewaluacja drzew i zatrzymanie: `SequentialPruning` (`src/methods/base.py`),
+- sekwencyjna ewaluacja drzew i zatrzymanie: `SequentialPruning` (`src/quick_inference/base.py`),
   `FixedVoting` (`base.py`, MARGIN i jego warianty — stała liczba drzew);
 - każda metoda zwraca `(y_pred, n_used)` — interfejs `InferenceMethod` (`base.py`);
 - rejestr metod do konfiguracji — `METHOD_TYPES`, [[registry]];
@@ -122,7 +122,7 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
 (margines i a priori złożeń głosów nie mają prostego odpowiednika w regresji).
 
 ### WF-04 — Własna metoda wczesnego zatrzymania ✅
-- klasyfikacja: `Own` (`src/methods/own.py`) — HYPER z a priori
+- klasyfikacja: `Own` (`src/quick_inference/own.py`) — HYPER z a priori
   `lam · P_OOB + (1 − lam) · P_jednostajny`, wariant z regułą GLEE (`glee = true`)
   i dla `k` klas (`multiclass = k`);
 - regresja: `OwnRegression` (`own_regression.py:58`) — IB z a priori wariancji (empiryczny Bayes, `nu0`);
@@ -149,15 +149,15 @@ metodę własną) dla `pi` 0,95 / 0,98 / 0,99; `*_config_main.toml` tylko dla `p
 Average precision liczona jest z rozkładu głosów odpytanych drzew (patrz „Wizja systemu”):
 metody klasyfikacyjne mają `predict_proba_batch` / `predict_proba_one`, a benchmark zapisuje
 rozkład w kolumnie `y_proba` (`save_proba = true`) z głosów mierzonego `predict_votes_*`,
-poza pomiarem czasu ([[forest_methods#run]]); dla starszych plików AP z twardych predykcji.
+poza pomiarem czasu ([[runner#ForestMethods.run]]); dla starszych plików AP z twardych predykcji.
 
 Dodatkowo (ponad wymaganie) `analysis/binary.py` liczy MCC, F1 klasy rzadkiej i zgodność
 zbalansowaną.
 
 ### WF-06 — Metryki kosztu inferencji 🟡
 **Spełnione:**
-- tryb predykcji pojedynczej próbki: scenariusz `online` — [[modes]],
-  `ForestMethods._run_method` (`src/benchmarking/forest_methods.py`);
+- tryb predykcji pojedynczej próbki: scenariusz `online` — [[runner#Scenariusze]],
+  `ForestMethods._predict` (`benchmark/runner.py`);
 - wielokrotne powtórzenia i mediana czasu: `n_repeats`, `ForestMethods.run`;
 - średnia / mediana / maksymalna liczba drzew i `trees_frac` — `metrics.py`;
 - przyspieszenie względem pełnego zespołu we własnej implementacji (`speedup_vs_full`)
@@ -223,7 +223,8 @@ predykcje). Uwaga: trening z `n_jobs=-1` jest deterministyczny w scikit-learn pr
   obejmują wszystkie metody, konfigurację, zapis wyników, metryki, raport i testy
   statystyczne;
 - pomiar: `python -m pytest --cov` (konfiguracja `.coveragerc`, `pytest-cov==7.1.0`
-  w `requirements-dev.txt`), stan na 29.11.2026:
+  w `requirements-dev.txt`), stan na 29.11.2026 (nazwy modułów sprzed przeniesienia do
+  pakietu `quick_inference` 2.12.2026):
 
 | Zakres | Instrukcje | Pokrycie |
 |---|---|---|
@@ -267,7 +268,7 @@ scikit-learn. Narzut samego `rf.predict` względem `FastTree` pokazują liczby p
 
 ### Katalog 20 zbiorów danych 🟡
 - zbiory syntetyczne: 10 binarnych, 11 wieloklasowych, 8 regresyjnych (w tym `*_check`)
-  — [[generate_datasets]]; rzeczywiste: SUSY, Shuttle, Gas Turbine — [[data_download_real]];
+  — [[generate]]; rzeczywiste: SUSY, Shuttle, Gas Turbine — [[download]];
   razem 32 pliki, więc liczba ≥ 20 jest spełniona;
 - pokrywane cechy: zbalansowane / niezbalansowane (`imbalanced`, `rare_event`,
   `multi_rare_class`) ✅, cechy zależne (`collinear_unscaled`, `reg_collinear`) ✅,

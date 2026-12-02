@@ -7,7 +7,7 @@ aliases: [Index, Mapa dokumentacji]
 
 Vault Obsidiana z całą dokumentacją projektu. Otwórz folder `docs/` jako vault
 (*Open folder as vault*). Notatki kodu mają nazwy modułów, więc link `[[hyper]]` prowadzi
-do opisu `src/methods/hyper.py`, a `[[hyper#hyper_table]]` do konkretnej funkcji; opis samej
+do opisu `src/quick_inference/hyper.py`, a `[[hyper#hyper_table]]` do konkretnej funkcji; opis samej
 metody HYPER jest w `[[Metoda HYPER]]`.
 
 Projekt mierzy, jak bardzo można przyspieszyć predykcję lasu losowego, **odpytując tylko
@@ -54,15 +54,16 @@ Dokumentacja ma trzy poziomy:
 ### Konfiguracja i uruchomienie
 | Notatka | Plik | Rola |
 |---|---|---|
-| [[config]] | `src/config.py` | wczytuje i waliduje `config.toml` |
-| [[testing]] | `src/testing.py` | skrypt główny benchmarku |
-| [[data_paths]] | `src/data_paths.py` | katalogi danych (`data/...`) w jednym miejscu |
+| [[config]] | `benchmark/config.py` | wczytuje i waliduje `config.toml` |
+| [[run]] | `benchmark/run.py` | pętla benchmarku (`python -m benchmark`) |
+| [[paths]] | `benchmark/paths.py` | katalogi danych (`data/...`) w jednym miejscu |
+| [[methods]] | `benchmark/methods.py` | metody według configu (`[[methods]]`, `rf_sklearn`) i podział między lasy |
 
-### Metody inferencji (`src/methods/`)
+### Metody inferencji (`src/quick_inference/`)
 | Notatka | Plik | Rola |
 |---|---|---|
 | [[base]] | `base.py` | typy, `FastTree`, klasy bazowe i pętle wczesnego stopu |
-| [[registry]] | `registry.py` | budowanie metod z bloków `[[methods]]` |
+| [[registry]] | `registry.py` | rejestr metod: typ → klasa, budowa metody ze słownika |
 | [[voting]] | `voting.py` | odniesienia: `rf_sklearn`, `full_voting` |
 | [[ib_pruning]] | `ib_pruning.py` | statystyczny IB pruning + generowanie tablic progów |
 | [[hyper]] | `hyper.py` | HYPER: IB pruning z a priori z danych |
@@ -75,20 +76,17 @@ Dokumentacja ma trzy poziomy:
 | [[oob]] | `oob.py` | predykcje out-of-bag (kalibracja) |
 | [[validation]] | `validation.py` | predykcje na zbiorze walidacyjnym (kalibracja) |
 
-### Benchmark (`src/benchmarking/`)
+### Benchmark (`benchmark/`)
 | Notatka | Plik | Rola |
 |---|---|---|
 | [[data]] | `data.py` | szukanie i wczytywanie zbiorów, trening lasu |
-| [[modes]] | `modes.py` | scenariusze `batch` / `online` |
-| [[forest_methods]] | `forest_methods.py` | metody jednego lasu, pomiar czasu |
-| [[benchmark]] | `benchmark.py` | jeden las × jeden zbiór testowy |
+| [[runner]] | `runner.py` | scenariusze `batch` / `online`, metody jednego lasu i pomiar czasu (`ForestMethods`), jeden las × jeden zbiór testowy (`Benchmark`) |
 | [[suite]] | `suite.py` | dopisywanie przebiegów do pliku |
 | [[storage]] | `storage.py` | format i zapis pliku Parquet |
 
 ### Analiza (`analysis/`)
 | Notatka | Plik | Rola |
 |---|---|---|
-| — | `analysis/paths.py` | katalog główny repo, `src` na `sys.path` (moduły importowane płasko: `import metrics`) |
 | [[metrics]] | `analysis/metrics.py` | metryki z surowych wyników |
 | [[summary]] | `analysis/summary.py` | podsumowanie w konsoli, kontrola `agree_full >= pi` |
 | [[tradeoff]] | `analysis/tradeoff.py` | koszt metod przy tej samej zgodności (krzywe po `pi` / `k`) |
@@ -97,11 +95,11 @@ Dokumentacja ma trzy poziomy:
 | [[evaluation]] | `analysis/evaluation.py` | metryki jakości, kosztu i zgodności, kalibracja progów |
 | [[stat_tests]] | `analysis/stat_tests.py` | wszystkie testy: McNemar i gwarancja `pi` per przejście, TOST (Nadeau–Bengio), Wilcoxon z kontrolą i par, Friedman (F Imana–Davenporta) + post-hoc, Holm |
 
-### Dane (`src/data_generate/`)
+### Dane (`data_generate/`)
 | Notatka | Plik | Rola |
 |---|---|---|
-| [[generate_datasets]] | `generate_datasets.py` | syntetyczne zbiory do `data/generated/` (małe i kontrolne w `sanity/`), `manifest.csv` |
-| [[data_download_real]] | `data_download_real.py` | zbiory UCI (CC BY 4.0) do `data/real_data/`, `manifest.csv` z atrybucją |
+| [[generate]] | `generate.py` | syntetyczne zbiory do `data/generated/` (małe i kontrolne w `sanity/`), `manifest.csv` |
+| [[download]] | `download.py` | zbiory UCI (CC BY 4.0) do `data/real_data/`, `manifest.csv` z atrybucją |
 
 ## Poza vaultem
 

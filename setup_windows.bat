@@ -1,6 +1,6 @@
 @echo off
 rem Sets up the .venv virtual environment, installs requirements-dev.txt
-rem (runtime packages plus the notebook tooling),
+rem (runtime packages, the notebook tooling and the quick_inference library in editable mode),
 rem generates the synthetic datasets and downloads the real ones.
 rem Usage: setup_windows.bat [--force-download]
 setlocal
@@ -45,13 +45,13 @@ if not exist "config.toml" (
 
 rem --- Generate synthetic datasets
 echo [3/4] Generating synthetic datasets ...
-"%VPY%" src\data_generate\generate_datasets.py || goto :fail
+"%VPY%" -m data_generate.generate || goto :fail
 
 rem --- Download real datasets (the script skips the ones already downloaded)
 set "FORCE="
 if /i "%~1"=="--force-download" set "FORCE=--force"
 echo [4/4] Downloading real datasets ^(SUSY and Year MSD are large, the first run takes a while^) ...
-"%VPY%" src\data_generate\data_download_real.py %FORCE% || goto :fail
+"%VPY%" -m data_generate.download %FORCE% || goto :fail
 
 echo.
 echo Setup complete. Activate the environment with:  %VENV%\Scripts\activate

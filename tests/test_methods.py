@@ -1,4 +1,4 @@
-"""Metody klasyfikacyjne (src/methods): FastTree i pętle, IB pruning, HYPER, GLEE, margines,
+"""Metody klasyfikacyjne (quick_inference): FastTree i pętle, IB pruning, HYPER, GLEE, margines,
 metoda własna i głosy out-of-bag. Każda reguła stopu jest porównana z wzorem liczonym
 niezależnie od kodu albo z zależnością opisaną w docs/ / CHANGELOG.md."""
 import math
@@ -11,23 +11,24 @@ from conftest import (T, all_vote_states, check_batch_equals_online, full_vote,
 from scipy.stats import betabinom, binom, norm
 from sklearn.ensemble import RandomForestClassifier
 
-import data_paths
-from methods import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
-                     MarginWorstCase, Own, SklearnRF, build_method, generate_table, ib_pruning)
-from methods.base import array_key, fast_trees, forest_memo
-from methods.glee import alpha_from_pi, default_min_votes, glee_table
-from methods.base import check_multiclass, stop_top, stop_top_one
-from methods.hyper import (MAX_CELLS, hyper_table, leader_weights, prior_from_votes, smooth_valid,
-                           stop_hyper, stop_hyper_subsets, stop_hyper_top, subset_keys,
-                           subset_priors, subset_tables, topk_prior, topk_table, uniform_prior)
-from methods.ib_pruning import (fit_table, load_table, p_same, sorted_states, stop_ib,
-                                stop_ib_one, table_shape)
-from methods.margin import (agreement_curve, calibration_predictions, margin_drop,
-                            margin_stats, n_trees_for_agreement, n_trees_for_quantile,
-                            n_trees_from_margin, trees_needed, vote_margin,
-                            votes_from_predictions)
-from methods.oob import oob_predictions, oob_votes, sample_rows
-from methods.validation import val_predictions, val_votes
+from quick_inference import (FullVoting, Glee, Hyper, IBPruning, MarginEarlyStop, MarginPi,
+                             MarginWorstCase, Own, SklearnRF, build_method, generate_table,
+                             ib_pruning)
+from quick_inference.base import array_key, fast_trees, forest_memo
+from quick_inference.glee import alpha_from_pi, default_min_votes, glee_table
+from quick_inference.base import check_multiclass, stop_top, stop_top_one
+from quick_inference.hyper import (MAX_CELLS, hyper_table, leader_weights, prior_from_votes,
+                                   smooth_valid, stop_hyper, stop_hyper_subsets, stop_hyper_top,
+                                   subset_keys, subset_priors, subset_tables, topk_prior,
+                                   topk_table, uniform_prior)
+from quick_inference.ib_pruning import (TABLE_DIR, fit_table, load_table, p_same, sorted_states,
+                                        stop_ib, stop_ib_one, table_shape)
+from quick_inference.margin import (agreement_curve, calibration_predictions, margin_drop,
+                                    margin_stats, n_trees_for_agreement, n_trees_for_quantile,
+                                    n_trees_from_margin, trees_needed, vote_margin,
+                                    votes_from_predictions)
+from quick_inference.oob import oob_predictions, oob_votes, sample_rows
+from quick_inference.validation import val_predictions, val_votes
 
 
 # ---------------------------------------------------------------------------------------
@@ -117,7 +118,7 @@ def test_ib_p_same_matches_beta_binomial(t0, t1, T_):
 def test_ib_stored_table_matches_regenerated(table_dir):
     """Plik z repozytorium jest tym, co liczy generate_table (zmiana rekurencji albo
     konwencji remisu rozjechałaby oba)."""
-    stored = load_table(data_paths.TABLE_DIR / "T51_L2_pi95.npz")   # plik gęsty, przycięty
+    stored = load_table(TABLE_DIR / "T51_L2_pi95.npz")   # plik gęsty, przycięty
     fresh = load_table(generate_table(51, 2, 0.95))
     np.testing.assert_array_equal(fresh.threshold, stored.threshold)
     assert stored.pi == fresh.pi == 0.95
@@ -178,9 +179,9 @@ def test_ib_dense_table_cropped_to_box(three, table_dir):
 
 def test_ib_table_for_other_forest_rejected(binary, three, table_dir):
     with pytest.raises(ValueError, match="table is for T=501"):
-        IBPruning(table=data_paths.TABLE_DIR / "T501_L2_pi98.npz").fit(binary.rf)
+        IBPruning(table=TABLE_DIR / "T501_L2_pi98.npz").fit(binary.rf)
     with pytest.raises(ValueError, match="l=2"):        # tablica binarna, las 3-klasowy
-        IBPruning(table=data_paths.TABLE_DIR / "T51_L2_pi95.npz").fit(three.rf)
+        IBPruning(table=TABLE_DIR / "T51_L2_pi95.npz").fit(three.rf)
     # T - 1 daje ten sam kształt pudełka co T: o odrzuceniu decyduje T zapisane w pliku
     path = generate_table(T - 1, 2, 0.95)
     assert table_shape(T - 1, 2) == table_shape(T, 2)
