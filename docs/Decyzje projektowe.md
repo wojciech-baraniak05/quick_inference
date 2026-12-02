@@ -70,8 +70,8 @@ przebiegi bez ponownego liczenia ([[Formaty danych#Plik wyników]]).
 `*_full` tylko z `full_voting` / `full_averaging`. Brak kolumny jest bezpieczniejszy niż
 wartość, która nic nie znaczy.
 
-**Jeden seed na przebieg.** Ten sam seed steruje podziałem train/test i losowością lasu,
-więc przebieg `(dataset, seed)` jest w pełni powtarzalny.
+**Jeden seed na powtórzenie.** Ten sam seed steruje podziałem danych i losowością lasu,
+więc przebieg `(dataset, seed, fold)` jest w pełni powtarzalny.
 
 **Podział `methods/` – `benchmarking/` – `analysis/`.** Metody nie wiedzą nic o mierzeniu,
 benchmark nic o `config.toml`, a benchmark nie zna metryk. Nową metodę dodaje się bez
@@ -82,3 +82,65 @@ dotykania benchmarku; benchmarku można używać bez configu, np. w notebooku
 komentarze, docstringi i dokumentacja po polsku. Klasy w PascalCase, funkcje i zmienne
 w snake_case. Wyjątek: klucz `prog` w plikach `.npz`, zostawiony dla zgodności z
 istniejącymi tablicami.
+
+## Protokół badań: zbiory, podziały, testy
+
+Decyzje z przeglądu wyników `binary_full.parquet` (10 zbiorów × 10 seedów × 20 metod),
+który pokazał, że dane nie pozwalały na mocne wnioski: Wilcoxon dla 171 par dał 98
+surowych p < 0,05 i 0 po Holmie, a najmniejsze możliwe p przy 10 zbiorach (2/2¹⁰ = 0,002)
+jest większe od progu Holma dla 171 par (< 0,0003).
+
+**2 × 5 stratyfikowana walidacja krzyżowa zamiast 10 losowych podziałów 70/30.** Przy
+losowych podziałach próbka trafiała średnio do 3 z 10 zbiorów testowych, a raport sumował
+`b`, `c` McNemara po seedach, czyli liczył te same próbki kilka razy (p zaniżone), a TOST
+z parami = seedy zaniżał wariancję. W walidacji krzyżowej każda próbka jest w teście
+dokładnie raz na seed, więc testy na poziomie próbek liczy się na **przejściu** (wszystkie
+foldy seeda), a liczba lasów na zbiór zostaje ta sama (10), każdy na 80% danych
+([[Konfiguracja#Podział danych: seeds i folds]]). Stratyfikacja zawsze w klasyfikacji
+(też w podziale train/test i przy zbiorze walidacyjnym): stała liczba przykładów klas
+rzadkich w foldach (`rare_event` ma 0,5% klasy rzadkiej).
+
+**Indeksy próbek w pliku wyników (`test_idx`).** Bez nich nie da się sparować predykcji
+tej samej próbki między przebiegami ani sprawdzić, że foldy pokrywają zbiór. Kolumna jest
+opcjonalna i poza tożsamością przebiegu (jak `y_proba`), więc stare pliki dalej się
+wczytują, a `--resume` działa bez zmian. Indeksy są permutowane, bo `KFold` zwraca je
+posortowane, a scenariusz online bierze pierwsze `n_online` próbek.
+
+**Więcej zbiorów zamiast więcej seedów.** Moc testów między metodami zależy od liczby
+zbiorów, nie wierszy ani seedów. Dlatego ok. 10 zbiorów rzeczywistych na zadanie z UCI
+(wyłącznie licencja CC BY 4.0, sprawdzona na stronie każdego zbioru), co daje razem
+z syntetycznymi 16–19 zbiorów na zadanie ([[Zbiory danych]]). Limit 100 000 wierszy
+(fold testowy ok. 20 000 próbek wystarcza do testów w obrębie zbioru), klasy < 100 wierszy
+usunięte (co najmniej 20 próbek klasy w każdym foldzie testowym), klasy zakodowane jako
+`0..l−1`.
+
+**Osobne ziarno dla każdego zbioru syntetycznego.** Wszystkie miały `random_state = seed`
+z configu, więc `noisy_labels` i `outliers` dzieliły 19 600 z 20 000 wierszy i nie były
+niezależnymi zbiorami. Ziarno to teraz funkcja `seed` i nazwy zbioru; dodanie zbioru nie
+zmienia pozostałych. Małe i kontrolne zbiory (`*_small`, `*_check`) są w
+`generated/sanity` i nie wchodzą do testów (`binary_small`: 300 próbek testowych,
+mediana `b + c` McNemara = 3).
+
+**Główne testy względem kontroli.** Pytanie badawcze brzmi „czy metoda daje to samo co
+pełny las”, a nie ranking wszystkich par, więc testem głównym jest Wilcoxon każdej metody
+z `full_voting` / `full_averaging` z Holmem po k − 1 porównaniach, a post-hoc po
+Friedmanie to porównanie rang z kontrolą (Demšar 2006). Pary wszystkich metod i Nemenyi
+zostają jako dodatkowe; Nemenyi i post-hoc odrzucają H0 tylko po odrzuceniu jej przez
+Friedmana (decyzja z F Imana–Davenporta). Raport ostrzega, gdy przy N zbiorach Wilcoxon
+nie może odrzucić H0 (2/2ᴺ >= α/(k − 1)). `agree_full` kontroli to zawsze 1, więc dla tej
+metryki test z kontrolą nie ma sensu; zamiast niego w testach z kontrolą jest jakość
+(`balanced_accuracy` / `r2`) i przyspieszenie ([[stat_tests]], [[report]]).
+
+**Jedna metoda z rodziny w głównym porównaniu.** 8 porównań z kontrolą zamiast 171 par:
+przy N = 16–19 zbiorach Wilcoxon może odrzucić H0 (2/2¹⁶ ≪ 0,05/8). Warianty (kolejność
+drzew, kalibracja walidacyjna, opcje własne, inne `pi`) są w configach ablacyjnych, na tych
+samych podziałach i lasach.
+
+**TOST z poprawką Nadeau–Bengio.** Różnice z przebiegów, których zbiory uczące się
+nakładają, nie są niezależne; wariancja średniej to s²(1/J + n_test/n_train) zamiast s²/J
+(przy 2 × 5: czynnik 0,35 zamiast 0,1). Między zbiorami (pary = zbiory) poprawki nie ma.
+
+**Poza zakresem.** TOST dla regresji (brak uzgodnionego marginesu dla R² / MAE), zbiory
+z OpenML, grupowa walidacja krzyżowa (po pacjencie w `ct_slices`, po czasie w
+`eeg_eye_state`): wyciek między foldami wpływa na jakość lasu, ale nie na zgodność metody
+z pełnym lasem, którą badamy.

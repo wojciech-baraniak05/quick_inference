@@ -12,7 +12,7 @@ potem w katalogu głównym repozytorium):
 
 ```powershell
 cd src
-python testing.py ../configs/binary_config_full.toml
+python testing.py ../configs/binary_config_main.toml
 ```
 
 Z `--resume` (albo `skip_existing = true` w `[benchmark]`) metody, których wiersze
@@ -21,7 +21,7 @@ dla którego nic nie zostało, nie jest nawet trenowany — po dopisaniu jednej 
 configu liczy się tylko ona:
 
 ```powershell
-python testing.py ../configs/binary_config_full.toml --resume
+python testing.py ../configs/binary_config_main.toml --resume
 ```
 
 Zastrzeżenie: `time_s` (i `speedup_vs_*`) metod doliczonych w ten sposób pochodzi z innej
@@ -48,8 +48,9 @@ datasets = ["generated/binary"]       # foldery (wszystkie *.parquet) lub pliki,
 out_file = "results/binary.parquet"   # względem data/; wszystkie przebiegi w jednym pliku
 drop_columns = ["year", "CO"]         # kolumny zbiorów, które nie są cechami
 modes    = ["batch", "online"]
-seeds    = [1, 2, 3]                  # seed = podział train/test ORAZ las
-test_size = 0.3
+seeds    = [1, 2]                     # powtórzenia: seed = podział danych ORAZ las
+folds    = 5                          # K-fold na seed (0 = jeden podział train/test)
+test_size = 0.3                       # tylko przy folds = 0
 val_size  = 0.0                       # > 0: zbiór walidacyjny dla calib = "val" (część całego zbioru)
 val_forest = "separate"               # albo "shared" (rozdz. Zbiór walidacyjny)
 n_online  = 500                       # pierwsze n_online próbek X_test w trybie online
@@ -91,7 +92,7 @@ Parametry każdej metody: notatki w [[Przegląd metod]].
 | Sekcja | Klucze |
 |---|---|
 | poziom główny | `seed`: ziarno generowania zbiorów syntetycznych |
-| `[benchmark]` | `task` (domyślnie `classification`), `datasets`, `drop_columns` (domyślnie pusta lista), `out_file`, `modes`, `seeds`, `test_size`, `val_size` (domyślnie 0), `val_forest`, `n_online`, `n_repeats`, `sklearn_soft_voting`, `save_proba` (domyślnie `true`), `skip_existing` (domyślnie `false`) |
+| `[benchmark]` | `task` (domyślnie `classification`), `datasets`, `drop_columns` (domyślnie pusta lista), `out_file`, `modes`, `seeds`, `folds` (domyślnie 0), `test_size` (wymagany tylko przy `folds = 0`), `val_size` (domyślnie 0), `val_forest`, `n_online`, `n_repeats`, `sklearn_soft_voting`, `save_proba` (domyślnie `true`), `skip_existing` (domyślnie `false`) |
 | `[forest]` | `n_trees`, `max_depth` |
 | `[forest.per_dataset.<zbiór>]` | opcjonalne nadpisanie `n_trees` i/lub `max_depth` dla jednego zbioru |
 | `[[methods]]` | `type`, opcjonalnie `name` i `enabled`, reszta to parametry konstruktora metody |
@@ -120,17 +121,47 @@ wartościami domyślnymi.
   kilkukrotnie; `false` to wyłącza.
 - **Nowy parametr**: dopisz go do `config.toml` **i** wystaw jako stałą w `src/config.py`.
 
+## Podział danych: `seeds` i `folds`
+
+Seed ustala podział danych i las (`random_state`); kolejne seedy to niezależne powtórzenia.
+
+- **`folds = K >= 2`** (walidacja krzyżowa): na każdy seed `K` przebiegów (kolumna `fold`
+  = 0..K−1). W klasyfikacji `StratifiedKFold`, w regresji `KFold`, oba z
+  `shuffle=True, random_state=seed`. Każda próbka jest w teście **dokładnie raz** na seed,
+  więc testy na poziomie próbek (McNemar, test gwarancji `pi`) liczy się na całym zbiorze
+  bez powtórzeń ([[stat_tests]]). Udział testu to `1/K`, `test_size` jest ignorowane.
+  Domyślnie i w `configs/*_config_main.toml`: `seeds = [1, 2]`, `folds = 5` — 10 lasów
+  na zbiór, każdy na 80% danych.
+- **`folds = 0`**: jeden losowy podział train/test na seed (`test_size`), w klasyfikacji
+  stratyfikowany. Szybciej, ale zbiory testowe kolejnych seedów się nakładają (przy
+  `test_size = 0.3` próbka jest średnio w 30% z nich). Tak liczą się configi `simple`
+  i `params` (`fold = 0`).
+
+Stratyfikacja wymaga co najmniej `max(folds, 2)` próbek każdej klasy; zbiór, który tego
+nie spełnia, jest dzielony bez stratyfikacji (kolumna `stratified` w wynikach). Indeksy
+próbek testowych (wiersze zbioru) zapisują się w kolumnie `test_idx`
+([[Formaty danych#Plik wyników]]), w kolejności `y_true`: scenariusz online bierze
+pierwsze `n_online` z nich, dlatego `test_idx` jest permutowane (`KFold` zwraca indeksy
+posortowane).
+
+`config.py` sprawdza: `folds` to 0 albo liczba całkowita >= 2, udział testu w (0, 1),
+`val_size < 1 − udział testu`.
+
 ## Zbiór walidacyjny
 
 `calib = "val"` (w `hyper`, `own`, `margin`, `margin_pi`, `margin_wc`, [[Opcje wspólne#calib]]) potrzebuje
 `val_size > 0`; bez tego metoda jest pomijana z komunikatem.
 
 - `val_size` to część **całego** zbioru odkładana z danych uczących **przed** treningiem
-  lasu. Przy `test_size = 0.3` i `val_size = 0.1` las metod `_val` uczy się na 60% danych.
-  Zbiór testowy się nie zmienia.
-- `val_forest = "separate"` (domyślnie): dwa lasy na seed. Metody OOB i bez kalibracji
-  dostają las uczony na całej części uczącej (70%, `forest_data = "train"`), metody
-  z `calib = "val"` las bez zbioru walidacyjnego (60%, `forest_data = "train_no_val"`).
+  lasu (w klasyfikacji stratyfikowana). Przy `folds = 5` i `val_size = 0.1` las metod
+  `_val` uczy się na 70% danych (przy `folds = 0`, `test_size = 0.3`: na 60%). Zbiór
+  testowy się nie zmienia.
+- `val_forest = "separate"` (domyślnie): dwa lasy na przebieg. Metody OOB i bez kalibracji
+  dostają las uczony na całej części uczącej (80% przy `folds = 5`,
+  `forest_data = "train"`), metody z `calib = "val"` las bez zbioru walidacyjnego (70%,
+  `forest_data = "train_no_val"`). Las `train` jest ten sam co przy `val_size = 0` (ten sam
+  podział i seed), więc warianty z configu ablacyjnego porównuje się z metodami z `main`
+  na tych samych lasach.
   Obie strategie mają ten sam budżet danych, więc koszt odłożenia danych jest częścią
   porównania. `full_voting` i `rf_sklearn` liczą się na obu lasach, więc `agree_full`
   zawsze dotyczy lasu metody. Bez metod `_val` drugi las nie powstaje.
@@ -142,10 +173,17 @@ wartościami domyślnymi.
 
 | Plik | Co zawiera |
 |---|---|
-| `config.toml` | domyślny: `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee` na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, bez limitu dla `binary_multi_features`, seedy 1–10, `n_repeats = 4`, bez `rf_sklearn` i bez zbioru walidacyjnego) + wyłączone warianty (`enabled = false`) i bloki regresyjne |
-| `configs/binary_config_full.toml`, `configs/multiclass_config_full.toml` | pełny przebieg jednej grupy zbiorów: 10 seedów, `val_size = 0.1`, `rf_sklearn`, warianty kolejności (`shuffled`, `random`), `_val`, `_mass`, `_bal`, GLEE `fixed` / `_cp`, OWN `_glee_cp`; w binarnym także MARGINPI i MARGINWC, w wieloklasowym warianty top-k |
-| `configs/regression_config_full.toml` | regresja: `ib_reg`, `glee_reg`, `own_reg` dla `pi` 0,95 / 0,98 / 0,99, kalibracja `_ncal` / `_nocal`, kolejność `random`, `own_reg` z `nu0 = 5`; 10 seedów |
-| `configs/*_config_simple.toml` (binary, multiclass, regression) | szybkie sprawdzenie: jeden zbiór `*_check`, jeden seed, podstawowe metody |
-| `configs/*_config_params.toml` (binary, multiclass, regression) | badanie wpływu parametrów metod na decyzje (`agree_full`, `trees_frac`) i czasy: `*_check` + dwa zbiory (w wieloklasowym trzy), `pi = 0.98` wszędzie, jeden parametr zmieniony na wariant (`n_prior`, `smooth`, `_mass`, `_bal`, `_val`, `min_votes`, `_cp`, `fpc`, `_soft`, `lam`, `glee`, `k`, `ranking`, `delta_std`, `calibrate`, `t_min`, `nu0`), każdy w kolejnościach fixed / `_shuf` / `_rand`; 3 seedy, `n_repeats = 3`, bez `rf_sklearn`; każdy liczy się do 30 min |
+| `config.toml` | domyślny: `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee` na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, bez limitu dla `binary_multi_features`, 2 seedy × 5 foldów, `n_repeats = 4`, bez `rf_sklearn` i bez zbioru walidacyjnego) + wyłączone warianty (`enabled = false`) i bloki regresyjne |
+| `configs/*_config_main.toml` (binary, multiclass, regression) | **główne porównanie** do wniosków: wszystkie zbiory zadania (syntetyczne i rzeczywiste z UCI, [[Zbiory danych]]), 2 × 5 walidacja krzyżowa, `rf_sklearn`, `val_size = 0`, po jednej metodzie z rodziny + odniesienie (kontrola testów, [[report]]). Binarne: `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee`; wieloklasowe: to samo z IB / HYPER / OWN w wariancie `_top2` (działa przy każdej liczbie klas); regresja: `IBREG_pi98_ds0.05`, `GLEEREG_pi98_ds0.05`, `OWNREG_nuEB_pi98_ds0.05` |
+| `configs/*_config_ablation.toml` (binary, multiclass, regression) | **ablacja**: te same zbiory, seedy i foldy co `main`, warianty metod razem z wariantem bazowym rodziny: kolejność (`_shuf`, `_rand`), `_val` (`val_size = 0.1`), `_mass`, `_bal`, GLEE `fixed` / `_cp` / `_soft`, OWN `_glee_cp`, `MARGINWC_k2_norm`, w wieloklasowym „full” / `_top3`, w regresji `_ncal` / `_nocal`, `nu5`; poziomy `pi` 0,95 / 0,98 / 0,99 (krzywa koszt – zgodność, test gwarancji przy kilku `pi`) |
+| `configs/*_config_simple.toml` (binary, multiclass, regression) | szybkie sprawdzenie po zmianach w kodzie: jeden zbiór `generated/sanity/*_check`, jeden seed, `folds = 0`, podstawowe metody |
+| `configs/*_config_params.toml` (binary, multiclass, regression) | badanie wpływu parametrów metod na decyzje (`agree_full`, `trees_frac`) i czasy: `sanity/*_check` + dwa zbiory (w wieloklasowym trzy), `folds = 0`, `pi = 0.98` wszędzie, jeden parametr zmieniony na wariant (`n_prior`, `smooth`, `_mass`, `_bal`, `_val`, `min_votes`, `_cp`, `fpc`, `_soft`, `lam`, `glee`, `k`, `ranking`, `delta_std`, `calibrate`, `t_min`, `nu0`), każdy w kolejnościach fixed / `_shuf` / `_rand`; 3 seedy, `n_repeats = 3`, bez `rf_sklearn`; każdy liczy się do 30 min |
+
+Dlaczego jedna metoda z rodziny w `main`: testy między metodami mają jednostkę „zbiór”,
+a ich moc zależy od liczby zbiorów N i liczby porównań. Przy 8 porównaniach z kontrolą
+Holm wymaga p < 0,05/8; dokładny Wilcoxon daje najmniejsze p = 2/2ᴺ, więc potrzeba
+N >= 9 zbiorów ([[Decyzje projektowe]]). Pełne pliki `*_config_full.toml` (10 seedów,
+wszystkie warianty, 10 zbiorów) zastąpiły `main` i `ablation`; ich wyniki
+(`*_full.parquet`) dalej się wczytują (`fold = 0`).
 
 Zobacz też: [[config]] (kod), [[registry]] (bloki `[[methods]]` → obiekty).

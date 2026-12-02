@@ -4,7 +4,8 @@
 #   python testing.py ../configs/multiclass_config_simple.toml
 # podsumowanie z katalogu głównego:
 #   python analysis/summary.py data/results/multiclass_simple.parquet
-# Pełne sprawdzenie metod: configs/multiclass_config_full.toml.
+# Główne porównanie metod: configs/multiclass_config_main.toml, warianty:
+# configs/multiclass_config_ablation.toml.
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
@@ -13,12 +14,13 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 [benchmark]
 task = "classification"
 
-datasets = ["generated/multiclass/multi_check.parquet"]
+datasets = ["generated/sanity/multi_check.parquet"]
 out_file = "results/multiclass_simple.parquet"
 drop_columns = ["year", "CO"]
 
 modes = ["batch", "online"]
 seeds = [1]
+folds = 0                           # jeden podział train/test na seed (szybko)
 test_size = 0.3
 # 10% całego zbioru na walidację, żeby sprawdzić też ścieżkę calib = "val" (drugi las,
 # uczony na 60% danych; pozostałe metody dostają las uczony na 70%)

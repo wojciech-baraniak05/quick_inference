@@ -24,9 +24,12 @@ strony korzystają z tego samego kodu, więc nie mogą się rozjechać.
 ### Benchmark — konstruktor
 ```python
 Benchmark(models: ForestMethods, X_test, y_test, metadata=None, n_online=500, n_repeats=1,
-          save_proba=True)
+          save_proba=True, test_idx=None)
 ```
 - `n_online = min(n_online, n_test)`.
+- `test_idx` — indeksy wierszy zbioru, z których pochodzi `X_test` (w tej samej
+  kolejności; [[data#make_splits]]); zapisywane jako `int32`, długość musi się zgadzać
+  z `y_test` (inaczej `ValueError`). `None` — kolumny `test_idx` nie ma.
 - [[#_snapshot_methods]].
 - `metadata` z [[testing]] uzupełniana o [[#run_settings]] (`task, T, l, n_test,
   n_online, n_repeats`), `methods` i `date` (ISO, z dokładnością do sekund).
@@ -66,7 +69,8 @@ Wynik w układzie pliku wyników ([[storage]]): wiersz na (scenariusz, metoda).
   pomijane — ta informacja jest już w wierszach i kolumnach `pi`, `delta`).
 - `mode`, `method`, `method_type` ([[registry#method_type]]), `params`
   ([[base#method_params / params_json]]), `pi`, `delta`, `time_s`.
-- Tablice: `y_true` (pierwsze `n` etykiet), `y_pred`, `n_used`.
+- Tablice: `y_true` (pierwsze `n` etykiet), `y_pred`, `n_used`, oraz `test_idx`
+  (pierwsze `n` indeksów, gdy podano), więc `y_true == y[test_idx]` w obu scenariuszach.
 - Przy `save_proba` (domyślnie `True`), klasyfikacja, `batch` i `online`: `y_proba` (rozkład głosów
   spłaszczony wierszami, `float32`) i `proba_classes` (`rf.classes_`).
 

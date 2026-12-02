@@ -19,8 +19,11 @@ python -m pytest --cov
 
 Stan na 29.11.2026 (164 przypadki testowe ze 110 funkcji, ok. 19 s): **71%** całego kodu,
 **92%** biblioteki (`src/methods`, `src/benchmarking`, `analysis/` bez skryptów `binary.py`
-i `summary.py`, `src/config.py`), **94%** samych metod. Bez testów: skrypty
-`src/testing.py`, `analysis/binary.py`, `analysis/summary.py` i `src/data_generate/`. Szczegóły: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
+i `summary.py`, `src/config.py`), **94%** samych metod. Od 1.12.2026 `analysis/`
+(skrypty badawcze) nie jest testowane ani mierzone, poza `metrics` i `tradeoff`
+w `test_pipeline.py`; `tests/test_analysis_report.py` usunięto. Bez testów: skrypt
+`src/testing.py`. `src/data_generate/` testuje `tests/test_data_generate.py` (bez sieci).
+Szczegóły: [[Wymagania#NF-02 — Pokrycie kodu ≥ 50% ✅]].
 
 ## conftest.py — wspólne dane i pomocnicze
 Lasy są małe (`T = 51` — nieparzyste, a tablica `T51_L2_pi95.npz` jest w repo), żeby cały
@@ -113,19 +116,28 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
   wprost.
 
 ## test_pipeline.py — konfiguracja i benchmark
-- **[[config]]** (fixture `load_config` wczytuje TOML z tekstu): wartości domyślne
-  i nadpisania `per_dataset`, walidacja `[forest]`, nieznane `val_forest`.
+- **[[config]]** (fixture `load_config` wczytuje TOML z tekstu, `import_config` z pliku):
+  wartości domyślne i nadpisania `per_dataset`, walidacja `[forest]`, nieznane
+  `val_forest`; `folds` (0 albo >= 2, `TEST_SIZE = 1/K` przy walidacji krzyżowej)
+  i `val_size < 1 − udział testu`.
+- **[[data]]** (podziały): walidacja krzyżowa — każdy indeks w teście dokładnie raz na
+  seed, train ∩ test = ∅, proporcje klas w foldzie, `test_idx` nieposortowane,
+  determinizm dla seeda; podział train/test stratyfikowany (±1 próbka); `can_stratify`;
+  `val_split` w części uczącej (`val_size` całego zbioru, stratyfikowany).
 - **[[registry]]**: wybór zadania i duplikaty nazw; `methods_for_forest` dzieli po
-  `calib` i zostawia odniesienia; wszystkie configi z repo się budują.
+  `calib` i zostawia odniesienia; wszystkie configi z repo się budują i przechodzą
+  walidację `config.py`.
 - **[[forest_methods]]**: wyniki `order = "random"` (GLEE, IB, `ib_reg`) nie zależą od
   `n_repeats` ani od wcześniejszego scenariusza ([[base#reset_rng]]); `reset_rng` powtarza
   pierwsze losowania po `fit`, także przy `seed = None`.
-- **[[benchmark]]**: układ `to_frame` i `release`.
+- **[[benchmark]]**: układ `to_frame` i `release`; `test_idx` (`int32`) zgodne z `y_true`
+  w batch i online, poza tożsamością przebiegu, błąd przy złej długości.
 - **[[storage]]**: `store_runs` zastępuje tylko policzone metody i dopisuje inne
   ustawienia; przy kilku ramkach w jednym wywołaniu wygrywa późniejsza; brakująca kolumna
   w starych wierszach = `None`; `config` i `git_rev` nie należą do tożsamości przebiegu;
   `StoredRuns` rozpoznaje wiersze z tożsamością złożoną przed treningiem
-  (`run_settings`); `code_version` i `dataset_path`.
+  (`run_settings`); `code_version` i `dataset_path`; foldy są osobnymi przebiegami,
+  a stary plik bez `folds` / `fold` daje ostrzeżenie zamiast nadpisania.
 - **[[suite]]**: części scalane jednym `store_runs` w `save()` (późniejszy przebieg
   wygrywa, części usunięte); nieudane scalanie zostawia części, a następny
   `BenchmarkSuite` je scala; ponowienie nieudanego zapisu części.
@@ -149,13 +161,11 @@ liczby z przerwami) — wyłapuje to pomyłki indeks / etykieta.
 - **[[evaluation]]**: `average_precision` = `sklearn` (z remisami); `run_metrics` bierze
   AP z rozkładu głosów.
 
-## test_analysis_report.py — analiza WF-05–WF-07
-- **[[evaluation]]**: jakość binarna dla klasy pozytywnej i wieloklasowa makro =
-  `sklearn.metrics`; klasa nigdy nie przewidziana → AP = częstość; regresja: jakość,
-  zgodność względna (`eps`) i w `delta`; kolumny `run_metrics` i odniesienie;
-  `minclass_agreement`; `calibrate` wybiera najtańszy próg osiągający `target`.
-- **[[stat_tests]]**: Holm (kolejność, `NaN`), dokładne p McNemara, Friedman = `scipy`
-  z remisami, same remisy i Nemenyi na granicy CD, rangi od najlepszej, Wilcoxon par
-  z Holmem i kierunkiem.
-- **[[report]]**: zapis tabel `summary_*` i `tests_*`; `parse_args` sprawdza `--alpha`
-  i `--target`.
+## test_data_generate.py — zbiory danych (bez sieci)
+- **[[generate_datasets]]**: `dataset_seed` stały dla nazwy i różny dla wszystkich zbiorów
+  generatora; zbiory kontrolne (`SANITY`) poza folderami zadań.
+- **[[data_download_real]]**: rejestr (29 unikalnych nazw: 11 / 8 / 10 na zadanie, DOI UCI);
+  `prepare` na małej ramce: usuwanie kolumn i normalizacja etykiet, kodowanie klas
+  `0..l−1` w porządku rosnącym, usuwanie klas < 100 wierszy, `bool` → `int`, przycięcie
+  warstwowe (proporcje klas), NaN w cechach liczbowych usuwa wiersz, a w kategorycznych
+  zostaje, przycięcie losowe i `target_fn` w regresji.

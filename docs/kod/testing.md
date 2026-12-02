@@ -10,8 +10,8 @@ Skrypt główny benchmarku. Nie ma funkcji — to sekwencja komórek `# %%` (mo�
 uruchamiać w VS Code). Uruchomienie z `src/`:
 
 ```powershell
-python testing.py ../configs/binary_config_full.toml
-python testing.py ../configs/binary_config_full.toml --resume
+python testing.py ../configs/binary_config_main.toml
+python testing.py ../configs/binary_config_main.toml --resume
 ```
 
 ## Komórka 1: wybór configu i importy
@@ -23,12 +23,13 @@ python testing.py ../configs/binary_config_full.toml --resume
 
 ## Komórka 2: walidacja i plan przebiegu
 1. [[modes#check_modes]] na `cfg.MODES`.
-2. Sprawdza `0 <= val_size < 1 - test_size`.
+2. (`folds`, `test_size` i `val_size` sprawdza już [[config]] przy imporcie.)
 3. `OUT_FILE = DATA_DIR / cfg.OUT_FILE`.
 4. [[registry#build_methods]] raz — tylko walidacja configu i lista nazw.
-5. Ustala lasy na seed (patrz niżej).
-6. [[data#find_datasets]] i wydruk ustawień (także nadpisań `per_dataset` dla zbiorów
-   spoza listy — z dopiskiem „ignored”, żeby literówka była widoczna).
+5. Ustala lasy na przebieg (patrz niżej).
+6. [[data#find_datasets]] i wydruk ustawień: tryb podziału (`5-fold cross-validation per
+   seed` albo `train/test split`), także nadpisań `per_dataset` dla zbiorów spoza listy —
+   z dopiskiem „ignored”, żeby literówka była widoczna.
 
 ### Wybór lasów
 
@@ -49,10 +50,11 @@ stored = StoredRuns(OUT_FILE) jeśli resume
 dla każdego pliku:
     X, y = load_dataset(path, DROP_COLUMNS)
     forest = cfg.forest_params(path.stem)
-    dla każdego seeda:
-        train_test_split(test_size, seed)
-        jeśli val_size > 0: drugi split X_train na (X_fit, X_val)
-            z test_size = val_size / (1 - test_size)
+    stratified = can_stratify(y, TASK, FOLDS)   # klasyfikacja i każda klasa >= max(folds, 2)
+    dla każdego seeda i (fold, train_idx, test_idx) z make_splits(y, seed, FOLDS, TEST_SIZE, stratified):
+        X_test, y_test = X[test_idx], y[test_idx]
+        jeśli val_size > 0: val_split(train_idx, ...) -> (fit_idx, val_idx)
+            (val_size całego zbioru, stratyfikowany jak podział)
         dla każdego lasu z FORESTS:
             metadata = {...}
             methods = build_methods(...)        # nowe instancje!
@@ -62,7 +64,8 @@ dla każdego pliku:
             rf = train_forest(...)
             m = ForestMethods(rf, [], X_f, y_f, X_v, y_v)
             m.add_method(...) dla każdej metody  # fit
-            b = Benchmark(m, X_test, y_test, metadata, n_online, n_repeats, save_proba)
+            b = Benchmark(m, X_test, y_test, metadata, n_online, n_repeats, save_proba,
+                          test_idx=test_idx)
             b.run(MODES); b.release(); suite.add(b)   # część w <out_file>.parts/
             log: czas całkowity, train, fit (suma), run, 3 najwolniejsze fity
 ```
@@ -74,8 +77,12 @@ dla każdego pliku:
 - Błędy `ValueError` / `FileNotFoundError` w `add_method` (np. brak tablicy IB, za dużo
   stanów HYPER, `calib="val"` bez zbioru walidacyjnego) **pomijają metodę** z komunikatem
   pokazanym raz na parę (metoda, błąd).
-- Metadane przebiegu: `dataset, dataset_path, seed, task, n_trees, max_depth, test_size,
-  val_size, drop_columns` (kolumny faktycznie pominięte w tym pliku), `forest_data, n_train,
+- Podziały: [[data#make_splits]] (walidacja krzyżowa albo podział train/test, w
+  klasyfikacji stratyfikowane), zbiór walidacyjny [[data#val_split]]. Gdy klasa ma za mało
+  próbek do stratyfikacji, skrypt wypisuje ostrzeżenie i dzieli bez niej.
+- Metadane przebiegu: `dataset, dataset_path, seed, folds, fold, stratified, task, n_trees,
+  max_depth, test_size` (faktyczny udział testu), `val_size, drop_columns` (kolumny
+  faktycznie pominięte w tym pliku), `forest_data, n_train,
   sklearn_soft_voting`, a do tego pochodzenie: `config` (ścieżka configu względem katalogu
   głównego) i `git_rev` ([[storage#code_version]]) — razem z [[benchmark#run_settings]]
   stają się kolumnami przebiegu w pliku ([[storage#run_columns]]).
@@ -83,7 +90,7 @@ dla każdego pliku:
   treningiem z metadanych i [[benchmark#run_settings]] (`T = n_trees`, `l` = liczba klas
   w `y_f`), a [[storage#StoredRuns]] mówi, które pary (metoda, scenariusz) już są w pliku.
   Zastrzeżenia: [[Konfiguracja]].
-- Log lasu: `train` (trening), `fit` (suma `fit` metod, [[forest_methods#add_method]]),
+- Log lasu: zbiór, `seed=` i `fold=` (przy walidacji krzyżowej), `train` (trening), `fit` (suma `fit` metod, [[forest_methods#add_method]]),
   `run` (pomiary i rozkład głosów) i trzy najwolniejsze `fit` — pokazuje, gdzie idzie czas.
 
 ## Komórka 4: zapis

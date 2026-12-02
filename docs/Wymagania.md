@@ -69,14 +69,15 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 
 ### WF-01 — Uruchomienie porównania metod 🟡
 **Spełnione:**
-- jedno polecenie z plikiem konfiguracyjnym: `python testing.py ../configs/binary_config_full.toml`
+- jedno polecenie z plikiem konfiguracyjnym: `python testing.py ../configs/binary_config_main.toml`
   (z `src/`), albo zmienna `QI_CONFIG` — [[testing]] (`src/testing.py`), [[config]]
   (`src/config.py`);
 - konfiguracja obejmuje zbiory (`benchmark.datasets`), hiperparametry lasu (`[forest]`,
   `[forest.per_dataset.*]`), metody i ich parametry (`[[methods]]`), ziarna (`benchmark.seeds`)
-  — `config.toml` i gotowe pliki w `configs/` (`*_config_full`, `*_config_simple`,
+  i podział (`benchmark.folds`: walidacja krzyżowa albo train/test) — `config.toml`
+  i gotowe pliki w `configs/` (`*_config_main`, `*_config_ablation`, `*_config_simple`,
   `*_config_params` dla grup binarnej, wieloklasowej i regresji);
-- dla każdego zbioru i seeda trenowany jest las i uruchamiane wszystkie metody —
+- dla każdego zbioru, seeda i foldu trenowany jest las i uruchamiane wszystkie metody —
   pętla główna `src/testing.py`, [[benchmark]], [[forest_methods]];
 - surowe wyniki trafiają do jednego pliku Parquet (`benchmark.out_file`) i są dopisywane
   po każdym przebiegu — [[storage]] (`store_runs`, `src/benchmarking/storage.py`), [[suite]].
@@ -133,8 +134,8 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
   z reguł, `nu0 = 0` ≡ `ib_reg` — testy `test_own_*` w `tests/test_methods.py` i
   `test_own_regression_nu0_zero_is_ib` w `tests/test_regression.py`.
 
-Brakuje: w `configs/binary_config_full.toml` i `configs/multiclass_config_full.toml` metoda
-własna (i pozostałe) jest uruchamiana tylko dla `pi = 0.98` — do scenariusza „kilka progów” potrzebny jest config z siatką `pi`.
+Scenariusz „kilka progów”: `configs/*_config_ablation.toml` liczą każdą rodzinę (także
+metodę własną) dla `pi` 0,95 / 0,98 / 0,99; `*_config_main.toml` tylko dla `pi = 0.98`.
 
 ### WF-05 — Metryki jakości predykcji ✅
 | Metryka | Gdzie | Status |
@@ -182,10 +183,10 @@ dotyczy **tylko klasyfikacji binarnej**:
 
 | Test                            | Wymaganie                                                                       | Stan w kodzie                                                                                                                       |
 | ------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| McNemar                         | metoda vs pełny zespół, każdy zbiór                                             | ✅ dokładny, per przebieg (seed × zbiór), Holm per metoda (9.2)                                                                      |
-| Friedman + Nemenyi              | wszystkie metody, osobno klasyfikacja i regresja, na przyspieszeniu i zgodności | 🟡 jest (9.4, diagram CD), ale na `bal_accuracy`, `trees_frac`, `ms_per_sample` — **brak zgodności**; brak regresji i wieloklasowej |
-| Wilcoxon                        | pary metod, przyspieszenie i zgodność                                           | 🟡 tylko metoda vs `full_voting` (nie wszystkie pary), na Δ balanced accuracy i czasie — **brak zgodności** (9.5)                   |
-| Korekta Holma                   | porównania parami                                                               | ✅ `holm` w `binary.py`                                                                                                              |
+| McNemar                         | metoda vs pełny zespół, każdy zbiór                                             | ✅ dokładny, per przejście (zbiór × seed, foldy zsumowane), Holm per metoda i seed (9.2, `stat_tests.mcnemar_table`)                 |
+| Friedman + Nemenyi              | wszystkie metody, osobno klasyfikacja i regresja, na przyspieszeniu i zgodności | 🟡 jest (9.4: F Imana–Davenporta, post-hoc z kontrolą, diagram CD), ale na `bal_accuracy`, `trees_frac`, `ms_per_sample` — **brak zgodności**; brak regresji i wieloklasowej |
+| Wilcoxon                        | pary metod, przyspieszenie i zgodność                                           | 🟡 tylko metoda vs `full_voting` (test główny, Holm po k − 1), na balanced accuracy i czasie — **brak zgodności** (9.5)             |
+| Korekta Holma                   | porównania parami                                                               | ✅ `holm` w `stat_tests.py`                                                                                                          |
 | statystyki, p-wartości, decyzja | —                                                                               | 🟡 p-wartości i decyzje są; statystyki testowe wypisywane tylko dla Friedmana                                                       |
 
 **W `binary.py` brakuje (uzupełnia to [[report]]):**

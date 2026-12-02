@@ -5,14 +5,18 @@ zapisane w katalogu wyników.
 Uruchomienie z katalogu głównego repozytorium:
     python analysis/report.py [pliki.parquet ...] [--out DIR] [--alpha 0.05] [--eps 0.01]
                               [--target 0.98] [--val-frac 0.5] [--speed-mode online]
-Bez plików: data/results/classification_all.parquet i, jeśli istnieje,
-data/results/regression.parquet. Wynik (domyślnie data/results/report/):
+                              [--eq-margin 0.005]
+Bez plików: data/results/{binary,multiclass,regression}_main.parquet (te, które istnieją).
+Wynik (domyślnie data/results/report/):
     report.md                    - wszystkie tabele zbiorcze i wyniki testów,
     summary_<grupa>.{csv,md,tex} - tabela zbiorcza metod (binary / multiclass / regression),
     tests_<zadanie>.{csv,md,tex} - tabela zbiorcza testów (classification / regression),
-    metrics_runs.csv             - metryki każdego przebiegu (zbiór, seed, scenariusz, metoda),
+    metrics_runs.csv             - metryki każdego przebiegu (zbiór, seed, fold, scenariusz,
+                                   metoda),
     metrics_<grupa>_by_dataset.csv, quality_*.csv, cost_*.csv, overhead.csv,
-    mcnemar_*.csv, wilcoxon_*.csv, friedman_*.csv, nemenyi_*.csv, calibration_*.csv,
+    mcnemar_*.csv, pi_guarantee_*.csv, tost_*.csv, wilcoxon_control_*.csv,
+    wilcoxon_pairs_*.csv, friedman_*.csv, posthoc_control_*.csv, nemenyi_*.csv,
+    calibration_*.csv,
     cd_*.png, tradeoff_*.png     - diagramy różnic krytycznych i kompromis szybkość - zgodność.
 
 Protokół (opis: docs/kod/analysis/report.md):
@@ -22,9 +26,14 @@ Protokół (opis: docs/kod/analysis/report.md):
 - --target: progi metod progowych (rodzina = ta sama metoda dla kilku pi albo k)
   kalibrowane na części walidacyjnej zbioru testowego (--val-frac) do zgodności target,
   testy na pozostałej części; bez --target testy na metodach z pliku wyników;
-- McNemar: metoda vs pełny zespół na każdym zbiorze klasyfikacyjnym (Holm w obrębie metody);
-  Wilcoxon: wszystkie pary metod po zbiorach (Holm po parach); Friedman + Nemenyi:
-  wszystkie metody łącznie; osobno klasyfikacja i regresja, na przyspieszeniu i zgodności.
+- w obrębie zbioru (przejście = wszystkie foldy jednego seeda, każda próbka raz): McNemar
+  metoda vs pełny zespół (Holm w obrębie metody i powtórzenia), test gwarancji agree >= pi,
+  TOST równoważności accuracy / balanced accuracy w ±--eq-margin (poprawka Nadeau-Bengio);
+- między zbiorami (zbiór = mediana po przebiegach): Wilcoxon metoda vs pełny zespół (test
+  główny, Holm po k - 1), Friedman (F Imana-Davenporta) z post-hoc vs pełny zespół i Nemenyim
+  (tylko po odrzuceniu H0 przez Friedmana), Wilcoxon wszystkich par jako dodatek (CSV);
+  metryki: przyspieszenie, jakość (balanced accuracy / R^2), zgodność (bez kontroli);
+  osobno klasyfikacja i regresja.
 """
 import argparse
 import sys
@@ -41,10 +50,8 @@ import stat_tests as st  # noqa: E402
 from data_paths import REPORT_DIR, RESULTS_DIR  # noqa: E402
 
 DEFAULT_OUT = REPORT_DIR
-DEFAULT_FILES = [RESULTS_DIR / "classification_all.parquet", RESULTS_DIR / "regression.parquet"]
-
-# metryki testów WF-07: (kolumna, scenariusz: "speed" = --speed-mode, większa = lepsza, log)
-TEST_METRICS = [("speedup_vs_full", "speed", True, True), ("agree_full", "batch", True, False)]
+# główne porównanie (configs/*_config_main.toml); brakujące pliki są pomijane
+DEFAULT_FILES = [RESULTS_DIR / f"{g}_main.parquet" for g in ("binary", "multiclass", "regression")]
 
 
 # --------------------------------------------------------------------------------------
@@ -233,7 +240,10 @@ def descriptive(rep: Report, m: pd.DataFrame, group: str, speed_mode: str,
     order = ev.method_order(m)
     batch = m[m["mode"] == "batch"]
     n_ds, seeds = m["ds"].nunique(), sorted(m["seed"].unique().tolist())
-    rep.text(f"\n## {group}: {n_ds} datasets, seeds {seeds}, {m['method'].nunique()} methods")
+    n_folds = m["fold"].nunique() if "fold" in m else 1
+    folds = f", {n_folds} folds per seed" if n_folds > 1 else ""
+    rep.text(f"\n## {group}: {n_ds} datasets, seeds {seeds}{folds}, "
+             f"{m['method'].nunique()} methods")
 
     quality = ev.QUALITY[task]
     q = ev.spread(batch, quality, ["method"]).reindex(order)
@@ -251,18 +261,18 @@ def descriptive(rep: Report, m: pd.DataFrame, group: str, speed_mode: str,
                   md=pd.DataFrame({k: med_iqr(mm, k) for k in cost_cols
                                    if mm[k].notna().any()}).reindex(order))
 
-    # per zbiór: mediana i IQR po seedach każdej metryki
+    # per zbiór: mediana i IQR po przebiegach (seedy x foldy) każdej metryki
     cols = [c for c in [*quality, *cost_cols] if c in m.columns]
     by_ds = ev.spread(m, cols, ["mode", "ds", "method"])
     by_ds.to_csv(rep.out / f"metrics_{group}_by_dataset.csv")
-    rep.text(f"\nper dataset (median / IQR / std over seeds, every metric and mode): "
+    rep.text(f"\nper dataset (median / IQR / std over runs, every metric and mode): "
              f"`metrics_{group}_by_dataset.csv`")
     key = quality[1] if task == "classification" else "r2"
     for value, mode in ((key, "batch"), ("agree_full", "batch"), ("speedup_vs_full", speed_mode)):
         mm = m[m["mode"] == mode]
         if value in mm and mm[value].notna().any():
             rep.table(f"by_dataset_{group}_{value}_{mode}", ev.per_dataset(mm, value).T,
-                      f"{group}: {value} ({mode}), median over seeds (rows: methods)",
+                      f"{group}: {value} ({mode}), median over runs (rows: methods)",
                       digits=3)
 
     # tabela zbiorcza metod
@@ -310,55 +320,131 @@ def calibration_table(cal: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def test_metrics(tg: str) -> list[tuple[str, str, bool, bool, bool]]:
+    """Metryki testów między zbiorami: (kolumna, scenariusz: "speed" = --speed-mode,
+    większa = lepsza, porównanie logarytmów, czy kontrola wchodzi do testów). Zgodność
+    z pełnym zespołem kontroli zawsze wynosi 1, więc porównuje się tylko metody między sobą."""
+    quality = "balanced_accuracy" if tg == "classification" else "r2"
+    return [("speedup_vs_full", "speed", True, True, True),
+            (quality, "batch", True, False, True),
+            ("agree_full", "batch", True, False, False)]
+
+
+def _verdict(better: pd.Series, control: str) -> pd.Series:
+    """Kolumna better testu vs kontrola jako better / worse / n.s. z perspektywy metody."""
+    return pd.Series(np.where(better == "", "n.s.",
+                              np.where(better == control, "worse", "better")),
+                     index=better.index)
+
+
 def statistics(rep: Report, m: pd.DataFrame, tg: str, alpha: float, speed_mode: str,
-               plots: bool, note: str) -> None:
-    """WF-07 dla klasyfikacji albo regresji: McNemar, Wilcoxon par, Friedman + Nemenyi."""
-    rep.text(f"\n## Statistical tests: {tg} ({note}, alpha = {alpha})")
+               plots: bool, note: str, eq_margin: float = 0.005) -> None:
+    """WF-07 dla klasyfikacji albo regresji (opis testów: stat_tests.py). W obrębie zbioru:
+    McNemar i test gwarancji pi na przejściach (wszystkie foldy jednego seeda, każda próbka
+    raz), TOST z poprawką Nadeau-Bengio. Między zbiorami: Wilcoxon vs kontrola (test główny),
+    Friedman z post-hoc vs kontrola i Nemenyim; Wilcoxon wszystkich par tylko w CSV."""
     ref = ev.full_ref(tg)
     batch = m[m["mode"] == "batch"]
     order = ev.method_order(m)
+    n_ds = batch["ds"].nunique()
+    n_seeds = batch["seed"].nunique()
+    n_folds = batch["fold"].nunique() if "fold" in batch else 1
+    split = (f"{n_folds}-fold cross-validation x {n_seeds} repetitions" if n_folds > 1
+             else f"one train/test split per seed, {n_seeds} seeds")
+    rep.text(f"\n## Statistical tests: {tg} ({note}, alpha = {alpha})")
+    rep.text(f"\n{n_ds} datasets, {split}. Within a dataset the unit is a test sample, "
+             f"counted once per pass (all folds of one seed). Between datasets the unit is a "
+             f"dataset (median over runs); main tests compare every method with {ref} "
+             f"(Holm over k - 1); post-hoc tests reject only when Friedman (Iman-Davenport F) "
+             f"rejects.")
     summary = pd.DataFrame(index=pd.Index(order, name="method"))
 
+    # ---- w obrębie zbioru
     if tg == "classification" and "b" in batch:
         mc = st.mcnemar_table(batch, ref, alpha)
         rep.table(f"mcnemar_{tg}", mc,
-                  f"McNemar: method vs {ref} per dataset (b: only method right, c: only "
-                  f"{ref} right; summed over seeds; exact p, Holm per method)")
-        g = mc.groupby("method", sort=False)
-        summary["mcnemar_reject"] = (g["reject_H0"].sum().astype(int).astype(str) + "/"
-                                     + g.size().astype(str))
-        summary["mcnemar_full_better"] = g["direction"].apply(
-            lambda s: int((s == "full better").sum())).astype("Int64")
+                  f"McNemar: method vs {ref} per dataset and repetition (b: only method "
+                  f"right, c: only {ref} right; summed over folds, every sample once; exact p, "
+                  f"Holm per method and repetition); shown: H0 rejected",
+                  md=mc[mc["reject_H0"]])
+        ms = st.mcnemar_summary(mc)
+        summary["mcnemar_reject_all"] = (ms["reject_all"].astype(int).astype(str) + "/"
+                                         + ms["datasets"].astype(str))
+        summary["mcnemar_full_better_all"] = ms["full_better_all"].astype("Int64")
 
-    fr_rows, nem_parts, wil_parts = [], [], []
-    for col, mode, higher, log in TEST_METRICS:
+    passes, pi_tab = st.pi_guarantee_table(batch, alpha)
+    if not pi_tab.empty:
+        passes.to_csv(rep.out / f"pi_guarantee_{tg}_passes.csv", index=False)
+        what = ("|y - y_full| <= delta" if tg == "regression"
+                else "the same class as the full ensemble")
+        rep.table(f"pi_guarantee_{tg}", pi_tab,
+                  f"Guarantee agreement >= pi ({what}): exact one-sided binomial test per "
+                  f"pass (dataset x repetition), Holm per method; ci: Clopper-Pearson "
+                  f"{1 - alpha:g} pooled over datasets per repetition (lowest / highest bound); "
+                  f"passes: `pi_guarantee_{tg}_passes.csv`")
+        summary["pi_violations"] = (pi_tab["violations"].astype(str) + "/"
+                                    + pi_tab["passes"].astype(str))
+
+    if tg == "classification":
+        parts = []
+        for metric in ("accuracy", "balanced_accuracy"):
+            if metric not in batch:
+                continue
+            per_ds, overall = st.tost_table(batch, ref, metric, eq_margin, alpha)
+            if overall.empty:
+                continue
+            per_ds.to_csv(rep.out / f"tost_{tg}_{metric}_by_dataset.csv", index=False)
+            parts.append(overall)
+            o = overall.set_index("method")
+            summary[f"tost_{metric}"] = o["verdict"]
+            summary[f"tost_{metric}_equiv_ds"] = o["datasets_equiv"].astype(str) + f"/{n_ds}"
+        if parts:
+            rep.table(f"tost_{tg}", pd.concat(parts, ignore_index=True),
+                      f"TOST: equivalence with {ref} within +-{eq_margin * 100:g} pp over "
+                      f"datasets (pairs = datasets, mean difference per dataset; CI "
+                      f"{1 - 2 * alpha:g}); datasets_equiv: datasets where the per-dataset "
+                      f"TOST (pairs = runs, Nadeau-Bengio corrected variance, "
+                      f"`tost_{tg}_<metric>_by_dataset.csv`) says equivalent")
+
+    # ---- między zbiorami
+    fr_rows, nem_parts, post_parts, wil_parts, ctl_parts = [], [], [], [], []
+    for col, mode, higher, log, with_control in test_metrics(tg):
         mode = speed_mode if mode == "speed" else mode
         mm = m[m["mode"] == mode]
-        if mm.empty or col not in mm:
+        if mm.empty or col not in mm or mm[col].isna().all():
             continue
         piv = ev.per_dataset(mm, col)
+        if not with_control:
+            piv = piv.drop(columns=[ref], errors="ignore")
+        label = f"{col} ({mode})"
         missing = piv.columns[piv.isna().any()].tolist()
         full_piv = piv.drop(columns=missing)
-        label = f"{col} ({mode})"
         if missing:
             rep.text(f"\n{label}: methods without results on every dataset, left out of "
                      f"Friedman: {', '.join(missing)}")
 
+        if with_control and ref in piv:
+            wc = st.wilcoxon_vs_control(piv, ref, alpha, higher_better=higher, log=log)
+            wc.insert(0, "metric", label)
+            ctl_parts.append(wc)
+            summary[f"vs_{ref} {label}"] = _verdict(wc.set_index("method")["better"], ref)
+            warn = st.power_note(int(wc["n_datasets"].max()) if len(wc) else 0, len(wc), alpha)
+            if warn:
+                rep.text(f"\n**{label}:** {warn}")
         w = st.wilcoxon_pairs(piv, alpha, higher_better=higher, log=log)
         w.insert(0, "metric", label)
         wil_parts.append(w)
-        n_sig = pd.concat([w.loc[w["reject_H0"], "method_a"],
-                           w.loc[w["reject_H0"], "method_b"]]).value_counts()
-        wins_only = w.loc[w["reject_H0"], "better"].value_counts()
-        summary[f"wilcoxon_wins {label}"] = wins_only.reindex(order).fillna(0).astype(int)
-        summary[f"wilcoxon_losses {label}"] = (n_sig.reindex(order).fillna(0)
-                                               - wins_only.reindex(order).fillna(0)).astype(int)
 
         if full_piv.shape[0] >= 2 and full_piv.shape[1] >= 3:
-            res, ranks, nem = st.friedman_nemenyi(full_piv, alpha, higher_better=higher)
+            control = ref if with_control else None
+            res, ranks, nem, post = st.friedman_nemenyi(full_piv, alpha, higher_better=higher,
+                                                        control=control)
             fr_rows.append({"metric": label, **res})
             nem.insert(0, "metric", label)
             nem_parts.append(nem)
+            if post is not None:
+                post.insert(0, "metric", label)
+                post_parts.append(post)
             summary[f"mean_rank {label}"] = ranks
             if plots:
                 path = rep.out / f"cd_{tg}_{col}_{mode}.png"
@@ -369,29 +455,43 @@ def statistics(rep: Report, m: pd.DataFrame, tg: str, alpha: float, speed_mode: 
             rep.text(f"\n{label}: Friedman needs >= 2 datasets and >= 3 methods "
                      f"(have {full_piv.shape[0]} x {full_piv.shape[1]}), skipped")
 
+    if ctl_parts:
+        ctl = pd.concat(ctl_parts, ignore_index=True)
+        rep.table(f"wilcoxon_control_{tg}", ctl,
+                  f"Main test: Wilcoxon signed-rank, every method vs {ref} over datasets "
+                  f"(Holm over k - 1 per metric; speedup compared as log ratio, effect = "
+                  f"median method / control)")
     if fr_rows:
         rep.table(f"friedman_{tg}", pd.DataFrame(fr_rows),
-                  f"Friedman over datasets (blocks: datasets, median over seeds); "
-                  f"cd = Nemenyi critical difference")
+                  "Friedman over datasets (blocks: datasets, median over runs): chi^2 and "
+                  "Iman-Davenport F (decision); cd = Nemenyi critical difference")
+    if post_parts:
+        post = pd.concat(post_parts, ignore_index=True)
+        rep.table(f"posthoc_control_{tg}", post,
+                  f"Post-hoc after Friedman, mean ranks vs {ref} (z test, Holm over k - 1; "
+                  f"rejects only when Friedman rejects)")
+    if nem_parts:
         nem = pd.concat(nem_parts, ignore_index=True)
         rep.table(f"nemenyi_{tg}", nem,
-                  "Nemenyi post-hoc, all method pairs (p adjusted by the test itself)",
+                  "Nemenyi post-hoc, all method pairs (p adjusted by the test itself; rejects "
+                  "only when Friedman rejects); shown: H0 rejected",
                   md=nem[nem["reject_H0"]])
     if wil_parts:
         wil = pd.concat(wil_parts, ignore_index=True)
-        rep.table(f"wilcoxon_{tg}", wil,
-                  "Wilcoxon signed-rank, all method pairs over datasets (Holm over pairs; "
-                  "speedup compared as log ratio, effect = median a / b); shown: H0 rejected",
-                  md=wil[wil["reject_H0"]])
+        wil.to_csv(rep.out / f"wilcoxon_pairs_{tg}.csv", index=False)
+        rep.text(f"\nWilcoxon for all method pairs (secondary, Holm over all pairs): "
+                 f"`wilcoxon_pairs_{tg}.csv`")
     rep.table(f"tests_{tg}", summary,
-              f"{tg}: test summary per method (McNemar rejections / datasets, Wilcoxon "
-              f"significant wins and losses, Friedman mean ranks, 1 = best)",
+              f"{tg}: test summary per method (McNemar: datasets rejected in every "
+              f"repetition; pi violations / passes; TOST verdict; vs {ref}: Wilcoxon vs "
+              f"control; Friedman mean ranks, 1 = best)",
               digits=2, latex=f"{tg}: podsumowanie testów statystycznych")
 
 
 def main(paths: Sequence[str | Path], out: Path = DEFAULT_OUT, alpha: float = 0.05,
          eps: float = 0.01, atol: float = 0.0, target: float | None = None,
-         val_frac: float = 0.5, speed_mode: str = "online", plots: bool = True) -> Report:
+         val_frac: float = 0.5, speed_mode: str = "online", plots: bool = True,
+         eq_margin: float = 0.005) -> Report:
     paths = [Path(p) for p in paths]
     raw = ev.load_results(paths)
     if speed_mode not in set(raw["mode"]):
@@ -403,9 +503,10 @@ def main(paths: Sequence[str | Path], out: Path = DEFAULT_OUT, alpha: float = 0.
              + (f" (+ atol {atol})" if atol else "")
              + f", speed mode: {speed_mode}, threshold calibration: "
              + (f"target agreement {target}, validation part {val_frac} of the test set"
-                if target is not None else "none (tests on the methods from the file)"))
+                if target is not None else "none (tests on the methods from the file)")
+             + f", TOST margin: +-{eq_margin * 100:g} pp")
     rep.text("\nTime spread: the results file stores the median of n_repeats measurements "
-             "per run, so the spread of time (IQR, std) is over runs / seeds.")
+             "per run, so the spread of time (IQR, std) is over runs (seeds x folds).")
     ap = raw[raw["group"] != "regression"]
     if not ap.empty:
         n_votes = int(ap["y_proba"].notna().sum()) if "y_proba" in ap else 0
@@ -438,7 +539,7 @@ def main(paths: Sequence[str | Path], out: Path = DEFAULT_OUT, alpha: float = 0.
         else:
             mt = m[m["group"].isin(groups)]
             note = "methods as in the results file"
-        statistics(rep, mt, tg, alpha, speed_mode, plots, note)
+        statistics(rep, mt, tg, alpha, speed_mode, plots, note, eq_margin)
 
     path = rep.save()
     print(f"\nreport: {path}")
@@ -460,8 +561,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
                    help="part of the test set used for threshold calibration")
     p.add_argument("--speed-mode", default="online", choices=["online", "batch"],
                    help="mode for speedup and time per sample")
+    p.add_argument("--eq-margin", type=float, default=0.005,
+                   help="TOST equivalence margin for accuracy differences (0.005 = 0.5 pp)")
     p.add_argument("--no-plots", action="store_true", help="skip PNG figures")
     a = p.parse_args(argv)
+    if not a.eq_margin > 0:
+        p.error("--eq-margin must be > 0")
     if not 0 < a.alpha < 1:
         p.error("--alpha must be in (0, 1)")
     if a.target is not None and not 0 < a.target <= 1:
@@ -472,5 +577,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 if __name__ == "__main__":
     args = parse_args()
     files = args.files or [f for f in DEFAULT_FILES if f.exists()]
+    if not files:
+        raise SystemExit("no results files given and none of "
+                         + ", ".join(f.name for f in DEFAULT_FILES) + " exists")
     main(files, args.out, args.alpha, args.eps, args.atol, args.target, args.val_frac,
-         args.speed_mode, not args.no_plots)
+         args.speed_mode, not args.no_plots, args.eq_margin)

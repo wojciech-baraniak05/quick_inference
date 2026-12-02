@@ -39,8 +39,9 @@ Dokumentacja ma trzy poziomy:
 - [[Konfiguracja]] — `config.toml`, sekcje i klucze, zbiór walidacyjny, gotowe konfiguracje
 - [[Badania]] — typowe eksperymenty, czytanie wyników, batch a online, analiza
 - [[Formaty danych]] — zbiory wejściowe, tablice progów, plik wyników, kolumny metryk
+- [[Zbiory danych]] — syntetyczne i rzeczywiste (UCI, CC BY 4.0): lista, licencje, zmiany
 - [[Architektura]] — warstwy, przepływ danych od `config.toml` do metryk, hierarchia klas
-- [[Ograniczenia]] — pułapki (liczba klas, SUSY, pomiar czasu, parzyste `T`)
+- [[Ograniczenia]] — pułapki (liczba klas, duże zbiory, pomiar czasu, parzyste `T`)
 - [[Decyzje projektowe]] — dlaczego kod wygląda tak, a nie inaczej
 - [[Dodawanie metody]] — własna metoda krok po kroku
 - [[Ściąga]] — „chcę… → zrób…”
@@ -94,13 +95,13 @@ Dokumentacja ma trzy poziomy:
 | [[binary]] | `analysis/binary.py` | pełna analiza klasyfikacji binarnej, testy statystyczne |
 | [[report]] | `analysis/report.py` | raport WF-05–WF-07 dla wszystkich zadań, tabele zbiorcze w katalogu wyników |
 | [[evaluation]] | `analysis/evaluation.py` | metryki jakości, kosztu i zgodności, kalibracja progów |
-| [[stat_tests]] | `analysis/stat_tests.py` | McNemar, Wilcoxon par, Friedman + Nemenyi, Holm |
+| [[stat_tests]] | `analysis/stat_tests.py` | wszystkie testy: McNemar i gwarancja `pi` per przejście, TOST (Nadeau–Bengio), Wilcoxon z kontrolą i par, Friedman (F Imana–Davenporta) + post-hoc, Holm |
 
 ### Dane (`src/data_generate/`)
 | Notatka | Plik | Rola |
 |---|---|---|
-| [[generate_datasets]] | `generate_datasets.py` | syntetyczne zbiory do `data/generated/` |
-| [[data_download_real]] | `data_download_real.py` | zbiory UCI do `data/real_data/` |
+| [[generate_datasets]] | `generate_datasets.py` | syntetyczne zbiory do `data/generated/` (małe i kontrolne w `sanity/`), `manifest.csv` |
+| [[data_download_real]] | `data_download_real.py` | zbiory UCI (CC BY 4.0) do `data/real_data/`, `manifest.csv` z atrybucją |
 
 ## Poza vaultem
 

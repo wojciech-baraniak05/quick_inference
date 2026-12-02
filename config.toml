@@ -15,9 +15,10 @@ seed = 1   # seed generowania zbiorów syntetycznych
 task = "classification"
 
 # zbiory danych: ścieżki względem data/; folder = wszystkie pliki *.parquet w nim,
-# np. ["generated/binary", "generated/multiclass/multi_small.parquet"]
-# 10 syntetycznych zbiorów binarnych; SUSY (5 mln wierszy, liczy się długo) dochodzi po
-# dopisaniu "real_data/binary" na końcu listy
+# np. ["generated/binary", "generated/sanity/multi_small.parquet"]. Tu syntetyczne zbiory
+# binarne; rzeczywiste z UCI (docs/Zbiory danych.md) dochodzą po dopisaniu "real_data/binary"
+# (jak w configs/binary_config_main.toml). Zbiory kontrolne i małe (*_check, *_small) są
+# w generated/sanity
 datasets = ["generated/binary"]
 # plik wyników (względem data/): wiersz na (przebieg, scenariusz, metoda) z ustawieniami
 # i surowymi predykcjami. Przebieg z tymi samymi ustawieniami zastępuje zapisany, z innymi
@@ -31,18 +32,28 @@ drop_columns = ["year", "CO"]
 # scenariusze: "batch" - cały X_test naraz, "online" - każda próbka osobno
 modes = ["batch", "online"]
 
-seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]                   # powtórzenia: podział danych i las z danym seedem
+# powtórzenia: seed ustala podział danych i las. Przy folds >= 2 seed to jedno powtórzenie
+# walidacji krzyżowej (folds lasów), przy folds = 0 jeden podział train/test
+seeds = [1, 2]
+# podział danych:
+#   folds = K >= 2 - K-fold na seed (klasyfikacja: StratifiedKFold, regresja: KFold), każda
+#                    próbka jest w teście dokładnie raz na seed; udział testu = 1/K,
+#                    test_size jest ignorowane. 2 seedy x 5 foldów = 10 lasów na zbiór
+#   folds = 0      - jeden losowy podział train/test na seed (test_size; w klasyfikacji
+#                    stratyfikowany), szybciej, ale zbiory testowe seedów się nakładają
+folds = 5
 test_size = 0.3
 # zbiór walidacyjny dla metod z calib = "val" (hyper, own, margin*): część CAŁEGO zbioru
-# odkładana z danych uczących przed treningiem lasu, więc las jej nie widzi; test_size się
-# nie zmienia, np. test_size = 0.3, val_size = 0.1 -> las uczy się na 60% danych.
-# 0 = bez zbioru walidacyjnego (calib = "val" jest wtedy pomijane z komunikatem)
+# odkładana z danych uczących przed treningiem lasu, więc las jej nie widzi; udział testu
+# się nie zmienia, np. folds = 5 (test 20%), val_size = 0.1 -> las uczy się na 70% danych.
+# Musi być < 1 - udział testu. 0 = bez zbioru walidacyjnego (calib = "val" jest wtedy
+# pomijane z komunikatem)
 val_size = 0.0
 # lasy przy val_size > 0 (kolumna forest_data w wynikach):
-#   "separate" (domyślnie) - dwa lasy na seed: metody out-of-bag i bez kalibracji dostają las
-#              uczony na całej części uczącej (forest_data = "train", np. 70%), metody
+#   "separate" (domyślnie) - dwa lasy na przebieg: metody out-of-bag i bez kalibracji dostają las
+#              uczony na całej części uczącej (forest_data = "train", np. 80%), metody
 #              z calib = "val" las uczony na niej bez zbioru walidacyjnego ("train_no_val",
-#              np. 60%) i kalibrują się na odłożonej części. Ten sam budżet danych i ten sam
+#              np. 70%) i kalibrują się na odłożonej części. Ten sam budżet danych i ten sam
 #              zbiór testowy: koszt odłożenia danych jest częścią porównania OOB z walidacją.
 #              Odniesienia (full_voting, rf_sklearn) są przy obu lasach.
 #   "shared" - jeden las "train_no_val" dla wszystkich metod (porównanie samych kalibracji

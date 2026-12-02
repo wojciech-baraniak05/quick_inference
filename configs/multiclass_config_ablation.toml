@@ -1,11 +1,15 @@
-# Pełne sprawdzenie metod na klasyfikacji wieloklasowej: wszystkie 11 syntetycznych zbiorów
-# wieloklasowych (3-20 klas), 10 seedów i wszystkie warianty metod (multiclass full / 2 / 3,
-# kolejność drzew, kalibracja OOB / walidacja, opcje własne HYPER / GLEE / OWN). Liczy się
-# długo. Uruchomienie z src/:
-#   python testing.py ../configs/multiclass_config_full.toml
-# podsumowanie z katalogu głównego:
-#   python analysis/summary.py data/results/multiclass_full.parquet
-# Szybkie sprawdzenie: configs/multiclass_config_simple.toml.
+# Ablacja metod na klasyfikacji wieloklasowej: te same zbiory, seedy i foldy co
+# configs/multiclass_config_main.toml, warianty metod (multiclass full / 2 / 3, kolejność
+# drzew, kalibracja walidacyjna, opcje własne HYPER / GLEE / OWN) razem z wariantem bazowym
+# każdej rodziny oraz poziomy pi 0.95 / 0.98 / 0.99.
+# Warianty "full" IB / HYPER / OWN działają dla 2-3 klas i są pomijane z komunikatem na
+# zbiorach z 4+ klasami (w raporcie: poza testem Friedmana, w Wilcoxonie na swoich zbiorach).
+# Pominięty HYPER_pi98_top3_id (type = "hyper", multiclass = 3, rivals = "identified"):
+# osobne a priori dla każdego podzbioru 3 klas, przy 26 klasach (letter) 2600 tablic.
+# Liczy się bardzo długo. Uruchomienie z src/:
+#   python testing.py ../configs/multiclass_config_ablation.toml
+# raport z katalogu głównego:
+#   python analysis/report.py data/results/multiclass_ablation.parquet
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
@@ -14,22 +18,19 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 [benchmark]
 task = "classification"
 
-# 11 zbiorów wieloklasowych (3-20 klas); shuttle po dopisaniu "real_data/multiclass"
-datasets = ["generated/multiclass"]
-out_file = "results/multiclass_full.parquet"
+datasets = ["generated/multiclass", "real_data/multiclass"]
+out_file = "results/multiclass_ablation.parquet"
 drop_columns = ["year", "CO"]
 
 modes = ["batch", "online"]
-seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-test_size = 0.3
-# zbiór walidacyjny dla wariantów _val: 10% całego zbioru. Przy val_forest = "separate"
-# (domyślnie) metody z calib = "val" dostają las uczony na 60% danych, a pozostałe las
-# uczony na 70% (kolumna forest_data)
+seeds = [1, 2]
+folds = 5
+# zbiór walidacyjny dla wariantów _val: 10% całego zbioru (las metod z calib = "val" na 70%
+# danych, pozostałych na 80%; kolumna forest_data)
 val_size = 0.1
 n_online = 500
 n_repeats = 4
 
-# rf_sklearn (rf.predict, soft voting) też w wynikach: kolumny agree_rf i speedup_vs_rf
 sklearn_soft_voting = true
 
 
@@ -37,33 +38,34 @@ sklearn_soft_voting = true
 n_trees = 501
 max_depth = 5
 
-# zbiór ze 100 cechami (50 informatywnych): drzewa bez limitu głębokości. Przy max_depth = 5
-# drzewa są słabe, głosy bliskie remisu i las traci dokładność
 [forest.per_dataset.multi_multi_features]
 max_depth = "none"
 
 
 # ---------------------------------------------------------------------------
-# metody. Warianty "full" IB / HYPER / OWN działają dla 2-3 klas (tablica IB T501_L3,
-# a priori HYPER do 3 klas przy 501 drzewach) i są pomijane z komunikatem na zbiorach
-# z 4+ klasami; tam liczą się warianty _top2 (lider kontra druga klasa) i _top3 (lider i dwaj
-# najsilniejsi rywale: tablica IB T501_L3, a priori HYPER / OWN dla 3 klas). Z 3 klasami są
-# multi_check i multi_rare_class, więc tylko na nich widać różnicę full / top2; tam _top3 IB
-# daje to samo co full. HYPER_pi98_top3_id (rivals = "identified") liczy osobne a priori
-# dla każdego podzbioru 3 klas: przy 20 klasach do 1140 tablic, liczy się bardzo długo.
-# IB tylko z pi = 0.98: w data/tablice/ są tablice T501 tylko dla pi98.
+# metody. Tablice IB dla T = 501: 2, 3 i 4 klasy, pi 0.95, 0.98, 0.99, 0.995.
 # ---------------------------------------------------------------------------
 [[methods]]
 type = "full_voting"                # odniesienie dla agree_full
 
 # --- IB pruning --------------------------------------------------------------
 [[methods]]
-type = "ib_pruning"                 # IB_pi98
+type = "ib_pruning"                 # IB_pi98 (2-3 klasy)
 pi = 0.98
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi95_top2
+pi = 0.95
+multiclass = 2
 
 [[methods]]
 type = "ib_pruning"                 # IB_pi98_top2
 pi = 0.98
+multiclass = 2
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi99_top2
+pi = 0.99
 multiclass = 2
 
 [[methods]]
@@ -87,12 +89,22 @@ seed = 0
 
 # --- HYPER -------------------------------------------------------------------
 [[methods]]
-type = "hyper"                      # HYPER_pi98
+type = "hyper"                      # HYPER_pi98 (2-3 klasy)
 pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi95_top2
+pi = 0.95
+multiclass = 2
 
 [[methods]]
 type = "hyper"                      # HYPER_pi98_top2
 pi = 0.98
+multiclass = 2
+
+[[methods]]
+type = "hyper"                      # HYPER_pi99_top2
+pi = 0.99
 multiclass = 2
 
 [[methods]]
@@ -101,19 +113,8 @@ pi = 0.98
 multiclass = 3
 
 [[methods]]
-type = "hyper"                      # HYPER_pi98_top3_id: a priori dla każdego podzbioru 3 klas
-pi = 0.98                           # (liczy się długo)
-multiclass = 3
-rivals = "identified"
-
-[[methods]]
-type = "hyper"                      # HYPER_pi98_val: a priori z głosów na zbiorze walidacyjnym
-pi = 0.98
-calib = "val"
-
-[[methods]]
-type = "hyper"                      # HYPER_pi98_top2_val
-pi = 0.98
+type = "hyper"                      # HYPER_pi98_top2_val: a priori z głosów na zbiorze
+pi = 0.98                           # walidacyjnym
 multiclass = 2
 calib = "val"
 
@@ -125,8 +126,8 @@ smooth_mode = "mass"
 
 [[methods]]
 type = "hyper"                      # HYPER_pi98_top2_bal: zrównoważone a priori, chroni klasę
-pi = 0.98                           # rzadką (multi_imbalanced, multi_rare_class;
-multiclass = 2                      # agree_full_minclass)
+pi = 0.98                           # rzadką (agree_full_minclass)
+multiclass = 2
 prior_balance = "balanced"
 
 [[methods]]
@@ -138,8 +139,16 @@ seed = 0
 
 # --- GLEE (zawsze lider kontra druga klasa) ----------------------------------
 [[methods]]
+type = "glee"                       # GLEE_pi95_rand
+pi = 0.95
+
+[[methods]]
 type = "glee"                       # GLEE_pi98_rand: domyślnie losowa kolejność, seed = 0
 pi = 0.98
+
+[[methods]]
+type = "glee"                       # GLEE_pi99_rand
+pi = 0.99
 
 [[methods]]
 type = "glee"                       # GLEE_pi98: stała kolejność rf.estimators_
@@ -167,19 +176,65 @@ k = 0.0
 calib = "val"
 
 [[methods]]
-type = "margin_wc"                  # MARGINWC_k2_norm: poprawiony wzór T(1 - mu + k sigma)
-rule = "normal"                     # (wariant własny; MARGIN_k0 to wzór z artykułu)
+type = "margin_pi"                  # MARGINPI_pi95 (wariant własny)
+pi = 0.95
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi99
+pi = 0.99
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98_val
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi95 (wariant własny)
+pi = 0.95
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi99
+pi = 0.99
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98_val
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm: wzór T(1 - mu + k sigma)
+rule = "normal"
 k = 2.0
 
 # --- OWN ---------------------------------------------------------------------
 [[methods]]
-type = "own"                        # OWN_lam0.5_pi98
+type = "own"                        # OWN_lam0.5_pi98 (2-3 klasy)
 pi = 0.98
 lam = 0.5
 
 [[methods]]
+type = "own"                        # OWN_lam0.5_pi95_top2
+pi = 0.95
+lam = 0.5
+multiclass = 2
+
+[[methods]]
 type = "own"                        # OWN_lam0.5_pi98_top2
 pi = 0.98
+lam = 0.5
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi99_top2
+pi = 0.99
 lam = 0.5
 multiclass = 2
 
@@ -195,12 +250,6 @@ pi = 0.98
 lam = 0.5
 multiclass = 2
 calib = "val"
-
-[[methods]]
-type = "own"                        # OWN_lam0.5_pi98_glee
-pi = 0.98
-lam = 0.5
-glee = true
 
 [[methods]]
 type = "own"                        # OWN_lam0.5_pi98_glee_top2

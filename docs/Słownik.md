@@ -65,8 +65,13 @@ Zdefiniowane w [[base]].
 - **Metody odniesienia** — `rf_sklearn` (soft voting / `rf.predict`), `full_voting`
   (hard voting wszystkich drzew), `full_averaging` (regresja). Względem nich liczone są
   `agree_*` i `speedup_vs_*` ([[metrics]]).
-- **Przebieg (run)** — jeden zbiór × jeden seed × jeden las × ustawienia. W pliku wyników
-  wiersz to (przebieg, scenariusz, metoda) — [[storage]].
+- **Przebieg (run)** — jeden zbiór × jeden seed × jeden fold × jeden las × ustawienia.
+  W pliku wyników wiersz to (przebieg, scenariusz, metoda) — [[storage]].
+- **Przejście (pass)** — wszystkie foldy jednego seeda na jednym zbiorze; przy walidacji
+  krzyżowej każda próbka jest w nim w teście dokładnie raz. Jednostka testów na poziomie
+  próbek (McNemar, gwarancja `pi`) — [[stat_tests]].
+- **Fold** — jedna z `folds` części walidacji krzyżowej; `fold = 0` także przy podziale
+  train/test — [[Konfiguracja#Podział danych: seeds i folds]].
 - **Scenariusz (`mode`)** — `batch` (cały `X_test` naraz) albo `online` (próbka po próbce,
   pierwsze `n_online` próbek) — [[modes]].
 - **`forest_data`** — na czym uczono las: `train` (cała część ucząca) albo `train_no_val`

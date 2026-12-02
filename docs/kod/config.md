@@ -7,7 +7,7 @@ aliases: [config.py]
 # config — `src/config.py`
 
 Wczytuje ustawienia z `config.toml` w katalogu głównym albo z pliku wskazanego zmienną
-środowiskową `QI_CONFIG` (np. `configs/binary_config_full.toml`). Wszystko dzieje się
+środowiskową `QI_CONFIG` (np. `configs/binary_config_main.toml`). Wszystko dzieje się
 **przy imporcie modułu**: po `import config as cfg` stałe są gotowe i zwalidowane.
 
 Używają go: [[testing]], [[summary#main]] (domyślny plik wyników),
@@ -40,6 +40,13 @@ def _max_depth(value, where: str) -> int | None
 Walidacja `max_depth`: dodatnia liczba całkowita albo napis `"none"` (bez wielkości liter)
 → `None`, czyli bez limitu głębokości. TOML nie ma `null`, stąd napis.
 
+### _folds
+```python
+def _folds(value) -> int
+```
+Walidacja `folds`: `0` (jeden podział train/test na seed) albo liczba całkowita >= 2
+(walidacja krzyżowa); bool, liczba niecałkowita, ujemna i `1` → `ValueError`.
+
 ### forest_params
 ```python
 def forest_params(dataset: str) -> dict[str, Any]
@@ -59,8 +66,10 @@ Parametry lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`):
 | `DATASETS` | `datasets` | ścieżki względem `data/` |
 | `DROP_COLUMNS` | `drop_columns` | kolumny niebędące cechami |
 | `OUT_FILE` | `out_file` | stary klucz `out_dir` → `ValueError` z podpowiedzią |
-| `MODES`, `SEEDS` | `modes`, `seeds` | |
-| `TEST_SIZE`, `VAL_SIZE` | `test_size`, `val_size` | `val_size` domyślnie `0` |
+| `MODES`, `SEEDS` | `modes`, `seeds` | seed = powtórzenie (podział danych i las) |
+| `FOLDS` | `folds` (domyślnie `0`) | przez [[#_folds]]; `K >= 2` = K-fold na seed ([[Konfiguracja#Podział danych: seeds i folds]]) |
+| `TEST_SIZE` | `test_size` | **faktyczny** udział testu: `1 / FOLDS` przy walidacji krzyżowej (klucz `test_size` jest wtedy ignorowany i niewymagany), inaczej `test_size`; musi być w (0, 1) |
+| `VAL_SIZE` | `val_size` (domyślnie `0`) | część całego zbioru na zbiór walidacyjny; musi być w [0, 1 − `TEST_SIZE`) |
 | `VAL_FOREST` | `val_forest` | `"separate"` / `"shared"`, inne → błąd |
 | `N_ONLINE`, `N_REPEATS` | `n_online`, `n_repeats` | |
 | `SKLEARN_SOFT_VOTING` | `sklearn_soft_voting` | włącza `rf_sklearn` |

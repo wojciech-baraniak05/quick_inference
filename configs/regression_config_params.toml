@@ -16,7 +16,7 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 task = "regression"
 
 datasets = [
-    "generated/regression/reg_check.parquet",
+    "generated/sanity/reg_check.parquet",
     "generated/regression/reg_hard_nonlinear.parquet",
     "generated/regression/reg_noisy.parquet",
 ]
@@ -26,6 +26,7 @@ drop_columns = ["year", "CO"]
 # decyzje i czasy: oba scenariusze, mediana z 3 pomiarów
 modes = ["batch", "online"]
 seeds = [1, 2, 3]
+folds = 0                           # jeden podział train/test na seed (szybko)
 test_size = 0.3
 # metody regresyjne nie mają calib = "val"
 val_size = 0.0

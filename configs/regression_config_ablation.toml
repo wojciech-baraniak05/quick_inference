@@ -1,11 +1,12 @@
-# Pełne sprawdzenie metod regresyjnych: wszystkie 8 syntetycznych zbiorów regresyjnych,
-# 10 seedów i wszystkie warianty metod (kalibracja oob / normal / none, kolejność drzew, siła
-# a priori own_reg) oraz krzywa koszt - zgodność po pi. Liczy się długo.
-# Uruchomienie z src/:
-#   python testing.py ../configs/regression_config_full.toml
-# podsumowanie z katalogu głównego:
-#   python analysis/summary.py data/results/regression_full.parquet
-# Szybkie sprawdzenie: configs/regression_config_simple.toml.
+# Ablacja metod regresyjnych: te same zbiory, seedy i foldy co
+# configs/regression_config_main.toml, warianty metod (kalibracja oob / normal / none,
+# kolejność drzew, siła a priori own_reg) razem z wariantem bazowym każdej rodziny oraz
+# poziomy pi 0.95 / 0.98 / 0.99 (krzywa koszt - zgodność: python analysis/summary.py).
+# Metody regresyjne nie mają calib = "val", więc val_size = 0 i lasy są te same co w main.
+# Liczy się bardzo długo. Uruchomienie z src/:
+#   python testing.py ../configs/regression_config_ablation.toml
+# raport z katalogu głównego:
+#   python analysis/report.py data/results/regression_ablation.parquet
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
@@ -14,20 +15,17 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 [benchmark]
 task = "regression"
 
-# 8 zbiorów regresyjnych; gas_turbine (cel NOX, kolumny year i CO pomijane) po dopisaniu
-# "real_data/regression"
-datasets = ["generated/regression"]
-out_file = "results/regression_full.parquet"
+datasets = ["generated/regression", "real_data/regression"]
+out_file = "results/regression_ablation.parquet"
 drop_columns = ["year", "CO"]
 
 modes = ["batch", "online"]
-seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-test_size = 0.3
+seeds = [1, 2]
+folds = 5
 val_size = 0.0                      # metody regresyjne nie mają calib = "val"
 n_online = 500
 n_repeats = 4
 
-# rf_sklearn (rf.predict lasu regresyjnego, średnia wyjść drzew) też w wynikach
 sklearn_soft_voting = true
 
 
@@ -37,9 +35,8 @@ max_depth = 5
 
 
 # ---------------------------------------------------------------------------
-# metody. Tolerancja delta_std = 0.05 (5% odchylenia standardowego y_train) we wszystkich
-# blokach, żeby warianty były porównywalne. Bloki tej samej metody z różnym pi dają krzywą
-# koszt - zgodność (python analysis/summary.py).
+# metody. Tolerancja delta_std = 0.05 we wszystkich blokach, żeby warianty były
+# porównywalne. Bloki tej samej metody z różnym pi dają krzywą koszt - zgodność.
 # ---------------------------------------------------------------------------
 [[methods]]
 type = "full_averaging"             # odniesienie dla agree_full

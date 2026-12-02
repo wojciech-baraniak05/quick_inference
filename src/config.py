@@ -1,5 +1,5 @@
 """Konfiguracja projektu wczytana z config.toml w katalogu głównym repozytorium albo z pliku
-wskazanego zmienną środowiskową QI_CONFIG (np. configs/binary_config_full.toml)."""
+wskazanego zmienną środowiskową QI_CONFIG (np. configs/binary_config_main.toml)."""
 import os
 import tomllib
 from pathlib import Path
@@ -39,11 +39,33 @@ if "out_dir" in _bench:
                      'runs), e.g. out_file = "results/binary.parquet"')
 OUT_FILE: str = _bench["out_file"]                  # plik wyników .parquet, względem data/
 MODES: tuple[str, ...] = tuple(_bench["modes"])
+# powtórzenia: seed ustala podział danych i las; przy folds >= 2 każdy seed to jedno
+# powtórzenie walidacji krzyżowej
 SEEDS: list[int] = [int(s) for s in _bench["seeds"]]
-TEST_SIZE: float = float(_bench["test_size"])
+
+
+def _folds(value: Any) -> int:
+    """0 = jeden podział train/test na seed (test_size), K >= 2 = K-fold na seed."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0 or value == 1:
+        raise ValueError(f"[benchmark] folds must be 0 (train/test split) or an integer >= 2 "
+                         f"(K-fold cross-validation), got {value!r}")
+    return value
+
+
+# podział danych: folds = 0 - jeden podział train/test (test_size) na seed; folds = K >= 2 -
+# walidacja krzyżowa: każda próbka trafia do zbioru testowego dokładnie raz na seed, a udział
+# testu to 1/K (test_size jest wtedy ignorowane). Klasyfikacja: podziały stratyfikowane
+FOLDS: int = _folds(_bench.get("folds", 0))
+# udział zbioru testowego w całym zbiorze (przy walidacji krzyżowej 1/K)
+TEST_SIZE: float = 1 / FOLDS if FOLDS else float(_bench["test_size"])
+if not 0 < TEST_SIZE < 1:
+    raise ValueError(f"[benchmark] test_size must be in (0, 1), got {TEST_SIZE}")
 # część całego zbioru odkładana z danych uczących na zbiór walidacyjny (metody z calib = "val");
 # 0 = bez zbioru walidacyjnego
 VAL_SIZE: float = float(_bench.get("val_size", 0.0))
+if not 0 <= VAL_SIZE < 1 - TEST_SIZE:
+    raise ValueError(f"[benchmark] val_size must be in [0, 1 - test share), got {VAL_SIZE} "
+                     f"(test share = {TEST_SIZE:g}" + (f", folds = {FOLDS})" if FOLDS else ")"))
 # przy val_size > 0: "separate" (domyślnie) - metody out-of-bag i bez kalibracji dostają las
 # uczony na całej części uczącej, a metody z calib = "val" osobny las uczony na niej bez zbioru
 # walidacyjnego (uczciwe porównanie OOB z walidacją przy tym samym budżecie danych);

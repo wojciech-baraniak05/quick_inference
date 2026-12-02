@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paths import ROOT  # noqa: E402  (też: src na sys.path)
 from metrics import REF_FULL, REF_FULL_REG, REF_RF  # noqa: E402
 from tradeoff import families  # noqa: E402
-from benchmarking import ARRAY_COLS, proba_matrix, run_columns  # noqa: E402
+from benchmarking import ARRAY_COLS, INDEX_COLS, proba_matrix, run_columns  # noqa: E402
 
 REFS = (REF_RF, REF_FULL, REF_FULL_REG)
 GROUPS = ("binary", "multiclass", "regression")
@@ -68,6 +68,10 @@ def load_results(paths: Iterable[str | Path]) -> pd.DataFrame:
     if not frames:
         raise ValueError("load_results: no result files")
     raw = pd.concat(frames, ignore_index=True)
+    # pliki sprzed walidacji krzyżowej (bez folds / fold): jeden podział train/test na seed
+    for c in ("folds", "fold"):
+        raw[c] = (raw[c] if c in raw else pd.Series(np.nan, index=raw.index)).fillna(0)
+        raw[c] = raw[c].astype(int)
     raw["group"] = np.where(raw["task"] == "regression", "regression",
                             np.where(raw["l"] == 2, "binary", "multiclass"))
     raw["ds"] = dataset_labels(raw)
@@ -75,9 +79,11 @@ def load_results(paths: Iterable[str | Path]) -> pd.DataFrame:
 
 
 def dataset_labels(raw: pd.DataFrame) -> pd.Series:
-    """Nazwa zbioru, a gdy w obrębie zbioru zmienia się ustawienie przebiegu (poza seedem
-    i forest_data, który dzieli metody, a nie zbiory), z dopiskiem tego ustawienia."""
-    skip = {"dataset", "seed", "task", "l", "forest_data", "n_train", "group", "ds"}
+    """Nazwa zbioru, a gdy w obrębie zbioru zmienia się ustawienie przebiegu (poza seedem,
+    foldem, liczbami próbek, które różnią się o 1 między foldami, i forest_data, który dzieli
+    metody, a nie zbiory), z dopiskiem tego ustawienia."""
+    skip = {"dataset", "seed", "fold", "task", "l", "forest_data", "n_train", "n_test",
+            "n_online", "group", "ds"}
     varying = [c for c in run_columns(raw) if c not in skip
                and raw.groupby(["task", "dataset"])[c].nunique(dropna=False).max() > 1]
     label = raw["dataset"].astype(str)
@@ -210,7 +216,7 @@ def class_info(raw: pd.DataFrame) -> dict[str, tuple[np.ndarray, int | None]]:
     info = {}
     cls = raw[(raw["group"] != "regression") & (raw["mode"] == "batch")]
     for ds, g in cls.groupby("ds", sort=False):
-        first = g.drop_duplicates(["seed"])
+        first = g.drop_duplicates([c for c in ("seed", "fold") if c in g])
         y = np.concatenate(first["y_true"].to_list())
         labels = np.unique(np.concatenate([y, *g["y_pred"].to_list()]))
         positive = None
@@ -240,7 +246,8 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
         names = g["method"].tolist()
         if len(set(names)) != len(names):
             raise ValueError(f"run_metrics: method twice in one run of {ds} (seed "
-                             f"{g['seed'].iloc[0]}); filter runs with other settings first")
+                             f"{g['seed'].iloc[0]}, fold {g['fold'].iloc[0] if 'fold' in g else 0})"
+                             f"; filter runs with other settings first")
         y_true = np.asarray(g["y_true"].iloc[0])
         preds = dict(zip(names, map(np.asarray, g["y_pred"])))
         times = dict(zip(names, g["time_s"].astype(float)))
@@ -250,6 +257,8 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
         for (i, r), name in zip(g.iterrows(), names):
             y, used = preds[name], np.asarray(r["n_used"])
             row = {"group": group, "ds": ds, "dataset": r["dataset"], "seed": r["seed"],
+                   "folds": int(r.get("folds", 0)), "fold": int(r.get("fold", 0)),
+                   "test_size": r.get("test_size"),
                    "mode": r["mode"], "method": name, "family": family.loc[i],
                    "pi": r.get("pi"), "T": int(r["T"]), "n": len(y),
                    "forest_data": r.get("forest_data", "train")}
@@ -277,7 +286,9 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
             if task == "regression" and y_full is not None and pd.notna(delta):
                 # zgodność w tolerancji bezwzględnej delta samej metody (to, co gwarantuje
                 # kryterium zatrzymania), obok zgodności w błędzie względnym eps
-                row["agree_delta"] = float((np.abs(y - y_full) <= delta).mean())
+                within = np.abs(y - y_full) <= delta
+                row["agree_delta"] = float(within.mean())
+                row["n_agree_delta"] = int(within.sum())    # do testu gwarancji pi
             if ok_full is not None:
                 ok = y == y_true
                 row["b"] = int((ok & ~ok_full).sum())
@@ -292,7 +303,7 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
     m = pd.DataFrame(rows)
     # przy dwóch lasach odniesienia są w obu; zostaje las uczony na całej części uczącej
     if m["forest_data"].nunique() > 1:
-        dup = m.duplicated(["ds", "seed", "mode", "method"], keep=False)
+        dup = m.duplicated(["ds", "seed", "fold", "mode", "method"], keep=False)
         m = m[~dup | (m["forest_data"] == "train")]
     return m.reset_index(drop=True)
 
@@ -303,13 +314,35 @@ def method_order(m: pd.DataFrame) -> list[str]:
     return [x for x in REFS if x in names] + [x for x in names if x not in REFS]
 
 
+PASS_KEY = ["group", "ds", "dataset", "seed", "mode", "method"]
+PASS_SUMS = ["n", "n_agree", "n_agree_delta", "b", "c"]
+
+
+def passes(m: pd.DataFrame) -> pd.DataFrame:
+    """Przejścia: wiersz na (zbiór, seed, scenariusz, metoda) z liczbami zsumowanymi po
+    foldach (n, n_agree, b, c, jeśli są). Przy walidacji krzyżowej przejście obejmuje każdą
+    próbkę zbioru dokładnie raz, więc testy na poziomie próbek (McNemar, test gwarancji pi)
+    nie liczą tej samej próbki kilka razy; przy podziale train/test przejście = przebieg.
+    agree_full = n_agree / n, folds_used = liczba foldów w przejściu."""
+    sums = [c for c in PASS_SUMS if c in m]
+    g = m.groupby(PASS_KEY, sort=False, dropna=False)
+    out = g[sums].sum(min_count=1)                  # brak we wszystkich foldach -> brak
+    out["pi"] = g["pi"].first()
+    out["folds_used"] = g.size()
+    if "n_agree" in out:
+        out["agree_full"] = out["n_agree"] / out["n"]
+    return out.reset_index()
+
+
 # --------------------------------------------------------------------------------------
 # kalibracja progów na części walidacyjnej
 # --------------------------------------------------------------------------------------
-def split_mask(n: int, seed: int, dataset: str, val_frac: float) -> np.ndarray:
+def split_mask(n: int, seed: int, dataset: str, val_frac: float, fold: int = 0) -> np.ndarray:
     """Maska części walidacyjnej (True) wśród n próbek testowych; deterministyczna dla
-    (seed, zbiór), wspólna dla wszystkich metod przebiegu."""
-    rng = np.random.default_rng([int(seed), zlib.crc32(dataset.encode())])
+    (seed, zbiór, fold), wspólna dla wszystkich metod przebiegu. Fold 0 (także jedyny podział
+    train/test) daje tę samą maskę co przed walidacją krzyżową."""
+    key = [int(seed), zlib.crc32(dataset.encode())] + ([int(fold)] if fold else [])
+    rng = np.random.default_rng(key)
     mask = np.zeros(n, dtype=bool)
     mask[rng.permutation(n)[:int(round(val_frac * n))]] = True
     return mask
@@ -345,7 +378,7 @@ def calibrate(raw: pd.DataFrame, target: float, eps: float = 0.01, atol: float =
         full = full_ref(task)
         y_true = np.asarray(batch["y_true"].iloc[0])
         val = split_mask(len(y_true), run["seed"].iloc[0], str(run["dataset"].iloc[0]),
-                         val_frac)
+                         val_frac, int(run["fold"].iloc[0]) if "fold" in run else 0)
         preds = dict(zip(batch["method"], map(np.asarray, batch["y_pred"])))
         used = dict(zip(batch["method"], map(np.asarray, batch["n_used"])))
         if full not in preds:
@@ -377,8 +410,9 @@ def calibrate(raw: pd.DataFrame, target: float, eps: float = 0.01, atol: float =
             n = len(r["y_true"])
             keep = ~val[:n]
             row = r.to_dict()
-            for c in ARRAY_COLS:
-                row[c] = np.asarray(r[c])[keep]
+            for c in [*ARRAY_COLS, *INDEX_COLS]:
+                if c in ARRAY_COLS or isinstance(r.get(c), np.ndarray):
+                    row[c] = np.asarray(r[c])[keep]
             P = proba_matrix(r)
             if P is not None:
                 row["y_proba"] = P[keep].ravel()
