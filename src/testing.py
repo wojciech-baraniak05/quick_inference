@@ -1,6 +1,6 @@
 # %%
 """Benchmark metod inferencji; wszystkie ustawienia są w config.toml albo w pliku podanym
-w argumencie: python testing.py ../configs/binary_config_full.toml. Zapisuje surowe
+w argumencie: python testing.py ../configs/binary_config_main.toml. Zapisuje surowe
 wyniki do pliku .parquet; metryki i podsumowanie: python analysis/summary.py."""
 import os
 import sys
@@ -16,19 +16,16 @@ if len(sys.argv) > 1 and sys.argv[1].endswith(".toml"):
 RESUME_FLAG = "--resume" in sys.argv[1:]
 
 import numpy as np
-from sklearn.model_selection import train_test_split
 
 import config as cfg
 from benchmarking import (DATA_DIR, Benchmark, BenchmarkSuite, ForestMethods, StoredRuns,
-                          check_modes, code_version, dataset_path, dropped_columns,
-                          find_datasets, load_dataset, run_settings, train_forest)
+                          can_stratify, check_modes, code_version, dataset_path,
+                          dropped_columns, find_datasets, load_dataset, make_splits,
+                          run_settings, train_forest, val_split)
 from methods import build_methods, methods_for_forest, uses_val
 
 # %%
-MODES = check_modes(cfg.MODES)
-if not 0 <= cfg.VAL_SIZE < 1 - cfg.TEST_SIZE:
-    raise ValueError(f"val_size must be in [0, 1 - test_size), got {cfg.VAL_SIZE} "
-                     f"(test_size = {cfg.TEST_SIZE})")
+MODES = check_modes(cfg.MODES)          # test_size, folds i val_size sprawdza config.py
 OUT_FILE = DATA_DIR / cfg.OUT_FILE
 # walidacja configu; bloki [[methods]] innego zadania niż cfg.TASK są pomijane
 _methods = build_methods(cfg.METHODS, cfg.SKLEARN_SOFT_VOTING, cfg.TASK)
@@ -54,12 +51,15 @@ GIT_REV = code_version(cfg.ROOT)
 RESUME = RESUME_FLAG or cfg.SKIP_EXISTING
 
 print(f"config: {cfg.CONFIG_PATH} | code: {GIT_REV or 'unknown (no git)'}")
+SPLIT = (f"{cfg.FOLDS}-fold cross-validation per seed" if cfg.FOLDS
+         else f"train/test split per seed, test_size={cfg.TEST_SIZE:g}")
 print(f"task={cfg.TASK} | {len(datasets)} datasets | seeds={cfg.SEEDS} | "
       f"modes={','.join(MODES)}")
+print(f"split: {SPLIT} (stratified in classification) | val_size={cfg.VAL_SIZE}")
 print(f"forest: {cfg.N_TREES} trees, max_depth={cfg.MAX_DEPTH} | "
-      f"rf_sklearn={'on' if cfg.SKLEARN_SOFT_VOTING else 'off'} | test_size={cfg.TEST_SIZE}, "
-      f"val_size={cfg.VAL_SIZE}, n_online={cfg.N_ONLINE}, n_repeats={cfg.N_REPEATS}")
-print(f"forests per seed: {', '.join(FORESTS)}"
+      f"rf_sklearn={'on' if cfg.SKLEARN_SOFT_VOTING else 'off'} | "
+      f"n_online={cfg.N_ONLINE}, n_repeats={cfg.N_REPEATS}")
+print(f"forests per split: {', '.join(FORESTS)}"
       + (f" (val_forest={cfg.VAL_FOREST})" if cfg.VAL_SIZE > 0 else ""))
 stems = {p.stem for p in datasets}
 for ds, params in cfg.FOREST_PER_DATASET.items():
@@ -85,26 +85,38 @@ for path in datasets:
     X, y = load_dataset(path, cfg.DROP_COLUMNS)
     forest = cfg.forest_params(path.stem)      # [forest] z nadpisaniami dla tego zbioru
     dropped = ",".join(dropped_columns(path, cfg.DROP_COLUMNS))  # "" = wszystkie kolumny
+    # klasyfikacja: podziały stratyfikowane, o ile każda klasa ma dość próbek
+    stratified = can_stratify(y, cfg.TASK, cfg.FOLDS)
+    if cfg.TASK == "classification" and not stratified:
+        print(f"  {path.stem}: a class has fewer than {max(cfg.FOLDS, 2)} samples, "
+              f"splits are not stratified")
+    # przebieg = (seed, fold); przy walidacji krzyżowej K przebiegów na seed, a każda próbka
+    # jest w zbiorze testowym dokładnie raz na seed
+    splits = [(seed, fold, train, test) for seed in cfg.SEEDS
+              for fold, train, test in make_splits(y, seed, cfg.FOLDS, cfg.TEST_SIZE,
+                                                   stratified)]
 
-    for seed in cfg.SEEDS:
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=cfg.TEST_SIZE, random_state=seed)
+    for seed, fold, train_idx, test_idx in splits:
+        X_test, y_test = X[test_idx], y[test_idx]
         # dane lasu: forest_data -> (X, y, X_val, y_val); X_val tylko dla lasu, który go nie widział
-        data = {"train": (X_train, y_train, None, None)}
+        data = {"train": (X[train_idx], y[train_idx], None, None)}
         if cfg.VAL_SIZE > 0:
             # zbiór walidacyjny z danych uczących, odłożony przed treningiem lasu: las go nie
-            # widzi; val_size to część całego zbioru, więc tu dzielimy przez 1 - test_size
-            X_fit, X_val, y_fit, y_val = train_test_split(
-                X_train, y_train, test_size=cfg.VAL_SIZE / (1 - cfg.TEST_SIZE),
-                random_state=seed)
-            data["train_no_val"] = (X_fit, y_fit, X_val, y_val)
+            # widzi; val_size to część całego zbioru
+            fit_idx, val_idx = val_split(train_idx, y, cfg.VAL_SIZE, cfg.TEST_SIZE, seed,
+                                         stratified)
+            data["train_no_val"] = (X[fit_idx], y[fit_idx], X[val_idx], y[val_idx])
+        label = f"seed={seed:<2}" + (f" fold={fold}" if cfg.FOLDS else "")
 
         for forest_data in FORESTS:
             start = time.perf_counter()
             X_f, y_f, X_v, y_v = data[forest_data]
-            # metadane przebiegu (kolumny pliku wyników); Benchmark dopisuje do nich run_settings
+            # metadane przebiegu (kolumny pliku wyników); Benchmark dopisuje do nich run_settings.
+            # folds: 0 = jeden podział train/test, K = K-fold; fold: numer foldu (0 przy
+            # podziale train/test); test_size: udział testu (1/K przy walidacji krzyżowej)
             metadata = {"dataset": path.stem, "dataset_path": dataset_path(path),
-                        "seed": seed, "task": cfg.TASK,
+                        "seed": seed, "folds": cfg.FOLDS, "fold": fold,
+                        "stratified": stratified, "task": cfg.TASK,
                         "n_trees": forest["n_trees"], "max_depth": forest["max_depth"],
                         "test_size": cfg.TEST_SIZE, "val_size": cfg.VAL_SIZE,
                         "drop_columns": dropped,
@@ -128,8 +140,7 @@ for path in datasets:
                         if not all(stored.has(run, mode, mt.name) for mode in MODES)]
                 n_resumed += len(methods) - len(todo)
                 if not todo:
-                    print(f"{path.stem:<24} seed={seed:<2} {forest_data:<12} already stored, "
-                          f"skipped")
+                    print(f"{path.stem:<24} {label} {forest_data:<12} already stored, skipped")
                     continue
                 methods = todo
 
@@ -149,7 +160,7 @@ for path in datasets:
 
             b = Benchmark(m, X_test, y_test, metadata=metadata,
                           n_online=cfg.N_ONLINE, n_repeats=cfg.N_REPEATS,
-                          save_proba=cfg.SAVE_PROBA)
+                          save_proba=cfg.SAVE_PROBA, test_idx=test_idx)
             t_fit = sum(m.fit_times.values())
             slowest = sorted(m.fit_times.items(), key=lambda kv: -kv[1])[:3]
             run_start = time.perf_counter()
@@ -160,7 +171,7 @@ for path in datasets:
             elapsed = time.perf_counter() - start
             # czas: trening lasu, fit metod (kalibracja), predykcje (pomiary i y_proba), reszta
             # to głównie zapis; najwolniejsze fity pokazują, gdzie idzie kalibracja
-            print(f"{path.stem:<24} seed={seed:<2} {forest_data:<12} {elapsed:4.0f}s  "
+            print(f"{path.stem:<24} {label} {forest_data:<12} {elapsed:4.0f}s  "
                   f"{len(m.methods)} methods | train {t_train:.1f}s, fit {t_fit:.1f}s, "
                   f"run {t_run:.1f}s | slowest fit: "
                   + ", ".join(f"{name} {s:.1f}s" for name, s in slowest))

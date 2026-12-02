@@ -33,8 +33,11 @@ aliases: [Pułapki]
    obecnego w danych kalibracji, czyli do `C(l, k)` tablic zamiast `l` (20 klas, `k = 3`:
    do 1140), i tyle samo pamięci ([[Opcje wspólne#rivals (HYPER, OWN)]]).
 
-3. **SUSY ma 5 mln wierszy.** Zbiór testowy to 1,5 mln próbek × 501 drzew × kilka metod ×
-   kilka seedów. Najpierw ustaw jeden seed i sprawdź czas.
+3. **Duże zbiory.** Zbiory rzeczywiste są przycinane do 100 000 wierszy przy pobieraniu
+   ([[Zbiory danych]]; SUSY ma ich 5 mln), syntetyczne `*_large` mają po 500 000.
+   Przy 2 × 5 walidacji krzyżowej każdy zbiór to 10 lasów, a każda próbka jest w teście
+   dwa razy, więc pełny `*_config_main.toml` liczy się wiele godzin. Nowy zbiór najpierw
+   sprawdź z jednym seedem.
 
 4. **Pomiar czasu jest zaszumiony.** Czas to mediana z `n_repeats` pomiarów (w domyślnym
    `config.toml` 4, w configach `*_simple` 2). Do wyników końcowych zwiększ tę wartość i nie obciążaj komputera w trakcie. Wszystkie metody działają

@@ -60,11 +60,19 @@ python src/data_generate/data_download_real.py
 ```sh
 cd src
 python testing.py                                    # ustawienia z config.toml
-python testing.py ../configs/binary_config_full.toml # albo inny plik (też: zmienna QI_CONFIG)
-python testing.py ../configs/binary_config_full.toml --resume  # pomija metody już zapisane w out_file
+python testing.py ../configs/binary_config_simple.toml  # szybkie sprawdzenie (jeden zbiór, jeden seed)
+python testing.py ../configs/binary_config_main.toml    # główne porównanie (też: zmienna QI_CONFIG)
+python testing.py ../configs/binary_config_main.toml --resume  # pomija metody już zapisane w out_file
 cd ..
 python analysis/summary.py                           # metryki z pliku wyników, kontrola agree_full >= pi
+python analysis/report.py                            # raport z testami statystycznymi (*_main.parquet)
 ```
+
+Wyniki do wniosków liczą `configs/{binary,multiclass,regression}_config_main.toml`:
+wszystkie zbiory zadania (syntetyczne i rzeczywiste), 2 × 5 stratyfikowana walidacja
+krzyżowa, po jednej metodzie z rodziny i pełny las jako kontrola testów; warianty metod
+są w `*_config_ablation.toml` ([Konfiguracja](docs/Konfiguracja.md#gotowe-konfiguracje),
+[protokół](docs/Badania.md#protokół-końcowych-przebiegów)).
 
 Najprostszy przykład użycia samych metod (bez benchmarku i configu): `python demo/demo.py`
 z katalogu głównego — uczy las 501 drzew, porównuje `FullVoting`, `IBPruning`, `Hyper`,
@@ -77,7 +85,8 @@ z `analysis/` — z katalogu głównego.
 
 Domyślny `config.toml` porównuje `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`,
 `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98` i `OWN_lam0.5_pi98_glee`
-na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, seedy 1–10); `rf_sklearn`
+na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, 2 seedy × 5 foldów walidacji
+krzyżowej); `rf_sklearn`
 dochodzi po ustawieniu `sklearn_soft_voting = true`. Regresja: `task = "regression"`,
 `datasets = ["generated/regression"]` i inny `out_file`. Wszystkie klucze:
 [Konfiguracja](docs/Konfiguracja.md).
@@ -89,6 +98,19 @@ liczy metryk — robi to `analysis/` z pliku, więc nowa metryka obejmuje też s
 
 Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
 
+## Zbiory danych i licencje
+
+- **Syntetyczne** (`data/generated/`): `generate_datasets.py` (scikit-learn), każdy zbiór
+  z własnym ziarnem wyliczonym z nazwy, więc zbiory nie dzielą wierszy; małe i kontrolne
+  (`*_small`, `*_check`) w `data/generated/sanity/`.
+- **Rzeczywiste** (`data/real_data/`): `data_download_real.py` pobiera ok. 10 zbiorów na
+  zadanie z [UCI Machine Learning Repository](https://archive.ics.uci.edu/), wyłącznie na
+  licencji [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Licencja wymaga
+  podania autorów, źródła i zmian: `data/real_data/manifest.csv` (tworzony przy
+  pobieraniu) zawiera autorów, DOI, licencję i opis zmian każdego zbioru (np. przycięcie do
+  100 000 wierszy, usunięte kolumny), a pełne cytowania są w
+  [Zbiory danych](docs/Zbiory%20danych.md). Same dane nie są w repozytorium.
+
 ## Dokumentacja
 
 | Dokument | Co zawiera |
@@ -98,6 +120,7 @@ Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
 | [docs/Konfiguracja.md](docs/Konfiguracja.md) | `config.toml`: sekcje, klucze, zbiór walidacyjny, gotowe konfiguracje |
 | [docs/Badania.md](docs/Badania.md) | typowe eksperymenty, czytanie wyników, batch a online, analiza i raport |
 | [docs/Formaty danych.md](docs/Formaty%20danych.md) | zbiory wejściowe, tablice progów, plik wyników, kolumny metryk |
+| [docs/Zbiory danych.md](docs/Zbiory%20danych.md) | zbiory syntetyczne i rzeczywiste: lista, licencje, cytowania, zmiany |
 | [docs/Architektura.md](docs/Architektura.md) | warstwy kodu, przepływ danych, diagram sekwencji, hierarchia klas |
 | [docs/kod/](docs/Start.md#moduły) | notatka na moduł: każda funkcja i klasa, szczegóły implementacji |
 | [docs/Ograniczenia.md](docs/Ograniczenia.md), [docs/Decyzje projektowe.md](docs/Decyzje%20projektowe.md) | pułapki i uzasadnienia decyzji |
@@ -108,7 +131,7 @@ Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
 
 ```
 config.toml                ustawienia badania (zbiory, benchmark, las, metody)
-configs/                   inne gotowe konfiguracje (pełne, szybkie i parametryczne przebiegi klasyfikacji i regresji)
+configs/                   gotowe konfiguracje: główne porównanie (main), ablacja, szybkie (simple) i parametryczne (params)
 demo/demo.py               najprostszy przykład użycia metod
 setup_windows.bat          venv + pakiety + zbiory
 requirements.txt           pakiety benchmarku; requirements-dev.txt: + notebooki, wykresy, testy

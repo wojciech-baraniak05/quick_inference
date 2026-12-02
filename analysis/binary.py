@@ -2,10 +2,11 @@
 """Analiza wyników benchmarku dla klasyfikacji binarnej: jakość, koszt, zgodność z pełnym
 lasem (hard voting), szybkość i testy statystyczne równoważności metod z full_voting.
 
-Czyta plik wyników w nowym formacie (jak data/results/classification_all.parquet, tylko
-dane surowe: y_true, y_pred, n_used, time_s). Domyślnie pracuje na małym pliku testowym
-(binary_test.parquet, tworzony z pełnego pliku w komórce 1); pełna analiza po ustawieniu
-RESULTS_FILE = FULL_FILE.
+Czyta plik wyników (tylko dane surowe: y_true, y_pred, n_used, time_s), domyślnie
+binary_main.parquet (2x5 CV), a dopóki go nie ma - binary_full.parquet (podział train/test,
+fold = 0). Domyślnie pracuje na małym pliku testowym (binary_test.parquet, tworzony z pełnego
+pliku w komórce 1); pełna analiza po ustawieniu RESULTS_FILE = FULL_FILE. Testy statystyczne
+pochodzą z stat_tests.py (te same co w report.py).
 
 Uruchomienie: komórkami (# %%) w VS Code albo całość z katalogu głównego:
     python analysis/binary.py
@@ -18,7 +19,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from scipy import stats
 
 try:
     from IPython.display import display
@@ -45,14 +45,21 @@ for _p in (ROOT / "src", ROOT / "analysis"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+import stat_tests as st  # noqa: E402
+from benchmarking import run_columns  # noqa: E402
 from data_paths import RESULTS_DIR  # noqa: E402
 from metrics import REF_FULL, REF_RF, compute_metrics  # noqa: E402
 
-FULL_FILE = RESULTS_DIR / "classification_all.parquet"
+# binary_main.parquet (configs/binary_config_main.toml), a bez niego starszy binary_full
+FULL_FILE = next((p for p in (RESULTS_DIR / "binary_main.parquet",
+                              RESULTS_DIR / "binary_full.parquet") if p.exists()),
+                 RESULTS_DIR / "binary_main.parquet")
 TEST_FILE = RESULTS_DIR / "binary_test.parquet"
 RESULTS_FILE = TEST_FILE            # FULL_FILE: pełna analiza (wszystkie seedy)
-TEST_SEEDS = [1, 2, 3]              # seedy w pliku testowym
+TEST_SEEDS = [1]                    # seedy w pliku testowym (przy CV: wszystkie foldy seeda)
 REBUILD_TEST = False                # True: plik testowy od nowa (np. po nowym przebiegu)
+FILTERS: dict[str, object] = {}     # zawężenie do jednego ustawienia, gdy plik ma kilka,
+                                    # np. {"forest_data": "train"} (config z val_size > 0)
 
 REF = REF_FULL                      # "full_voting": pełny las, hard voting
 ALPHA = 0.05
@@ -79,7 +86,8 @@ def title(text: str) -> None:
 
 
 # %% [markdown]
-# ## Pomocnicze: metryki z macierzy pomyłek, statystyki, testy
+# ## Pomocnicze: metryki z macierzy pomyłek, tabele, diagram CD
+# Testy statystyczne (Holm, McNemar, TOST, Wilcoxon, Friedman, Nemenyi): stat_tests.py.
 
 # %%
 def confusion(y_true: np.ndarray, y_pred: np.ndarray, labels: np.ndarray) -> np.ndarray:
@@ -121,63 +129,13 @@ def quality(C: np.ndarray, minority: int) -> dict[str, float]:
     }
 
 
-def holm(p: np.ndarray) -> np.ndarray:
-    """Poprawka Holma (FWER) dla wektora p-wartości; NaN zostają NaN."""
-    p = np.asarray(p, dtype=float)
-    out = np.full_like(p, np.nan)
-    ok = ~np.isnan(p)
-    q = p[ok]
-    order = np.argsort(q)
-    adj = np.minimum(np.maximum.accumulate((len(q) - np.arange(len(q))) * q[order]), 1.0)
-    res = np.empty_like(q)
-    res[order] = adj
-    out[ok] = res
-    return out
-
-
-def tost(d: np.ndarray, eps: float, alpha: float = ALPHA) -> dict[str, float | str]:
-    """Test równoważności TOST dla różnic sparowanych d (średnia w ±eps) + dwustronny t-test
-    różnicy. Werdykt: equivalent (TOST p < alpha), better / worse (istotna różnica, bez
-    równoważności), inconclusive (żaden test nie rozstrzyga)."""
-    d = np.asarray(d, dtype=float)
-    n, mean = len(d), d.mean()
-    if n < 2:
-        return {"n": n, "mean": mean, "ci_lo": np.nan, "ci_hi": np.nan, "p_tost": np.nan,
-                "p_diff": np.nan, "verdict": "n<2"}
-    se = d.std(ddof=1) / np.sqrt(n)
-    if se == 0:                                     # wszystkie różnice równe
-        p_tost = 0.0 if abs(mean) < eps else 1.0
-        p_diff = 1.0 if mean == 0 else 0.0
-        lo = hi = mean
-    else:
-        df = n - 1
-        p_tost = max(stats.t.sf((mean + eps) / se, df), stats.t.cdf((mean - eps) / se, df))
-        p_diff = 2 * stats.t.sf(abs(mean) / se, df)
-        h = stats.t.ppf(1 - alpha, df) * se         # 90% CI: dualny do TOST na poziomie 5%
-        lo, hi = mean - h, mean + h
-    if p_tost < alpha:
-        verdict = "equivalent"
-    elif p_diff < alpha:
-        verdict = "better" if mean > 0 else "worse"
-    else:
-        verdict = "inconclusive"
-    return {"n": n, "mean": mean, "ci_lo": lo, "ci_hi": hi, "p_tost": p_tost,
-            "p_diff": p_diff, "verdict": verdict}
-
-
 def med_std(df: pd.DataFrame, value: str, index: str | list[str], columns: str,
             scale: float = 1.0, digits: int = 4) -> pd.DataFrame:
-    """Tabela „mediana ± std” (po seedach albo przebiegach) wartości value."""
+    """Tabela „mediana ± std” (po przebiegach: seedy i foldy) wartości value."""
     g = df.groupby([*np.atleast_1d(index), columns], sort=False)[value]
     agg = pd.DataFrame({"med": g.median() * scale, "std": g.std() * scale})
     cell = agg.apply(lambda r: f"{r['med']:.{digits}f} ± {r['std']:.{digits}f}", axis=1)
     return cell.unstack(columns)
-
-
-def critical_difference(k: int, n: int, alpha: float = ALPHA) -> float:
-    """Krytyczna różnica średnich rang w teście Nemenyi (Demšar 2006)."""
-    q = stats.studentized_range.ppf(1 - alpha, k, np.inf) / np.sqrt(2)
-    return q * np.sqrt(k * (k + 1) / (6 * n))
 
 
 def cd_diagram(ranks: pd.Series, cd: float, label: str) -> None:
@@ -250,21 +208,29 @@ print(f"results: {RESULTS_FILE}")
 
 # %%
 raw = pd.read_parquet(RESULTS_FILE)
-raw = raw[raw["l"] == 2].reset_index(drop=True)
-KEY = ["dataset", "seed"]                           # przebieg
+raw = raw[raw["l"] == 2]
+for _col, _val in FILTERS.items():
+    raw = raw[raw[_col] == _val]
+raw = raw.reset_index(drop=True)
+if "fold" not in raw:                               # stare pliki: podział train/test
+    raw["fold"] = 0
+KEY = ["dataset", "seed", "fold"]                   # przebieg (fold = 0 przy train/test)
 dup = raw.duplicated([*KEY, "mode", "method"])
 if dup.any():
-    raise ValueError("the same (dataset, seed, mode, method) more than once: the file mixes "
-                     "runs with different settings; filter them first")
+    varying = [c for c in run_columns(raw) if c not in (*KEY, "n_train", "n_test", "n_online")
+               and raw.groupby("dataset")[c].nunique(dropna=False).max() > 1]
+    raise ValueError(f"the same (dataset, seed, fold, mode, method) more than once: the file "
+                     f"mixes runs with different settings ({', '.join(varying)}); choose one "
+                     f"in FILTERS")
 
-# przebieg (zbiór, seed, tryb) musi mieć wszystkie metody, inaczej porównania sparowane
+# przebieg (zbiór, seed, fold, tryb) musi mieć wszystkie metody, inaczej porównania sparowane
 # (każda metoda na tych samych próbkach) nie mają sensu
 METHODS = list(dict.fromkeys(raw["method"]))        # kolejność z pliku
 full_set = set(METHODS)
 complete = raw.groupby([*KEY, "mode"])["method"].transform(lambda s: set(s) == full_set)
 if not complete.all():
     dropped = raw.loc[~complete, [*KEY, "mode"]].drop_duplicates()
-    print(f"dropped {len(dropped)} incomplete (dataset, seed, mode) groups:")
+    print(f"dropped {len(dropped)} incomplete (dataset, seed, fold, mode) groups:")
     print(dropped.to_string(index=False))
     raw = raw[complete].reset_index(drop=True)
 if REF not in METHODS:
@@ -276,8 +242,10 @@ MODES = list(dict.fromkeys(raw["mode"]))
 EARLY = [x for x in METHODS if x not in (REF, REF_RF)]   # metody wczesnego zatrzymania
 HAS_RF = REF_RF in METHODS
 
+FOLDS = int(raw["fold"].nunique()) if raw["fold"].max() > 0 else 0
 print(f"{len(raw)} rows | datasets: {raw['dataset'].nunique()} | seeds: "
-      f"{sorted(raw['seed'].unique().tolist())} | modes: {MODES} | T = {T}")
+      f"{sorted(raw['seed'].unique().tolist())} | "
+      f"{f'{FOLDS}-fold CV' if FOLDS else 'train/test split'} | modes: {MODES} | T = {T}")
 print(f"methods ({len(METHODS)}): {', '.join(METHODS)}")
 
 # %% [markdown]
@@ -317,7 +285,7 @@ print(f"excluded from rank tests (duplicates): {DUPLICATES or 'none'}")
 # ## 4. Balans klas i metryki z próbek
 
 # %%
-# klasa mniejszościowa zbioru: najrzadsza w y_true po wszystkich seedach
+# klasa mniejszościowa zbioru: najrzadsza w y_true po wszystkich przebiegach
 first = raw[(raw["mode"] == QUALITY_MODE) & (raw["method"] == REF)]
 balance = []
 for ds, g in first.groupby("dataset", sort=False):
@@ -329,15 +297,16 @@ for ds, g in first.groupby("dataset", sort=False):
                     "imbalance_ratio": counts.max() / counts.min()})
 balance = pd.DataFrame(balance).set_index("dataset").sort_values("imbalance_ratio")
 DATASETS = balance.index.tolist()                   # kolejność: od zbalansowanych
-title("class balance of the test sets (pooled over seeds)")
+title("class balance of the test sets (pooled over runs)")
 display(balance.drop(columns="labels"))
 
 
 def sample_metrics(raw: pd.DataFrame) -> pd.DataFrame:
-    """Metryki liczone z tablic, wiersz na (zbiór, seed, tryb, metoda): jakość, zgodność
-    z full_voting (też w podziale na klasy), anatomia niezgodności i koszt per klasa."""
+    """Metryki liczone z tablic, wiersz na (zbiór, seed, fold, tryb, metoda): jakość,
+    zgodność z full_voting (też w podziale na klasy), anatomia niezgodności i koszt per klasa."""
     rows = []
-    for (ds, seed, mode), g in raw.groupby([*KEY, "mode"], sort=False):
+    for key, g in raw.groupby([*KEY, "mode"], sort=False):
+        ds = key[0]
         labels = balance.at[ds, "labels"]
         k_min = int(np.searchsorted(labels, balance.at[ds, "minority"]))
         y_true = g["y_true"].iloc[0]
@@ -350,7 +319,7 @@ def sample_metrics(raw: pd.DataFrame) -> pd.DataFrame:
             y = preds[name]
             agree = y == y_ref
             ok = y == y_true
-            row = {"dataset": ds, "seed": seed, "mode": mode, "method": name,
+            row = {**dict(zip([*KEY, "mode"], key)), "method": name,
                    **quality(confusion(y_true, y, labels), k_min)}
             # zgodność zbalansowana: średnia ze zgodności w każdej klasie prawdziwej
             # (i osobno w klasach przewidzianych przez pełny las), plus na klasie rzadkiej
@@ -375,7 +344,7 @@ def sample_metrics(raw: pd.DataFrame) -> pd.DataFrame:
 s = sample_metrics(raw)
 # do metryk z próbek dochodzą czas, przyspieszenie i liczby drzew z compute_metrics
 cols = ["time_s", "ms_per_sample", "speedup_vs_full", "speedup_vs_rf", "trees_mean",
-        "trees_median", "trees_max", "trees_min", "trees_frac", "agree_rf", "pi"]
+        "trees_median", "trees_max", "trees_min", "trees_frac", "agree_rf", "pi", "test_size"]
 cols = [c for c in cols if c in m.columns]
 df = s.merge(m[[*KEY, "mode", "method", *cols]], on=[*KEY, "mode", "method"])
 df["us_per_tree"] = df["time_s"] / (df["trees_mean"] * df["n"]) * 1e6
@@ -391,7 +360,7 @@ for c in QUAL:
         pd.MultiIndex.from_frame(q[KEY]), c].to_numpy()})
 
 # %% [markdown]
-# ## 5. Metryki jakości (mediana ± std po seedach)
+# ## 5. Metryki jakości (mediana ± std po przebiegach)
 
 # %%
 title(f"quality per method, median ± std over all runs ({QUALITY_MODE})")
@@ -399,7 +368,7 @@ display(pd.concat({c: med_std(q.assign(_="all"), c, "method", "_")["all"] for c 
                   axis=1).loc[METHODS])
 
 for c in ["accuracy", "bal_accuracy", "f1", "mcc"]:
-    title(f"{c}: median ± std over seeds (rows: datasets by imbalance ratio)")
+    title(f"{c}: median ± std over runs (rows: datasets by imbalance ratio)")
     display(med_std(q, c, "dataset", "method").loc[DATASETS, METHODS])
 
 # %%
@@ -411,7 +380,7 @@ for ax, c in zip(axes, ["accuracy", "bal_accuracy"]):
     lim = max(np.abs(piv.to_numpy()).max(), 0.1)
     sns.heatmap(piv, ax=ax, cmap="RdBu", center=0, vmin=-lim, vmax=lim, annot=True,
                 fmt=".2f", annot_kws={"size": 7}, cbar_kws={"label": "pp"})
-    ax.set_title(f"Δ {c} vs {REF} [pp], median over seeds")
+    ax.set_title(f"Δ {c} vs {REF} [pp], median over runs")
     ax.set_xlabel("")
     ax.set_ylabel("")
 show(fig)
@@ -444,7 +413,7 @@ for mode in MODES:
     display(pd.concat({c: med_std(dm, c, "method", "_", digits=3)["all"] for c in COST},
                       axis=1).loc[METHODS])
 
-title(f"trees_frac: median ± std over seeds ({QUALITY_MODE})")
+title(f"trees_frac: median ± std over runs ({QUALITY_MODE})")
 display(med_std(q, "trees_frac", "dataset", "method").loc[DATASETS, METHODS])
 
 # %%
@@ -452,7 +421,7 @@ fig, axes = plt.subplots(1, 2, figsize=(16, 5.5))
 piv = q.groupby(["dataset", "method"])["trees_frac"].median().unstack().loc[DATASETS, EARLY]
 sns.heatmap(piv, ax=axes[0], cmap="Blues", vmin=0, annot=True, fmt=".2f",
             annot_kws={"size": 7}, cbar_kws={"label": "share of T"})
-axes[0].set_title(f"trees_frac (share of {T} trees), median over seeds")
+axes[0].set_title(f"trees_frac (share of {T} trees), median over runs")
 axes[0].set_xlabel("")
 axes[0].set_ylabel("")
 # koszt na klasie rzadkiej / częstej: > 1 = rzadka klasa potrzebuje więcej drzew
@@ -463,7 +432,7 @@ lim = max(np.abs(np.log2(ratio.to_numpy())).max(), 0.5)
 sns.heatmap(np.log2(ratio), ax=axes[1], cmap="RdBu_r", center=0, vmin=-lim, vmax=lim,
             annot=ratio, fmt=".2f", annot_kws={"size": 7},
             cbar_kws={"label": "log2(minority / majority)"})
-axes[1].set_title("trees used: minority / majority class, median over seeds")
+axes[1].set_title("trees used: minority / majority class, median over runs")
 axes[1].set_xlabel("")
 axes[1].set_ylabel("")
 show(fig)
@@ -500,7 +469,7 @@ title("minimum over runs")
 display(q.groupby("method")[AGREE].min().loc[METHODS])
 
 for c in ["agree_full", "agree_full_bal", "agree_full_min"]:
-    title(f"{c}: median ± std over seeds")
+    title(f"{c}: median ± std over runs")
     display(med_std(q, c, "dataset", "method").loc[DATASETS, EARLY])
 
 # %%
@@ -509,7 +478,7 @@ for ax, c in zip(axes, ["agree_full", "agree_full_min"]):
     piv = q.groupby(["dataset", "method"])[c].median().unstack().loc[DATASETS, EARLY]
     sns.heatmap(piv, ax=ax, cmap="Blues", vmin=min(0.9, np.nanmin(piv.to_numpy())), vmax=1,
                 annot=True, fmt=".3f", annot_kws={"size": 7})
-    ax.set_title(f"{c}, median over seeds")
+    ax.set_title(f"{c}, median over runs")
     ax.set_xlabel("")
     ax.set_ylabel("")
 show(fig)
@@ -563,7 +532,7 @@ for mode in MODES:
     display(pd.concat({c: med_std(dm, c, "method", "_", digits=3)["all"] for c in SPEED},
                       axis=1).loc[METHODS])
     for c in ["ms_per_sample", "speedup_vs_full"]:
-        title(f"{c}: median ± std over seeds ({mode})")
+        title(f"{c}: median ± std over runs ({mode})")
         display(med_std(dm, c, "dataset", "method", digits=3).loc[DATASETS, METHODS])
 
 # %%
@@ -616,79 +585,66 @@ for mode in MODES:
 
 # %% [markdown]
 # ## 9. Testy statystyczne: czy metody są równoważne pełnemu lasowi
-# Zawsze w trybie QUALITY_MODE (wszystkie próbki testowe). Uwaga: seedy to różne podziały
-# tych samych danych, więc nie są w pełni niezależne; przy kilku seedach (plik testowy) testy
-# po seedach mają małą moc: wnioski z pełnego pliku.
+# Zawsze w trybie QUALITY_MODE (wszystkie próbki testowe), funkcje ze stat_tests.py (te same
+# co w report.py). Przejście = wszystkie foldy jednego seeda: przy walidacji krzyżowej każda
+# próbka zbioru jest w nim dokładnie raz, więc testy na poziomie próbek (9.1, 9.2) są
+# liczone per przejście; suma po seedach liczyłaby te same próbki kilka razy i zaniżała p.
+# Przy podziale train/test przejście = przebieg. Testy między metodami (9.4, 9.5) mają
+# jednostkę zbiór: ich moc zależy od liczby zbiorów, nie seedów (plik testowy: mała moc).
+
+# %%
+qs = q.assign(ds=q["dataset"])                      # stat_tests: zbiór w kolumnie ds
+N_DS = len(DATASETS)
 
 # %% [markdown]
 # ### 9.1 Gwarancja zgodności: agree_full >= pi
-# Dokładny test dwumianowy per przebieg, H0: P(zgodność) >= pi, H1: < pi; Holm per metoda.
-# „raw_below” = agree_full < pi w próbce, „violations” = istotne po korekcie.
+# Dokładny test dwumianowy per przejście, H0: P(zgodność) >= pi, H1: < pi; Holm per metoda.
+# „raw_below” = agree_full < pi w próbce, „violations” = istotne po korekcie, ci_lo / ci_hi:
+# przedział Cloppera-Pearsona łącznie po zbiorach (najszerszy po powtórzeniach).
 
 # %%
-rows = []
-for name, g in q[q["pi"].notna() & (q["method"] != REF)].groupby("method", sort=False):
-    pi = g["pi"].iloc[0]
-    p = [stats.binomtest(k, n, pi, alternative="less").pvalue
-         for k, n in zip(g["n_agree"], g["n"])]
-    pooled = stats.binomtest(int(g["n_agree"].sum()), int(g["n"].sum()), pi)
-    ci = pooled.proportion_ci(confidence_level=1 - ALPHA, method="exact")
-    rows.append({"method": name, "pi": pi, "runs": len(g),
-                 "raw_below": int((g["agree_full"] < pi).sum()),
-                 "violations": int((holm(np.array(p)) < ALPHA).sum()),
-                 "min_p_holm": np.nanmin(holm(np.array(p))),
-                 "pooled_agree": pooled.statistic, "ci_lo": ci.low, "ci_hi": ci.high})
-pi_tests = pd.DataFrame(rows).set_index("method")
-title("agree_full >= pi guarantee (one-sided binomial, Holm per method)")
+pi_passes, pi_tests = st.pi_guarantee_table(qs[qs["method"] != REF], ALPHA)
+title("agree_full >= pi guarantee (one-sided binomial per pass, Holm per method)")
 display(pi_tests)
+if len(pi_passes) and pi_passes["violation"].any():
+    title("passes with a significant violation")
+    display(pi_passes[pi_passes["violation"]])
 
 # %% [markdown]
-# ### 9.2 McNemar per przebieg (metoda vs full_voting)
-# Dokładny test na parach niezgodnych (b: rację ma metoda, c: pełny las), Holm per metoda.
+# ### 9.2 McNemar per przejście (metoda vs full_voting)
+# Dokładny test na parach niezgodnych (b: rację ma tylko metoda, c: tylko pełny las), b i c
+# zsumowane po foldach przejścia; Holm w obrębie (metoda, seed) po zbiorach. reject_all:
+# zbiory, na których H0 odrzucono w każdym powtórzeniu (full_better_all: zawsze na korzyść
+# pełnego lasu).
 
 # %%
-q = q.assign(p_mcnemar=[stats.binomtest(b, b + c, 0.5).pvalue if b + c else 1.0
-                        for b, c in zip(q["b"], q["c"])])
-q["p_mcnemar_holm"] = q.groupby("method")["p_mcnemar"].transform(
-    lambda p: holm(p.to_numpy()))
-sig = q["p_mcnemar_holm"] < ALPHA
+mc = st.mcnemar_table(qs, REF, ALPHA)
+gm = mc.groupby("method", sort=False)
 mcn = pd.DataFrame({
-    "runs": q.groupby("method").size(),
-    "significant": sig.groupby(q["method"]).sum(),
-    "sig_better": (sig & (q["b"] > q["c"])).groupby(q["method"]).sum(),
-    "sig_worse": (sig & (q["b"] < q["c"])).groupby(q["method"]).sum(),
-    "median_p_holm": q.groupby("method")["p_mcnemar_holm"].median(),
-}).loc[METHODS]
-title("McNemar: method vs full_voting per run (Holm per method)")
+    "passes": gm.size(),
+    "significant": gm["reject_H0"].sum(),
+    "sig_better": gm["direction"].agg(lambda s: int((s == "method better").sum())),
+    "sig_worse": gm["direction"].agg(lambda s: int((s == "full better").sum())),
+    "median_p_holm": gm["p_holm"].median(),
+}).join(st.mcnemar_summary(mc)[["reject_all", "full_better_all"]]).loc[others]
+title("McNemar: method vs full_voting per pass (Holm per method and seed, over datasets)")
 display(mcn)
 
 # %% [markdown]
 # ### 9.3 TOST: równoważność accuracy i balanced accuracy z full_voting (±EQ_MARGIN)
-# Per zbiór: różnice sparowane po seedach. Ogólnie: mediany różnic per zbiór (n = zbiory).
+# Per zbiór: pary = przebiegi (seed, fold), wariancja z poprawką Nadeau-Bengio
+# s² (1/J + n_test/n_train), bo zbiory uczące przebiegów się nakładają. Ogólnie: pary = zbiory
+# (średnia różnica w zbiorze), bez poprawki.
 
 # %%
 TOST_METRICS = ["accuracy", "bal_accuracy"]
-per_ds = []
-for (name, ds), g in q[q["method"] != REF].groupby(["method", "dataset"], sort=False):
-    for c in TOST_METRICS:
-        per_ds.append({"method": name, "dataset": ds, "metric": c,
-                       **tost(g[f"d_{c}"].to_numpy(), EQ_MARGIN)})
-per_ds = pd.DataFrame(per_ds)
+parts = [st.tost_table(qs, REF, c, EQ_MARGIN, ALPHA) for c in TOST_METRICS]
+per_ds = pd.concat([a for a, _ in parts], ignore_index=True).rename(columns={"ds": "dataset"})
+overall = pd.concat([b for _, b in parts], ignore_index=True)
 for c in TOST_METRICS:
-    title(f"TOST per dataset, {c} (±{EQ_MARGIN * 100:g} pp, pairs = seeds)")
+    title(f"TOST per dataset, {c} (±{EQ_MARGIN * 100:g} pp, pairs = runs, Nadeau-Bengio)")
     display(per_ds[per_ds["metric"] == c].pivot(index="dataset", columns="method",
                                                  values="verdict").loc[DATASETS, others])
-
-overall = []
-med_d = q[q["method"] != REF].groupby(["method", "dataset"])[
-    [f"d_{c}" for c in TOST_METRICS]].median()
-for name in others:
-    for c in TOST_METRICS:
-        r = tost(med_d.loc[name, f"d_{c}"].to_numpy(), EQ_MARGIN)
-        n_eq = int(((per_ds["method"] == name) & (per_ds["metric"] == c)
-                    & (per_ds["verdict"] == "equivalent")).sum())
-        overall.append({"method": name, "metric": c, **r, "datasets_equiv": n_eq})
-overall = pd.DataFrame(overall)
 title(f"TOST over datasets (pairs = datasets, ±{EQ_MARGIN * 100:g} pp)")
 display(overall.set_index(["metric", "method"]))
 
@@ -705,55 +661,66 @@ for ax, c in zip(axes, TOST_METRICS):
                edgecolor="white", linewidth=1.5)
     ax.set_yticks(y, o.index)
     ax.set_xlabel("pp")
-    ax.set_title(f"Δ {c} vs {REF}: mean, 90% CI\n(grey band ±{EQ_MARGIN * 100:g} pp; "
-                 f"blue = equivalent)", fontsize=10)
+    ax.set_title(f"Δ {c} vs {REF}: mean, {1 - 2 * ALPHA:.0%} CI\n(grey band "
+                 f"±{EQ_MARGIN * 100:g} pp; blue = equivalent)", fontsize=10)
 show(fig)
 
 # %% [markdown]
-# ### 9.4 Friedman + Nemenyi (Demšar 2006)
-# Bloki = zbiory (mediana po seedach), metody bez duplikatów. Ranga 1 = najlepsza.
+# ### 9.4 Friedman (F Imana-Davenporta) + post-hoc (Demšar 2006)
+# Bloki = zbiory (mediana po przebiegach), metody bez duplikatów. Ranga 1 = najlepsza.
+# Decyzja Friedmana z testu F; post-hoc względem full_voting (z na średnich rangach, Holm)
+# i Nemenyi (diagram CD) odrzucają H0 tylko po odrzuceniu H0 przez Friedmana.
 
 # %%
 RANKED = [x for x in METHODS if x not in DUPLICATES]
 RANK_TESTS = [("bal_accuracy", QUALITY_MODE, False), ("trees_frac", QUALITY_MODE, True)]
 RANK_TESTS += [("ms_per_sample", mode, True) for mode in MODES]
-mean_ranks = {}
+mean_ranks, fr_rows, post_parts = {}, [], []
 for c, mode, lower_better in RANK_TESTS:
     piv = (df[(df["mode"] == mode) & df["method"].isin(RANKED)]
            .groupby(["dataset", "method"])[c].median().unstack()[RANKED])
-    ranks = piv.rank(axis=1, ascending=lower_better).mean()
-    stat, p = stats.friedmanchisquare(*piv.to_numpy().T)
-    cd = critical_difference(len(RANKED), len(piv))
-    mean_ranks[f"{c} ({mode})"] = ranks
-    print(f"\nFriedman {c} ({mode}): chi2 = {stat:.2f}, p = {p:.2e}, N = {len(piv)} datasets, "
-          f"k = {len(RANKED)}, CD = {cd:.2f}")
-    cd_diagram(ranks, cd, f"{c} ({mode})")
-mean_ranks = pd.DataFrame(mean_ranks)
+    res, ranks, nem, post = st.friedman_nemenyi(piv, ALPHA, higher_better=not lower_better,
+                                                control=REF)
+    label = f"{c} ({mode})"
+    mean_ranks[label] = ranks
+    fr_rows.append({"metric": label, **res})
+    if post is not None:
+        post_parts.append(post.assign(metric=label))
+    print(f"\nFriedman {label}: chi2 = {res['statistic']:.2f}, p = {res['p']:.2e}, "
+          f"F = {res['F']:.2f}, p_F = {res['p_F']:.2e}, N = {res['N']} datasets, "
+          f"k = {res['k']}, CD = {res['cd']:.2f}")
+    cd_diagram(ranks, res["cd"], label)
+mean_ranks = pd.DataFrame(mean_ranks).loc[RANKED]
+title("Friedman per metric (decision: Iman-Davenport F)")
+display(pd.DataFrame(fr_rows).set_index("metric"))
 title("mean ranks (1 = best)")
 display(mean_ranks)
+if post_parts:
+    title(f"post-hoc vs {REF}: z test on mean ranks, Holm over k - 1")
+    display(pd.concat(post_parts).set_index(["metric", "method"]))
 
 # %% [markdown]
-# ### 9.5 Wilcoxon vs full_voting po zbiorach (Holm)
-# Δ balanced accuracy: dwustronny; log(czas / czas full): jednostronny (metoda szybsza).
+# ### 9.5 Wilcoxon vs full_voting po zbiorach (test główny, Holm po k - 1)
+# Balanced accuracy: mediana różnicy metoda - full_voting; czas na próbkę: mediana ilorazu
+# metoda / full_voting (test na logarytmach, < 1 = metoda szybsza). Oba dwustronne.
 
 # %%
-def wilcoxon_p(d: np.ndarray, alternative: str = "two-sided") -> float:
-    d = np.asarray(d, dtype=float)
-    if np.allclose(d, 0):
-        return 1.0
-    return stats.wilcoxon(d, zero_method="zsplit", alternative=alternative).pvalue
-
-
-wil = pd.DataFrame(index=pd.Index(others, name="method"))
-wil["d_bal_acc_med"] = med_d["d_bal_accuracy"].groupby("method").median()
-wil["p_bal_acc"] = holm(np.array([wilcoxon_p(med_d.loc[x, "d_bal_accuracy"]) for x in others]))
+note = st.power_note(N_DS, len(others), ALPHA)
+if note:
+    print(f"warning: {note}")
+piv = q.groupby(["dataset", "method"])["bal_accuracy"].median().unstack()[METHODS]
+wb = st.wilcoxon_vs_control(piv, REF, ALPHA).set_index("method")
+wil = pd.DataFrame({"d_bal_acc_med": wb["effect"], "p_bal_acc_holm": wb["p_holm"],
+                    "better_bal_acc": wb["better"]})
 for mode in MODES:
-    t = df[df["mode"] == mode].pivot_table(index="dataset", columns="method",
-                                           values="ms_per_sample", aggfunc="median")
-    lr = np.log(t[others].div(t[REF], axis=0))
-    wil[f"time_ratio_{mode}"] = np.exp(lr.median())
-    wil[f"p_faster_{mode}"] = holm(np.array([wilcoxon_p(lr[x], "less") for x in others]))
-title("Wilcoxon signed-rank vs full_voting over datasets (Holm per column)")
+    t = (df[df["mode"] == mode].groupby(["dataset", "method"])["ms_per_sample"].median()
+         .unstack()[METHODS])
+    wt = st.wilcoxon_vs_control(t, REF, ALPHA, higher_better=False, log=True).set_index("method")
+    wil[f"time_ratio_{mode}"] = wt["effect"]
+    wil[f"p_time_holm_{mode}"] = wt["p_holm"]
+    wil[f"better_time_{mode}"] = wt["better"]
+wil = wil.loc[others]
+title(f"Wilcoxon signed-rank vs {REF} over datasets (N = {N_DS}, Holm per column)")
 display(wil)
 
 # %% [markdown]
@@ -764,15 +731,19 @@ summ = pd.DataFrame(index=pd.Index(others, name="method"))
 for c in TOST_METRICS:
     o = overall[overall["metric"] == c].set_index("method")
     summ[f"d_{c}_pp"] = (o["mean"] * 100).round(3)
-    summ[f"d_{c}_ci90"] = [f"[{lo * 100:.2f}, {hi * 100:.2f}]"
+    summ[f"d_{c}_ci{round((1 - 2 * ALPHA) * 100)}"] = [f"[{lo * 100:.2f}, {hi * 100:.2f}]"
                            for lo, hi in zip(o["ci_lo"], o["ci_hi"])]
     summ[f"tost_{c}"] = o["verdict"]
     summ[f"equiv_ds_{c}"] = o["datasets_equiv"].astype(str) + f"/{len(DATASETS)}"
-summ["mcnemar_sig_runs"] = (mcn["significant"].astype(str) + "/" + mcn["runs"].astype(str))
+summ["mcnemar_sig_passes"] = mcn["significant"].astype(str) + "/" + mcn["passes"].astype(str)
+summ["mcnemar_reject_all"] = mcn["reject_all"].astype(str) + f"/{N_DS}"
+summ["wilcoxon_bal_acc"] = wil["better_bal_acc"].replace("", "n.s.")
 for c in ["agree_full", "agree_full_bal", "agree_full_min"]:
     summ[f"{c}_med"] = q.groupby("method")[c].median()
 summ["agree_full_min_run"] = q.groupby("method")["agree_full"].min()
-summ["pi_violations"] = pi_tests["violations"].astype("Int64")
+if len(pi_tests):
+    summ["pi_violations"] = (pi_tests["violations"].astype(str) + "/"
+                             + pi_tests["passes"].astype(str))
 for mode in MODES:
     dm = df[df["mode"] == mode].groupby("method")
     summ[f"speedup_{mode}"] = [f"{a:.2f} ± {b:.2f}" for a, b in zip(
@@ -781,5 +752,6 @@ summ["trees_frac"] = [f"{a:.3f} ± {b:.3f}" for a, b in zip(
     q.groupby("method")["trees_frac"].median().loc[others],
     q.groupby("method")["trees_frac"].std().loc[others])]
 summ = summ.join(mean_ranks.add_prefix("rank "))
-title(f"summary vs {REF} ({RESULTS_FILE.name}, seeds {sorted(raw['seed'].unique().tolist())})")
+title(f"summary vs {REF} ({RESULTS_FILE.name}, seeds {sorted(raw['seed'].unique().tolist())}"
+      f"{f', {FOLDS} folds' if FOLDS else ''})")
 display(summ.T)

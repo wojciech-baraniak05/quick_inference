@@ -47,18 +47,12 @@ rem --- Generate synthetic datasets
 echo [3/4] Generating synthetic datasets ...
 "%VPY%" src\data_generate\generate_datasets.py || goto :fail
 
-rem --- Download real datasets (skipped when already present)
-set "REAL=data\real_data"
-if /i not "%~1"=="--force-download" (
-    if exist "%REAL%\binary\susy.parquet" if exist "%REAL%\multiclass\shuttle.parquet" if exist "%REAL%\regression\gas_turbine.parquet" (
-        echo [4/4] Real datasets already downloaded - skipping. Use --force-download to fetch them again.
-        goto :done
-    )
-)
-echo [4/4] Downloading real datasets ^(SUSY is large, this can take a while^) ...
-"%VPY%" src\data_generate\data_download_real.py || goto :fail
+rem --- Download real datasets (the script skips the ones already downloaded)
+set "FORCE="
+if /i "%~1"=="--force-download" set "FORCE=--force"
+echo [4/4] Downloading real datasets ^(SUSY and Year MSD are large, the first run takes a while^) ...
+"%VPY%" src\data_generate\data_download_real.py %FORCE% || goto :fail
 
-:done
 echo.
 echo Setup complete. Activate the environment with:  %VENV%\Scripts\activate
 exit /b 0

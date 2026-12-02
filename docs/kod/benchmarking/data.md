@@ -46,6 +46,38 @@ def load_dataset(path, drop_columns=()) -> (X, y)
 
 Format plików: [[generate_datasets]], [[data_download_real]].
 
+## can_stratify
+```python
+def can_stratify(y, task, folds=0) -> bool
+```
+Czy podział może być stratyfikowany: klasyfikacja i każda klasa ma co najmniej
+`max(folds, 2)` próbek (`StratifiedKFold` wymaga co najmniej `folds`, `train_test_split`
+ze stratyfikacją dwóch). Regresja: zawsze `False`. Wynik trafia do kolumny `stratified`.
+
+## make_splits
+```python
+def make_splits(y, seed, folds=0, test_size=0.3, stratified=False) -> Iterator[(fold, train_idx, test_idx)]
+```
+Podziały jednego powtórzenia (seeda) na indeksach wierszy:
+- `folds >= 2`: `StratifiedKFold` (gdy `stratified`) albo `KFold`, oba z
+  `shuffle=True, random_state=seed`; każdy indeks jest w teście dokładnie raz,
+  `fold` = 0..folds−1;
+- `folds = 0`: jeden `train_test_split(test_size, random_state=seed, stratify=y if stratified)`,
+  `fold = 0`.
+
+`test_idx` jest permutowane generatorem `default_rng([seed, fold])`: `KFold` zwraca
+indeksy posortowane, a scenariusz online bierze pierwsze `n_online` próbek, więc bez
+permutacji testowałby zawsze początek pliku. Wynik jest deterministyczny dla
+(`y`, `seed`, `folds`).
+
+## val_split
+```python
+def val_split(train_idx, y, val_size, test_size, seed, stratified=False) -> (fit_idx, val_idx)
+```
+Zbiór walidacyjny z części uczącej: `val_size` to udział **całego** zbioru, więc z części
+uczącej odkłada się `val_size / (1 − test_size)` (`train_test_split`, `random_state=seed`,
+stratyfikacja po `y[train_idx]`, gdy `stratified`).
+
 ## train_forest
 ```python
 def train_forest(X_train, y_train, n_trees, max_depth=None, seed=None, task="classification") -> Forest

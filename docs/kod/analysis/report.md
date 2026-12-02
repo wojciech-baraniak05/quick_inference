@@ -14,12 +14,13 @@ zapisane w katalogu wyników. Metryki liczy [[evaluation]], testy [[stat_tests]]
 python analysis/report.py
 ```
 ```powershell
-python analysis/report.py data/results/classification_all.parquet data/results/regression.parquet --target 0.98 --alpha 0.05 --eps 0.01
+python analysis/report.py data/results/binary_main.parquet data/results/regression_main.parquet --target 0.98 --alpha 0.05 --eps 0.01
 ```
 
-Bez plików: `data/results/classification_all.parquet` i, jeśli istnieje,
-`data/results/regression.parquet`. Zbiory klasyfikacyjne i regresyjne mogą być w jednym
-wywołaniu (kilka plików); grupa zbioru wynika z `task` i `l`.
+Bez plików: te z `data/results/{binary,multiclass,regression}_main.parquet`, które
+istnieją (configi `configs/*_config_main.toml`); bez żadnego kończy się komunikatem.
+Zbiory klasyfikacyjne i regresyjne mogą być w jednym wywołaniu (kilka plików); grupa
+zbioru wynika z `task` i `l`. Starsze pliki (podział train/test, bez `fold`) też działają.
 
 ## Parametry
 | Opcja | Domyślnie | Rola |
@@ -31,6 +32,7 @@ wywołaniu (kilka plików); grupa zbioru wynika z `task` i `l`.
 | `--target` | brak | zgodność, do której kalibruje się progi metod progowych przed testami |
 | `--val-frac` | `0.5` | część zbioru testowego używana do kalibracji progów |
 | `--speed-mode` | `online` | scenariusz przyspieszenia i czasu na próbkę (online = predykcja pojedynczej próbki) |
+| `--eq-margin` | `0.005` | margines równoważności TOST dla accuracy i balanced accuracy (±0,5 pp) |
 | `--no-plots` | – | bez plików PNG |
 
 ## Protokół
@@ -40,35 +42,46 @@ wywołaniu (kilka plików); grupa zbioru wynika z `task` i `l`.
   testy osobno dla klasyfikacji (binarne + wieloklasowe) i regresji (WF-07);
 - z `--target`: progi kalibrowane na części walidacyjnej ([[evaluation#calibrate]]),
   testy na pozostałej części; bez `--target` testy na metodach z pliku wyników;
-- **McNemar**: każda metoda vs pełny zespół na każdym zbiorze klasyfikacyjnym (`b`, `c`
-  zsumowane po seedach), dokładne p, Holm w obrębie metody;
-- **Wilcoxon**: wszystkie pary metod po zbiorach (mediana po seedach), Holm po parach;
-  przyspieszenie porównywane jako log-iloraz;
-- **Friedman + Nemenyi**: wszystkie metody łącznie, bloki = zbiory; metody bez wyników
-  na którymś zbiorze (np. warianty „full” na 4+ klasach) są pomijane z komunikatem;
-- metryki testów: `speedup_vs_full` (`--speed-mode`) i `agree_full` (batch).
+- testy z [[stat_tests]]; kontrola = pełny zespół (`full_voting` / `full_averaging`);
+- **w obrębie zbioru** (jednostka: przejście = wszystkie foldy seeda, każda próbka raz):
+  McNemar metoda vs pełny zespół (Holm w obrębie metody i powtórzenia), test gwarancji
+  `agree >= pi` (dokładny dwumianowy, Holm w obrębie metody), TOST accuracy i balanced
+  accuracy w ±`--eq-margin` (per zbiór z poprawką Nadeau–Bengio, łącznie po zbiorach);
+- **między zbiorami** (jednostka: zbiór, mediana po przebiegach): test główny Wilcoxon
+  każdej metody z kontrolą (Holm po k − 1) i ostrzeżenie o mocy, gdy przy N zbiorach nie
+  może odrzucić H0; Friedman (decyzja z F Imana–Davenporta) z post-hoc rang względem
+  kontroli i Nemenyim (oba tylko po odrzuceniu H0 przez Friedmana); Wilcoxon wszystkich
+  par tylko w CSV. Metody bez wyników na którymś zbiorze (np. warianty „full” na 4+
+  klasach) wypadają z Friedmana z komunikatem;
+- metryki testów między zbiorami: `speedup_vs_full` (`--speed-mode`, log-iloraz)
+  i `balanced_accuracy` / `r2` (batch) — z kontrolą; `agree_full` (batch) — bez kontroli,
+  bo dla niej to zawsze 1.
 
 ## Pliki wyniku
 | Plik | Zawartość |
 |---|---|
 | `report.md` | wszystkie tabele zbiorcze i wyniki testów, odnośniki do wykresów |
 | `summary_<grupa>.{csv,md,tex}` | tabela zbiorcza metod: mediany jakości, zgodności, liczby drzew, czasu na próbkę (+ IQR) i przyspieszeń vs pełny zespół i vs `rf_sklearn` |
-| `tests_<zadanie>.{csv,md,tex}` | tabela zbiorcza testów: odrzucenia McNemara / zbiory, istotne wygrane i przegrane Wilcoxona, średnie rangi Friedmana |
+| `tests_<zadanie>.{csv,md,tex}` | tabela zbiorcza testów per metoda: zbiory z odrzuceniem McNemara w każdym powtórzeniu, naruszenia `pi` / przejścia, werdykty TOST, werdykt Wilcoxona z kontrolą, średnie rangi Friedmana |
 | `quality_<grupa>.csv` | jakość: mediana, IQR, std, min, max po przebiegach |
 | `cost_<grupa>_<scenariusz>.csv` | koszt i zgodność: jw. (czas, ms/próbkę, drzewa, przyspieszenia, `agree_*`) |
-| `metrics_<grupa>_by_dataset.csv` | każda metryka per (scenariusz, zbiór, metoda): mediana, IQR, std, min, max po seedach |
+| `metrics_<grupa>_by_dataset.csv` | każda metryka per (scenariusz, zbiór, metoda): mediana, IQR, std, min, max po przebiegach |
 | `by_dataset_*.csv` | wybrane metryki w układzie metoda × zbiór |
-| `metrics_runs.csv` | metryki każdego przebiegu (zbiór, seed, scenariusz, metoda) |
+| `metrics_runs.csv` | metryki każdego przebiegu (zbiór, seed, fold, scenariusz, metoda) |
 | `overhead.csv` | NF-03: czas pełnego zespołu / `rf_sklearn` per przebieg (mediana, min, max, ile > 1,2×); od 2026-12-02 `rf_sklearn` to soft voting na `FastTree` ([[voting#SklearnRF]]) |
 | `calibration_<zadanie>.csv` | kalibracja: udział przebiegów z osiągniętą zgodnością, wybierane progi |
-| `mcnemar_*`, `wilcoxon_*`, `friedman_*`, `nemenyi_*` `.csv` | statystyki testowe, p-wartości (po korekcie), decyzje `reject_H0` |
+| `mcnemar_<zadanie>.csv` | McNemar per (metoda, zbiór, seed) |
+| `pi_guarantee_<zadanie>.csv`, `pi_guarantee_<zadanie>_passes.csv` | test gwarancji `pi` per metoda i per przejście |
+| `tost_<zadanie>.csv`, `tost_<zadanie>_<metryka>_by_dataset.csv` | TOST łącznie i per zbiór |
+| `wilcoxon_control_<zadanie>.csv`, `wilcoxon_pairs_<zadanie>.csv` | Wilcoxon z kontrolą (test główny) i wszystkich par |
+| `friedman_*`, `posthoc_control_*`, `nemenyi_*` `.csv` | Friedman (χ², F, CD), post-hoc z kontrolą i Nemenyi: statystyki, p (po korekcie), `reject_H0` |
 | `cd_*.png`, `tradeoff_*.png` | diagramy różnic krytycznych, przyspieszenie vs zgodność |
 
 Tabele `.tex` używają `booktabs` i `\resizebox` (`graphicx`).
 
 ## Ograniczenia danych wejściowych
 - **rozrzut czasu**: plik wyników przechowuje medianę z `n_repeats` pomiarów, więc rozrzut
-  (IQR, std) jest liczony po seedach / przebiegach, nie po powtórzeniach;
+  (IQR, std) jest liczony po przebiegach (seedy × foldy), nie po powtórzeniach pomiaru;
 - **average precision**: z rozkładu głosów (`y_proba`, `save_proba = true`); dla plików
   bez niego — z twardych predykcji. `report.md` podaje, ile wierszy miało rozkład
   ([[evaluation#average precision]]);
@@ -76,9 +89,10 @@ Tabele `.tex` używają `booktabs` i `\resizebox` (`graphicx`).
   albo nie osiągnąć zgodności; krzywa wymaga kilku bloków `[[methods]]` z różnym `pi` / `k`.
 
 ## Funkcje
-- `main(paths, out, alpha, eps, atol, target, val_frac, speed_mode, plots)` — cały raport,
+- `main(paths, out, alpha, eps, atol, target, val_frac, speed_mode, plots, eq_margin)` — cały raport,
   zwraca obiekt `Report`;
-- `descriptive` — WF-05 / WF-06 dla jednej grupy, `statistics` — WF-07 dla jednego zadania;
+- `descriptive` — WF-05 / WF-06 dla jednej grupy, `statistics` — WF-07 dla jednego zadania
+  (`test_metrics` wybiera metryki testów między zbiorami i czy z kontrolą);
 - `Report.table(name, df, title, md=, latex=)` — CSV, blok w `report.md`, opcjonalnie
   `.md` i `.tex`;
 - `to_markdown`, `to_latex` — formatowanie bez dodatkowych zależności (`tabulate`, `jinja2`);

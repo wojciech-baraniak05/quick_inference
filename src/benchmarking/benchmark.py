@@ -30,11 +30,19 @@ class Benchmark:
 
     def __init__(self, models: ForestMethods, X_test: ArrayLike, y_test: ArrayLike,
                  metadata: Mapping[str, Any] | None = None, n_online: int = 500,
-                 n_repeats: int = 1, save_proba: bool = True) -> None:
+                 n_repeats: int = 1, save_proba: bool = True,
+                 test_idx: ArrayLike | None = None) -> None:
         self.models: ForestMethods | None = models
         self.X_test: NDArray[Any] | None = np.asarray(X_test)
         self.y_test: Labels = np.asarray(y_test)
         self.n_test = len(self.X_test)
+        # indeksy próbek testowych w zbiorze (kolumna test_idx pliku wyników); None = bez niej
+        self.test_idx: NDArray[np.int32] | None = None
+        if test_idx is not None:
+            self.test_idx = np.asarray(test_idx, dtype=np.int32)
+            if len(self.test_idx) != self.n_test:
+                raise ValueError(f"test_idx has {len(self.test_idx)} entries, X_test "
+                                 f"{self.n_test} rows")
         self.n_online = min(n_online, self.n_test)
         self.n_repeats = n_repeats
         # klasyfikacja: rozkład głosów odpytanych drzew w wynikach (tylko do metryk,
@@ -95,8 +103,10 @@ class Benchmark:
     def to_frame(self) -> pd.DataFrame:
         """Surowe wyniki w układzie pliku wyników (storage.py): wiersz na (scenariusz, metoda),
         kolumny to metadane przebiegu, mode, method, method_type, params (wszystkie argumenty
-        konstruktora metody jako JSON), pi, delta, time_s i tablice y_true, y_pred, n_used. Gdy w scenariuszu liczono rozkład głosów (save_proba,
-        klasyfikacja), dochodzą y_proba (spłaszczone (n, l), float32) i proba_classes."""
+        konstruktora metody jako JSON), pi, delta, time_s i tablice y_true, y_pred, n_used.
+        Gdy podano test_idx, dochodzi tablica test_idx (indeksy próbek w zbiorze, w kolejności
+        y_true). Gdy w scenariuszu liczono rozkład głosów (save_proba, klasyfikacja), dochodzą
+        y_proba (spłaszczone (n, l), float32) i proba_classes."""
         # listy i słowniki metadanych (methods, deltas) są już wierszami i kolumnami pi, delta
         run = {k: v for k, v in self.metadata.items() if not isinstance(v, (list, dict))}
         rows = []
@@ -108,6 +118,8 @@ class Benchmark:
                        "params": self.params.get(name), "pi": self.pi_levels.get(name), "delta": self.deltas.get(name),
                        "time_s": float(self.times[mode][i]), "y_true": y_true,
                        "y_pred": Y[i], "n_used": self.N_used[mode][i]}
+                if self.test_idx is not None:
+                    row["test_idx"] = self.test_idx[: Y.shape[1]]
                 if mode in self.proba:
                     row["y_proba"] = self.proba[mode][i].ravel()
                     row["proba_classes"] = self.classes

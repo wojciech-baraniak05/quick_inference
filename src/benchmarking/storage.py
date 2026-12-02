@@ -28,21 +28,25 @@ PROVENANCE_COLS = ["config", "git_rev"]
 # spłaszczony wierszami (n * l wartości float32, reshape(-1, l)) i kolejność jego kolumn
 # (rf.classes_). Tylko do metryk; liczony poza pomiarem czasu. Starsze pliki ich nie mają.
 PROBA_COLS = ["y_proba", "proba_classes"]
+# opcjonalne: indeksy próbek testowych w pliku zbioru (wiersze po wczytaniu), w kolejności
+# y_true. Pozwalają sparować predykcje tej samej próbki między przebiegami i sprawdzić, że
+# przy walidacji krzyżowej każda próbka jest testowana raz na seed. Starsze pliki ich nie mają
+INDEX_COLS = ["test_idx"]
+# kolumny, które nie są kolumnami przebiegu (zmieniają się w jego obrębie albo opisują pochodzenie)
+_NOT_RUN = ROW_COLS + ARRAY_COLS + PROBA_COLS + INDEX_COLS + PROVENANCE_COLS
 
 
 def run_columns(df: pd.DataFrame) -> list[str]:
-    """Kolumny przebiegu (dataset, seed, ustawienia): wszystkie spoza ROW_COLS, ARRAY_COLS,
-    PROBA_COLS i PROVENANCE_COLS."""
-    other = ROW_COLS + ARRAY_COLS + PROBA_COLS + PROVENANCE_COLS
-    return [c for c in df.columns if c not in other]
+    """Kolumny przebiegu (dataset, seed, fold, ustawienia): wszystkie spoza ROW_COLS,
+    ARRAY_COLS, PROBA_COLS, INDEX_COLS i PROVENANCE_COLS."""
+    return [c for c in df.columns if c not in _NOT_RUN]
 
 
 def _is_run_value(key: str, value: object) -> bool:
     """Czy pozycja metadanych przebiegu trafia do pliku jako kolumna przebiegu: listy
     i słowniki nie trafiają (Benchmark.to_frame), a kolumny ROW_COLS i inne nie są
     kolumnami przebiegu (run_columns)."""
-    other = ROW_COLS + ARRAY_COLS + PROBA_COLS + PROVENANCE_COLS
-    return key not in other and not isinstance(value, (list, dict))
+    return key not in _NOT_RUN and not isinstance(value, (list, dict))
 
 
 class StoredRuns:

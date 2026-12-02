@@ -1,11 +1,13 @@
-# Pełne sprawdzenie metod na klasyfikacji binarnej: wszystkie 10 syntetycznych zbiorów
-# binarnych, 10 seedów i wszystkie warianty metod sensowne dla 2 klas (kolejność drzew,
-# kalibracja OOB / walidacja, opcje własne HYPER / GLEE / OWN). Liczy się długo.
-# Uruchomienie z src/:
-#   python testing.py ../configs/binary_config_full.toml
-# podsumowanie z katalogu głównego:
-#   python analysis/summary.py data/results/binary_full.parquet
-# Szybkie sprawdzenie: configs/binary_config_simple.toml.
+# Ablacja metod na klasyfikacji binarnej: te same zbiory, seedy i foldy co
+# configs/binary_config_main.toml, warianty metod (kolejność drzew, kalibracja walidacyjna,
+# opcje własne HYPER / GLEE / OWN) razem z wariantem bazowym każdej rodziny oraz poziomy
+# pi 0.95 / 0.98 / 0.99 (krzywa koszt - zgodność i test gwarancji pi przy kilku pi).
+# Przy val_forest = "separate" las "train" jest identyczny jak w main (ten sam podział
+# i seed), więc warianty porównuje się z bazą na tych samych lasach.
+# Liczy się bardzo długo. Uruchomienie z src/:
+#   python testing.py ../configs/binary_config_ablation.toml
+# raport z katalogu głównego:
+#   python analysis/report.py data/results/binary_ablation.parquet
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
@@ -14,23 +16,20 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 [benchmark]
 task = "classification"
 
-# 10 zbiorów binarnych; SUSY (5 mln wierszy, liczy się bardzo długo) po dopisaniu
-# "real_data/binary"
-datasets = ["generated/binary"]
-out_file = "results/binary_full.parquet"
+datasets = ["generated/binary", "real_data/binary"]
+out_file = "results/binary_ablation.parquet"
 drop_columns = ["year", "CO"]
 
 modes = ["batch", "online"]
-seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-test_size = 0.3
-# zbiór walidacyjny dla wariantów _val: 10% całego zbioru. Przy val_forest = "separate"
-# (domyślnie) metody z calib = "val" dostają las uczony na 60% danych, a pozostałe las
-# uczony na 70% (kolumna forest_data)
+seeds = [1, 2]
+folds = 5
+# zbiór walidacyjny dla wariantów _val: 10% całego zbioru, odkładany z części uczącej
+# (80%). Przy val_forest = "separate" (domyślnie) metody z calib = "val" dostają las uczony
+# na 70% danych, a pozostałe las uczony na 80% (kolumna forest_data)
 val_size = 0.1
 n_online = 500
 n_repeats = 4
 
-# rf_sklearn (rf.predict, soft voting) też w wynikach: kolumny agree_rf i speedup_vs_rf
 sklearn_soft_voting = true
 
 
@@ -38,23 +37,29 @@ sklearn_soft_voting = true
 n_trees = 501
 max_depth = 5
 
-# zbiór ze 100 cechami (50 informatywnych): drzewa bez limitu głębokości. Przy max_depth = 5
-# drzewa są słabe, głosy bliskie remisu i las traci dokładność (seed 1: accuracy 0.82 -> 0.94)
 [forest.per_dataset.binary_multi_features]
 max_depth = "none"
 
 
 # ---------------------------------------------------------------------------
 # metody. Warianty _top2 pominięte: dla 2 klas dają te same predykcje co "full".
-# IB tylko z pi = 0.98: w data/tablice/ jest tablica T501_L2 tylko dla pi98.
+# Tablice IB dla T = 501, 2 klas: pi 0.95, 0.98, 0.99, 0.995 (data/tablice/).
 # ---------------------------------------------------------------------------
 [[methods]]
 type = "full_voting"                # odniesienie dla agree_full
 
 # --- IB pruning --------------------------------------------------------------
 [[methods]]
+type = "ib_pruning"                 # IB_pi95
+pi = 0.95
+
+[[methods]]
 type = "ib_pruning"                 # IB_pi98
 pi = 0.98
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi99
+pi = 0.99
 
 [[methods]]
 type = "ib_pruning"                 # IB_pi98_shuf: jedna losowa permutacja lasu
@@ -70,8 +75,16 @@ seed = 0
 
 # --- HYPER -------------------------------------------------------------------
 [[methods]]
+type = "hyper"                      # HYPER_pi95
+pi = 0.95
+
+[[methods]]
 type = "hyper"                      # HYPER_pi98
 pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi99
+pi = 0.99
 
 [[methods]]
 type = "hyper"                      # HYPER_pi98_val: a priori z głosów na zbiorze walidacyjnym
@@ -96,8 +109,16 @@ seed = 0
 
 # --- GLEE --------------------------------------------------------------------
 [[methods]]
+type = "glee"                       # GLEE_pi95_rand
+pi = 0.95
+
+[[methods]]
 type = "glee"                       # GLEE_pi98_rand: domyślnie losowa kolejność, seed = 0
 pi = 0.98
+
+[[methods]]
+type = "glee"                       # GLEE_pi99_rand
+pi = 0.99
 
 [[methods]]
 type = "glee"                       # GLEE_pi98: stała kolejność rf.estimators_
@@ -125,8 +146,16 @@ k = 0.0
 calib = "val"
 
 [[methods]]
-type = "margin_pi"                  # MARGINPI_pi98 (wariant własny)
+type = "margin_pi"                  # MARGINPI_pi95 (wariant własny)
+pi = 0.95
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98
 pi = 0.98
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi99
+pi = 0.99
 
 [[methods]]
 type = "margin_pi"                  # MARGINPI_pi98_val
@@ -134,8 +163,16 @@ pi = 0.98
 calib = "val"
 
 [[methods]]
-type = "margin_wc"                  # MARGINWC_pi98 (wariant własny)
+type = "margin_wc"                  # MARGINWC_pi95 (wariant własny)
+pi = 0.95
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98
 pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi99
+pi = 0.99
 
 [[methods]]
 type = "margin_wc"                  # MARGINWC_pi98_val
@@ -149,8 +186,18 @@ k = 2.0
 
 # --- OWN ---------------------------------------------------------------------
 [[methods]]
+type = "own"                        # OWN_lam0.5_pi95
+pi = 0.95
+lam = 0.5
+
+[[methods]]
 type = "own"                        # OWN_lam0.5_pi98
 pi = 0.98
+lam = 0.5
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi99
+pi = 0.99
 lam = 0.5
 
 [[methods]]

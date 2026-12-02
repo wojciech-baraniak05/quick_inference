@@ -16,7 +16,7 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 task = "classification"
 
 datasets = [
-    "generated/binary/binary_check.parquet",
+    "generated/sanity/binary_check.parquet",
     "generated/binary/hard_nonlinear.parquet",
     "generated/binary/imbalanced.parquet",
 ]
@@ -26,6 +26,7 @@ drop_columns = ["year", "CO"]
 # decyzje i czasy: oba scenariusze, mediana z 3 pomiarów
 modes = ["batch", "online"]
 seeds = [1, 2, 3]
+folds = 0                           # jeden podział train/test na seed (szybko)
 test_size = 0.3
 # zbiór walidacyjny dla wariantów _val: 10% całego zbioru (las tych metod uczy się na 60%
 # danych, pozostałych na 70%; kolumna forest_data)

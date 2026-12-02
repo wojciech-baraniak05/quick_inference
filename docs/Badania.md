@@ -13,11 +13,12 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | wpływ rozmiaru lasu | `forest.n_trees` (+ tablice IB dla nowego `T`); wyniki trafiają do tego samego pliku (kolumna `n_trees`) |
 | wpływ głębokości drzew | `forest.max_depth` (np. 5, 10, `"none"`); dla jednego zbioru `[forest.per_dataset.<zbiór>]` |
 | zbiory wieloklasowe | `datasets = ["generated/multiclass/…"]`; dla 4+ klas `multiclass = 2` (albo `3`) |
-| duże / rzeczywiste dane | `datasets = ["real_data/binary"]`; uwaga na rozmiar SUSY ([[Ograniczenia]]) |
+| rzeczywiste dane | `datasets = ["real_data/binary"]` (11 zbiorów z UCI, do 100 000 wierszy, [[Zbiory danych]]) |
 | rzetelne czasy | `n_repeats = 3–5`, większe `n_online` |
 | out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` / `margin_pi` / `margin_wc` bez `calib` i z `calib = "val"` |
 | koszt przy tej samej zgodności | kilka bloków każdej metody z różnym `pi` (MARGIN: różnym `k`) |
 | wpływ parametrów metod (przy `pi = 0.98`) i kolejności drzew | gotowe `configs/{binary,multiclass,regression}_config_params.toml`, każdy do 30 min |
+| porównanie metod do wniosków (testy statystyczne) | gotowe `configs/{binary,multiclass,regression}_config_main.toml` (protokół niżej), warianty: `*_config_ablation.toml` |
 
 `out_file` nie trzeba zmieniać przy nowym eksperymencie: ustawienia przebiegu są kolumnami
 pliku, więc przebiegi z innym `n_trees`, `max_depth` czy `val_size` dopisują się obok.
@@ -29,16 +30,53 @@ powtórzenia.
 
 ```powershell
 cd src
-python testing.py                                   # albo: python testing.py ../configs/binary_config_full.toml
+python testing.py                                   # albo: python testing.py ../configs/binary_config_main.toml
 cd ..
 python analysis/summary.py                          # domyślnie out_file z configu
 python analysis/summary.py data/results/regression.parquet 0.98 0.99   # + koszt przy tych agree_full
 ```
 
-`summary.py` ([[summary]]) wypisuje średnie metryk po seedach dla każdego zbioru i metody,
+`summary.py` ([[summary]]) wypisuje średnie metryk po przebiegach (seedy × foldy) dla
+każdego zbioru i metody,
 osobno dla `batch` i `online`, a na końcu przebiegi z `agree_full < pi`. Ustawienia, które
 w pliku się zmieniają (np. dwa `max_depth`), stają się dodatkowymi poziomami tabeli, więc
 nie są uśredniane razem.
+
+## Protokół końcowych przebiegów
+
+Wyniki do wniosków liczy się configami `configs/*_config_main.toml` (i
+`*_config_ablation.toml` dla wariantów):
+
+- **2 × 5 stratyfikowana walidacja krzyżowa** (`seeds = [1, 2]`, `folds = 5`): każda
+  próbka jest w teście dokładnie raz na seed, więc testy na poziomie próbek (McNemar,
+  gwarancja `pi`) są liczone per przejście bez powtórzeń próbek
+  ([[Decyzje projektowe#Protokół badań: zbiory, podziały, testy]]).
+- **Wszystkie zbiory zadania**: syntetyczne z `generated/<zadanie>` i rzeczywiste
+  z `real_data/<zadanie>` ([[Zbiory danych]]); najpierw `generate_datasets.py`
+  i `data_download_real.py`. Zbiory z `generated/sanity` nie wchodzą do testów.
+- **Pomiar czasu**: jedna sesja dla całego pliku, bez `--resume` i z
+  `skip_existing = false` (czasy metod z różnych sesji nie są porównywalne), zasilanie
+  sieciowe, bez innego obciążenia komputera, `n_repeats = 4`.
+- **Raport**: `python analysis/report.py` bez argumentów czyta trzy pliki
+  `data/results/*_main.parquet` ([[report]]).
+
+Oczekiwana moc: przy N = 16–19 zbiorach i 8 porównaniach z kontrolą najmniejsze możliwe
+p Wilcoxona (2/2ᴺ) jest wielokrotnie mniejsze od progu Holma (0,05/8), więc test może
+odrzucić H0. Przy mniejszej liczbie zbiorów raport wypisuje ostrzeżenie.
+
+## Jak czytać testy statystyczne
+
+Wszystkie testy są w [[stat_tests]], a [[report]] i [[binary]] tylko je wywołują.
+Kontrolą jest pełny zespół (`full_voting` / `full_averaging`).
+
+| Tabela | Pytanie | Jednostka | Jak czytać |
+|---|---|---|---|
+| `pi_guarantee_*` | czy zgodność z pełnym lasem jest >= `pi` | przejście (zbiór, seed) | `violations`: przejścia z istotnym naruszeniem po Holmie w obrębie metody; `ci_lo`/`ci_hi`: przedział Cloppera–Pearsona zgodności łącznej |
+| `mcnemar_*` | czy metoda myli się inaczej niż pełny las | przejście | `reject_all`: zbiory, na których H0 odrzucono w każdym powtórzeniu; `full_better_all`: z tego zawsze na korzyść pełnego lasu |
+| `tost_*` | czy jakość jest równoważna w ±`eq_margin` (domyślnie 0,5 pp) | zbiór (łącznie), przebieg (per zbiór, poprawka Nadeau–Bengio) | `equivalent` / `better` / `worse` / `inconclusive`; `datasets_equiv`: zbiory z równoważnością |
+| `wilcoxon_control_*` | **test główny**: czy metoda różni się od kontroli | zbiór (mediana po przebiegach) | Holm po k − 1; `better`: metoda albo kontrola |
+| `friedman_*`, `posthoc_control_*`, `nemenyi_*` | czy rangi metod się różnią | zbiór | decyzja Friedmana z F Imana–Davenporta; post-hoc tylko po jej odrzuceniu |
+| `wilcoxon_pairs_*.csv` | wszystkie pary (dodatkowo) | zbiór | Holm po wszystkich parach: przy wielu metodach mała moc |
 
 ## Jak czytać wyniki
 
@@ -124,15 +162,17 @@ w różnych uruchomieniach (różne `date`) porównuj ostrożnie.
 - [[binary]] (`python analysis/binary.py`, komórki `# %%`): klasyfikacja binarna — jakość
   (accuracy, balanced accuracy, precision/recall/F1 klasy rzadkiej, macro F1, MCC), koszt
   (drzewa na próbkę, też per klasa), zgodność z `full_voting` (ogólna, zbalansowana, na
-  klasie rzadkiej), szybkość i testy równoważności (dwumianowy `agree ≥ pi`, McNemar,
-  TOST ±0,5 pp, Friedman + Nemenyi, Wilcoxon). Domyślnie czyta szybki plik
-  `binary_test.parquet` budowany z `classification_all.parquet`.
+  klasie rzadkiej), szybkość i testy z [[stat_tests]] (dwumianowy `agree ≥ pi` i McNemar
+  per przejście, TOST ±0,5 pp z poprawką Nadeau–Bengio, Friedman + post-hoc, Wilcoxon
+  z kontrolą). Domyślnie czyta szybki plik `binary_test.parquet` (seed 1, wszystkie
+  foldy) budowany z `binary_main.parquet`, a bez niego z `binary_full.parquet`.
 - [[report]]: porównanie z dokumentu wymagań (WF-05–WF-07, [[Wymagania]]) dla
   klasyfikacji binarnej, wieloklasowej i regresji naraz; tabele (CSV, Markdown, LaTeX)
   i `report.md` z diagramami różnic krytycznych w `data/results/report/`:
 
   ```powershell
-  python analysis/report.py data/results/classification_all.parquet data/results/regression.parquet --target 0.98
+  python analysis/report.py                          # binary_main, multiclass_main, regression_main
+  python analysis/report.py data/results/binary_main.parquet --target 0.98 --eq-margin 0.005
   ```
 
   Z `--target` progi każdej rodziny metod są najpierw kalibrowane do tej zgodności na

@@ -36,19 +36,14 @@ i `datasets = ["moje"]` w configu.
 
 ### Dostępne zbiory
 
-Syntetyczne tworzy [[generate_datasets]] (ziarno `seed` z configu), rzeczywiste pobiera
-[[data_download_real]] z repozytorium UCI.
+Pełna lista z liczbami wierszy, cech i klas, licencjami (CC BY 4.0) i opisem zmian:
+[[Zbiory danych]]. W skrócie:
 
-| Zbiór | Klasy | Wiersze |
-|---|---|---|
-| `generated/binary/*` (warianty: small/large, check, imbalanced, rare event, noisy labels, hard non-linear, collinear/unscaled, outliers, many features) | 2 | 1 000 – 500 000 |
-| `multi_check`, `multi_rare_class` | 3 | 100 000 / 200 000 |
-| `multi_small`, `multi_imbalanced`, `multi_hard_nonlinear`, `multi_collinear_unscaled`, `multi_outliers` | 4 | 1 000 – 20 000 |
-| `multi_large`, `multi_multi_features`, `multi_noisy_labels` | 5 | 20 000 – 500 000 |
-| `multi_many_classes` | 20 | 50 000 |
-| `real_data/binary/susy` (SUSY) | 2 | **5 000 000** |
-| `real_data/multiclass/shuttle` (Statlog Shuttle) | 7 | 58 000 |
-| `generated/regression/*` (small/large, check, noisy, collinear, outliers, many features, Friedman #1), `real_data/regression/gas_turbine` (cel `NOX`) | regresja | 1 000 – 500 000; wymagają `task = "regression"` |
+| Folder | Zawartość |
+|---|---|
+| `generated/binary`, `generated/multiclass`, `generated/regression` | syntetyczne ([[generate_datasets]]), każdy z własnym ziarnem wyliczonym z nazwy i `seed` z configu, więc zbiory nie dzielą wierszy |
+| `generated/sanity` | małe i kontrolne (`*_small`, `*_check`): do szybkich sprawdzeń i configów `simple` / `params`, nie do testów statystycznych |
+| `real_data/binary`, `real_data/multiclass`, `real_data/regression` | rzeczywiste z UCI ([[data_download_real]]), najwyżej 100 000 wierszy (przycięte losowo, w klasyfikacji ze stratyfikacją), klasy zakodowane jako `0..l−1`, klasy < 100 wierszy usunięte; `manifest.csv` obok z atrybucją |
 
 Liczba klas jest istotna dla IB i HYPER ([[Ograniczenia]]). Katalogi danych
 (`data/generated`, `data/real_data`, `data/results`, `data/tablice`) są zdefiniowane
@@ -81,7 +76,8 @@ generate_table(T=501, l=2, pi=0.95)       # → data/tablice/T501_L2_pi95.npz
 
 Czasy: `T=501, l=2` ok. 0,2 s; `T=501, l=3` ok. 83 s. `T` musi być równe `n_estimators`
 lasu, a `l` liczbie klas, inaczej `IBPruning.fit` zgłasza błąd. W repozytorium są
-`T501_L2_pi98.npz`, `T501_L3_pi98.npz` i `T51_L2_pi95.npz`.
+tablice dla `T = 501` i 2–4 klas przy `pi` 0,95 / 0,98 / 0,99 / 0,995 oraz kilka
+mniejszych (`T201_L5`, `T51_L2`, `T51_L3`).
 
 ## Plik wyników
 
@@ -92,8 +88,8 @@ Szczegóły formatu: [[storage]].
 
 | Kolumny | Znaczenie |
 |---|---|
-| `dataset`, `seed` | zbiór i powtórzenie |
-| `dataset_path`, `task`, `n_trees`, `max_depth`, `test_size`, `val_size`, `drop_columns`, `forest_data`, `n_train`, `sklearn_soft_voting`, `T`, `l`, `n_test`, `n_online`, `n_repeats` | ustawienia przebiegu |
+| `dataset`, `seed`, `fold` | zbiór, powtórzenie i fold walidacji krzyżowej (0..K−1; 0 przy podziale train/test) |
+| `dataset_path`, `task`, `n_trees`, `max_depth`, `folds`, `stratified`, `test_size`, `val_size`, `drop_columns`, `forest_data`, `n_train`, `sklearn_soft_voting`, `T`, `l`, `n_test`, `n_online`, `n_repeats` | ustawienia przebiegu; `folds` = K (0: podział train/test), `stratified` = czy podział był stratyfikowany, `test_size` = faktyczny udział testu (1/K przy walidacji krzyżowej) |
 | `config`, `git_rev` | pochodzenie wiersza: plik konfiguracji i commit (`-dirty` przy niezacommitowanych zmianach); nie rozróżniają przebiegów |
 | `mode`, `method` | scenariusz (`batch` / `online`) i metoda (nazwa: etykieta i tożsamość wiersza) |
 | `method_type`, `params` | typ metody (klucz `[[methods]].type`, np. `hyper`) i **wszystkie** argumenty jej konstruktora z wartościami domyślnymi jako JSON z posortowanymi kluczami, np. `{"calib": "oob", "n_prior": 1000, "order": "random", "pi": 0.98, …}`; `"{}"` dla `rf_sklearn` i `full_voting`. Rozwinięcie do kolumn `p_<parametr>`: [[storage#parse_params / expand_params]] |
@@ -102,18 +98,21 @@ Szczegóły formatu: [[storage]].
 | `date` | kiedy policzono wiersz |
 | `y_true`, `y_pred`, `n_used` | tablice, wartość na próbkę: prawdziwa etykieta, predykcja, liczba odpytanych drzew; w `online` pierwsze `n_online` próbek |
 | `y_proba`, `proba_classes` | rozkład głosów (tylko przy `save_proba = true`) |
+| `test_idx` | indeksy próbek testowych (wiersze zbioru, `int32`) w kolejności `y_true`; w `online` pierwsze `n_online`. Pozwala sparować predykcje tej samej próbki między przebiegami; przy walidacji krzyżowej foldy jednego seeda pokrywają każdy wiersz dokładnie raz. Kolumna opcjonalna (starsze pliki jej nie mają) i poza tożsamością przebiegu (`INDEX_COLS`, [[storage]]) |
 
-**Zapis.** Po każdym przebiegu (zbiór, seed, las) jego wiersze trafiają do pliku części
+**Zapis.** Po każdym przebiegu (zbiór, seed, fold, las) jego wiersze trafiają do pliku części
 w `<out_file>.parts/`, a na końcu wszystkie części są scalane z plikiem wyników jednym
 zapisem przez plik tymczasowy i podmianę ([[suite]]). Przerwany benchmark zostawia
 policzone przebiegi w częściach; następne uruchomienie z tym samym `out_file` najpierw je
 scala. Nowy wiersz
 zastępuje zapisany wiersz z tymi samymi ustawieniami przebiegu, scenariuszem i metodą;
 reszta zostaje. Przebiegi z innymi ustawieniami dopisują się obok, a metoda dodana później
-dołącza do zapisanych przebiegów tego samego zbioru i seeda. Z `--resume`
+dołącza do zapisanych przebiegów tego samego zbioru, seeda i foldu. Z `--resume`
 (`skip_existing`) metody już zapisane nie są liczone ponownie ([[Konfiguracja]]). Plik
-starszej wersji benchmarku nie ma części kolumn przebiegu — nowe wiersze nie zastąpią wtedy
-starych, tylko dopiszą się obok (`UserWarning`); lepiej podać nowy `out_file`.
+starszej wersji benchmarku nie ma części kolumn przebiegu (np. `folds`, `fold` w plikach
+sprzed walidacji krzyżowej) — nowe wiersze nie zastąpią wtedy starych, tylko dopiszą się
+obok (`UserWarning`); lepiej podać nowy `out_file`. Analiza czyta takie pliki dalej: brak
+`fold` to podział train/test (`fold = 0`).
 
 ### Kolumny metryk
 

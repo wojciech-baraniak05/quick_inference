@@ -1,4 +1,4 @@
-"""Podsumowanie pliku wyników: średnie po seedach, sprawdzenie agree_full >= pi i koszt
+"""Podsumowanie pliku wyników: średnie po seedach (i foldach), sprawdzenie agree_full >= pi i koszt
 metod przy tej samej zgodności (tradeoff.py).
 
 Uruchomienie z katalogu głównego:  python analysis/summary.py [plik.parquet] [zgodność ...]
@@ -22,11 +22,16 @@ SUMMARY_COLS = ["accuracy", "f1", "mae", "rmse", "r2", "agree_rf", "agree_full",
                 "ms_per_sample", "speedup_vs_rf", "speedup_vs_full", "trees_mean", "trees_frac"]
 
 
+# kolumny przebiegu, które zmieniają się między powtórzeniami tych samych ustawień: seed
+# i fold to powtórzenia, a liczby próbek różnią się o 1 między foldami walidacji krzyżowej
+REPEAT_COLS = ("dataset", "seed", "fold", "n_test", "n_train", "n_online")
+
+
 def group_columns(raw: pd.DataFrame) -> list[str]:
     """dataset i ustawienia, które zmieniają się w obrębie jakiegoś zbioru (np. dwa max_depth
-    w pliku). Przebiegi o różnych ustawieniach nie są więc uśredniane razem; seed jest
-    powtórzeniem, po którym się uśrednia."""
-    varying = [c for c in run_columns(raw) if c not in ("dataset", "seed")
+    w pliku). Przebiegi o różnych ustawieniach nie są więc uśredniane razem; seed i fold są
+    powtórzeniami, po których się uśrednia."""
+    varying = [c for c in run_columns(raw) if c not in REPEAT_COLS
                and raw.groupby("dataset")[c].nunique(dropna=False).max() > 1]
     return ["dataset", *varying]
 
@@ -44,8 +49,11 @@ def summary(m: pd.DataFrame, by: Sequence[str] = ("dataset",)) -> None:
     with pd.option_context("display.width", 250, "display.max_columns", None,
                            "display.max_rows", None, "display.float_format", "{:.4f}".format):
         for mode in m["mode"].unique():
-            n_seeds = m.loc[m["mode"] == mode, "seed"].nunique()
-            print(f"\n[{mode}] mean over {n_seeds} seeds, per {', '.join(by)}:")
+            mm = m[m["mode"] == mode]
+            n_seeds = mm["seed"].nunique()
+            n_folds = mm["fold"].nunique() if "fold" in mm else 1
+            runs = f"{n_seeds} seeds" + (f" x {n_folds} folds" if n_folds > 1 else "")
+            print(f"\n[{mode}] mean over {runs}, per {', '.join(by)}:")
             print(aggregate(m, by, mode, stats="mean"))
             # ustawienia (np. forest_data: las na całej części uczącej albo bez zbioru
             # walidacyjnego) zostają rozdzielone także tu, tylko zbiory danych są uśredniane
@@ -72,7 +80,7 @@ def check_pi(m: pd.DataFrame, by: Sequence[str] = ("dataset",)) -> None:
                 failed.append((name, below))
         print(f"[{mode}] runs with agree_full < pi: {', '.join(counts)}")
         for name, below in failed:
-            cols = [*by, "seed", "pi", "agree_full"]
+            cols = [*by, "seed", *(["fold"] if "fold" in below else []), "pi", "agree_full"]
             print(f"  {name}:\n{below[cols].to_string(index=False)}")
 
 

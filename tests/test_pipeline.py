@@ -10,8 +10,8 @@ import pandas as pd
 import pytest
 
 from benchmarking import (DATA_DIR, Benchmark, BenchmarkSuite, ForestMethods, StoredRuns,
-                          code_version, dataset_path, dropped_columns, run_columns,
-                          run_settings, store_runs)
+                          can_stratify, code_version, dataset_path, dropped_columns,
+                          make_splits, run_columns, run_settings, store_runs, val_split)
 from benchmarking import suite as suite_module
 from methods import (METHOD_TYPES, FullAveraging, FullVoting, Glee, IBPruning, IBRegression,
                      SklearnRF, SklearnRFReg, build_method, build_methods, methods_for_forest)
@@ -43,14 +43,12 @@ sklearn_soft_voting = true
 
 
 @pytest.fixture
-def load_config(monkeypatch, tmp_path):
-    """Świeży import config z QI_CONFIG wskazującym plik z podanym tekstem; po teście
-    moduł config wraca do stanu sprzed."""
+def import_config(monkeypatch):
+    """Świeży import config z QI_CONFIG wskazującym podany plik; po teście moduł config
+    wraca do stanu sprzed."""
     saved = sys.modules.get("config")
 
-    def load(text: str):
-        path = tmp_path / "cfg.toml"
-        path.write_text(BASE_CONFIG + text, encoding="utf-8")
+    def load(path: Path):
         monkeypatch.setenv("QI_CONFIG", str(path))
         sys.modules.pop("config", None)
         return importlib.import_module("config")
@@ -60,6 +58,17 @@ def load_config(monkeypatch, tmp_path):
         sys.modules.pop("config", None)
     else:
         sys.modules["config"] = saved
+
+
+@pytest.fixture
+def load_config(import_config, tmp_path):
+    """Jak import_config, ale z pliku o treści BASE_CONFIG + text."""
+    def load(text: str):
+        path = tmp_path / "cfg.toml"
+        path.write_text(BASE_CONFIG + text, encoding="utf-8")
+        return import_config(path)
+
+    return load
 
 
 def test_config_defaults_and_per_dataset_override(load_config):
@@ -112,6 +121,71 @@ def test_config_rejects_unknown_val_forest(load_config):
         load_config('val_forest = "both"\n[forest]\nn_trees = 51\n')   # klucz w [benchmark]
 
 
+def test_config_folds_set_test_share_and_limit_val_size(load_config):
+    cfg = load_config("[forest]\nn_trees = 51\n")
+    assert cfg.FOLDS == 0 and cfg.TEST_SIZE == 0.3              # domyślnie podział train/test
+    cfg = load_config("folds = 5\nval_size = 0.1\n[forest]\nn_trees = 51\n")
+    assert cfg.FOLDS == 5 and cfg.TEST_SIZE == pytest.approx(0.2)  # test_size ignorowane
+    for bad in ("folds = 1", "folds = -2", "folds = true", "folds = 2.5"):
+        with pytest.raises(ValueError, match="folds must be"):
+            load_config(f"{bad}\n[forest]\nn_trees = 51\n")
+    # val_size < 1 - udział testu: przy 2-fold test to połowa zbioru
+    with pytest.raises(ValueError, match="val_size"):
+        load_config("folds = 2\nval_size = 0.5\n[forest]\nn_trees = 51\n")
+    with pytest.raises(ValueError, match="val_size"):
+        load_config("val_size = 0.7\n[forest]\nn_trees = 51\n")
+
+
+# ---------------------------------------------------------------------------------------
+# podziały (data.py)
+# ---------------------------------------------------------------------------------------
+
+Y_SPLIT = np.array([0] * 300 + [1] * 90 + [2] * 10)     # klasy 75% / 22,5% / 2,5%
+
+
+def test_make_splits_cross_validation_tests_every_sample_once_and_stratifies():
+    for seed in (1, 2):
+        splits = list(make_splits(Y_SPLIT, seed, folds=5, stratified=True))
+        assert [fold for fold, _, _ in splits] == list(range(5))
+        tested = np.concatenate([test for _, _, test in splits])
+        np.testing.assert_array_equal(np.sort(tested), np.arange(len(Y_SPLIT)))  # raz każda
+        for _, train, test in splits:
+            assert len(np.intersect1d(train, test)) == 0
+            assert len(train) + len(test) == len(Y_SPLIT)
+            # proporcje klas w foldzie: 60 / 18 / 2 próbek
+            np.testing.assert_array_equal(np.bincount(Y_SPLIT[test], minlength=3), [60, 18, 2])
+            assert not np.all(np.diff(test) > 0)        # permutowane, nie posortowane
+    first = list(make_splits(Y_SPLIT, 1, folds=5, stratified=True))
+    again = list(make_splits(Y_SPLIT, 1, folds=5, stratified=True))
+    for (_, a_tr, a_te), (_, b_tr, b_te) in zip(first, again):
+        np.testing.assert_array_equal(a_te, b_te)       # deterministyczne dla seeda
+        np.testing.assert_array_equal(a_tr, b_tr)
+    other = list(make_splits(Y_SPLIT, 2, folds=5, stratified=True))
+    assert not np.array_equal(first[0][2], other[0][2])  # inny seed, inne foldy
+
+
+def test_make_splits_train_test_split_is_stratified_when_asked():
+    [(fold, train, test)] = make_splits(Y_SPLIT, 3, folds=0, test_size=0.25, stratified=True)
+    assert fold == 0 and len(test) == 100 and len(train) == 300
+    # oczekiwane 75 / 22,5 / 2,5 próbki klas
+    assert np.abs(np.bincount(Y_SPLIT[test], minlength=3) - [75, 22.5, 2.5]).max() <= 1
+    # regresja: bez stratyfikacji, ten sam podział idx
+    [(_, train_r, test_r)] = make_splits(np.linspace(0, 1, 400), 3, test_size=0.25)
+    assert len(test_r) == 100 and len(np.intersect1d(train_r, test_r)) == 0
+
+
+def test_can_stratify_and_val_split_inside_training_part():
+    assert can_stratify(Y_SPLIT, "classification", folds=5)
+    assert not can_stratify(Y_SPLIT, "classification", folds=20)    # klasa 2 ma 10 próbek
+    assert not can_stratify(np.array([0, 0, 1]), "classification")  # klasa z jedną próbką
+    assert not can_stratify(np.linspace(0, 1, 10), "regression")
+    _, train, _ = next(make_splits(Y_SPLIT, 1, folds=5, stratified=True))
+    fit, val = val_split(train, Y_SPLIT, val_size=0.1, test_size=0.2, seed=1, stratified=True)
+    assert set(fit) | set(val) == set(train) and not set(fit) & set(val)
+    assert len(val) == 40                               # 0.1 całego zbioru = 0.125 części uczącej
+    np.testing.assert_array_equal(np.bincount(Y_SPLIT[val], minlength=3), [30, 9, 1])
+
+
 def test_methods_for_forest_splits_by_calib_and_keeps_references():
     """Las na całej części uczącej: metody OOB i bez kalibracji; las bez zbioru walidacyjnego:
     metody z calib = "val". Odniesienia są przy obu lasach."""
@@ -128,9 +202,10 @@ def test_methods_for_forest_splits_by_calib_and_keeps_references():
 
 @pytest.mark.parametrize("path", [ROOT / "config.toml", *sorted((ROOT / "configs").glob("*.toml"))],
                          ids=lambda p: p.name)
-def test_repository_configs_build(path):
-    """Każdy blok [[methods]] plików z repozytorium (także enabled = false) daje się zbudować:
-    literówka w nazwie parametru albo zmiana konstruktora wyszłaby dopiero w środku długiego
+def test_repository_configs_build(path, import_config):
+    """Każdy blok [[methods]] plików z repozytorium (także enabled = false) daje się zbudować,
+    a [benchmark] i [forest] przechodzą walidację config.py (folds, val_size, ...): literówka
+    w nazwie parametru albo zmiana konstruktora wyszłaby dopiero w środku długiego
     benchmarku."""
     with path.open("rb") as f:
         cfg = tomllib.load(f)
@@ -139,6 +214,8 @@ def test_repository_configs_build(path):
         build_method(s)
     for task in {METHOD_TYPES[s["type"]].task for s in specs}:
         assert build_methods(specs, cfg["benchmark"]["sklearn_soft_voting"], task)
+    loaded = import_config(path)
+    assert loaded.FOLDS == cfg["benchmark"].get("folds", 0)
 
 
 # ---------------------------------------------------------------------------------------
@@ -211,6 +288,27 @@ def test_benchmark_to_frame_layout_and_release(binary):
     assert {"dataset", "seed", "T", "l", "task", "n_test", "date"} <= set(df.columns)
 
 
+def test_benchmark_stores_test_idx_aligned_with_y_true(binary):
+    """test_idx to indeksy próbek w zbiorze, w kolejności y_true; online bierze ich początek."""
+    X = np.vstack([binary.X_train, binary.X_test])
+    y = np.concatenate([binary.y_train, binary.y_test])
+    test_idx = np.random.default_rng(0).permutation(len(y))[:120]
+    m = ForestMethods(binary.rf, X_train=binary.X_train, y_train=binary.y_train)
+    b = Benchmark(m, X[test_idx], y[test_idx], metadata={"dataset": "d", "seed": 1, "fold": 3},
+                  n_online=10, test_idx=test_idx)
+    df = b.run(["batch", "online"]).release().to_frame()
+    for _, row in df.iterrows():
+        assert row["test_idx"].dtype == np.int32
+        np.testing.assert_array_equal(y[row["test_idx"]], row["y_true"])
+    assert {len(r) for r in df.loc[df["mode"] == "online", "test_idx"]} == {10}
+    assert "test_idx" not in run_columns(df) and "fold" in run_columns(df)
+    with pytest.raises(ValueError, match="test_idx"):
+        Benchmark(m, X[test_idx], y[test_idx], test_idx=test_idx[:5])
+    # bez test_idx kolumny nie ma (jak w starszych plikach)
+    plain = Benchmark(m, X[test_idx], y[test_idx], n_online=10).run(["batch"]).to_frame()
+    assert "test_idx" not in plain.columns
+
+
 def frame(seed=1, methods=("full_voting", "IB_pi98"), mode="batch", date="2026-01-01",
           time_s=1.0, **settings):
     """Ramka w układzie Benchmark.to_frame()."""
@@ -247,6 +345,24 @@ def test_store_runs_missing_column_in_old_rows_counts_as_none(tmp_path):
     with pytest.warns(UserWarning, match=r"without run columns \['val_size'\]"):
         store_runs(path, [frame(val_size=0.1)])
     assert len(pd.read_parquet(path)) == 4
+
+
+def test_store_runs_keeps_folds_apart_and_ignores_test_idx(tmp_path):
+    path = tmp_path / "r.parquet"
+    store_runs(path, [frame()])                     # starszy przebieg: bez folds i fold
+    with pytest.warns(UserWarning, match=r"without run columns \['folds', 'fold'\]"):
+        store_runs(path, [frame(folds=5, fold=0), frame(folds=5, fold=1)])
+    assert len(pd.read_parquet(path)) == 6          # każdy fold to osobny przebieg
+    # test_idx zmienia się w obrębie przebiegu, więc nie należy do jego tożsamości
+    redo = frame(folds=5, fold=1, time_s=9.0).assign(test_idx=[np.array([7, 3])] * 2)
+    store_runs(path, [redo])
+    table = pd.read_parquet(path)
+    assert len(table) == 6
+    assert (table.loc[table["fold"] == 1, "time_s"] == 9.0).all()
+    stored = StoredRuns(path)
+    run = {"dataset": "d", "seed": 1, "T": 51, "task": "classification", "folds": 5}
+    assert stored.has({**run, "fold": 1}, "batch", "IB_pi98")
+    assert not stored.has({**run, "fold": 2}, "batch", "IB_pi98")
 
 
 def test_store_runs_ignores_provenance_in_identity(tmp_path):

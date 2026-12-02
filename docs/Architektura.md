@@ -30,7 +30,7 @@ flowchart LR
 ```
 
 - **[[config]]** czyta `config.toml` (albo plik z `QI_CONFIG`) do stałych modułu.
-- **[[testing]]** to pętla: zbiór → seed → las → metody → benchmark → zapis.
+- **[[testing]]** to pętla: zbiór → seed → fold → las → metody → benchmark → zapis.
 - **`methods`** nie zna configu ani plików wyników: dostaje las i dane, daje
   `(y_pred, n_used)`.
 - **`benchmarking`** nie zna `config.toml`: uruchamia metody, mierzy czas i zapisuje
@@ -54,7 +54,9 @@ flowchart LR
    (najpierw raz, tylko żeby zwalidować config).
 3. [[data#find_datasets]] → lista plików `.parquet`.
 4. Dla każdego pliku: [[data#load_dataset]] → `X, y`.
-5. Dla każdego seeda: `train_test_split` → (opcjonalnie) odłożenie zbioru walidacyjnego.
+5. Dla każdego seeda i foldu: [[data#make_splits]] (walidacja krzyżowa albo podział
+   train/test, w klasyfikacji stratyfikowane) → (opcjonalnie) odłożenie zbioru
+   walidacyjnego ([[data#val_split]]).
 6. Dla każdego lasu (`train` / `train_no_val`, patrz [[testing#Wybór lasów]]):
    1. [[data#train_forest]] — trening równoległy, potem `n_jobs=None` (predykcja w jednym wątku).
    2. Nowe instancje metod, [[registry#methods_for_forest]] dzieli je między lasy.
@@ -77,7 +79,7 @@ flowchart LR
 `max_depth = 5`, dziewięć metod: `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`,
 `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee`;
 `rf_sklearn` jest wyłączony przez `sklearn_soft_voting = false`, a `val_size = 0`, więc
-jest jeden las na seed).
+jest jeden las na przebieg).
 
 ```mermaid
 sequenceDiagram
@@ -99,10 +101,11 @@ sequenceDiagram
   loop każdy plik .parquet
     T->>D: load_dataset(path, DROP_COLUMNS)
     D-->>T: X, y
-    loop każdy seed 1 … 10
-      T->>T: train_test_split(test_size = 0.3, seed)
+    loop każdy seed 1, 2 i fold 0 … 4
+      T->>D: make_splits(y, seed, folds = 5)
+      D-->>T: train_idx, test_idx (każda próbka w teście raz na seed)
       opt val_size > 0
-        T->>T: train_test_split(X_train, val_size / (1 - test_size), seed)
+        T->>D: val_split(train_idx, y, val_size, 1/5, seed)
         Note over T: X_val, y_val odłożone z treningu<br/>(inaczej None)
       end
       T->>D: train_forest(X_train, y_train, 501, 5, seed, TASK)
@@ -162,8 +165,9 @@ sequenceDiagram
 |---|---|---|
 | stałe (`TASK`, `DATASETS`, `SEEDS`, `MODES`, `N_TREES`, `MAX_DEPTH`, `METHODS`, …) | [[config]] z `config.toml` | tylko `testing.py`; `methods` i `benchmarking` nie czytają configu |
 | `list[InferenceMethod]` (niedopasowane) | [[registry#build_methods]]: blok `[[methods]]` = wywołanie konstruktora; `rf_sklearn` na początku przy `sklearn_soft_voting = true`; bloki z `enabled = false` i drugiego zadania pomijane | [[forest_methods#add_method]] |
-| `X, y` | [[data#load_dataset]] z `.parquet` | `train_test_split` |
-| `X_val, y_val` | drugi `train_test_split` części uczącej przy `val_size > 0` (inaczej `None`); las ich nie widzi | `fit` metod z `calib = "val"` |
+| `X, y` | [[data#load_dataset]] z `.parquet` | [[data#make_splits]] |
+| `train_idx`, `test_idx` | [[data#make_splits]]: indeksy wierszy; `test_idx` permutowane | `X[test_idx]` → `Benchmark`, zapis w kolumnie `test_idx` |
+| `X_val, y_val` | [[data#val_split]] części uczącej przy `val_size > 0` (inaczej `None`); las ich nie widzi | `fit` metod z `calib = "val"` |
 | `rf` | [[data#train_forest]] na `X_train, y_train` | `ForestMethods`, potem `fit` każdej metody |
 | progi stopu (`threshold`, `voters`) | `fit` metody: IB z pliku `.npz`, HYPER / OWN / MARGIN z predykcji OOB na `X_train` (albo na `X_val`), GLEE z `T` i `pi` | `predict_batch` / `predict_one` |
 | `Y_pred, N_used, times` (wiersz na metodę) | [[forest_methods#run]] na `X_test` | [[benchmark#to_frame]] |

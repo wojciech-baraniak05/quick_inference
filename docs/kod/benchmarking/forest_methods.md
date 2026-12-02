@@ -89,10 +89,10 @@ times[mode]    (n_metod,)            czas predykcji w s (mediana z n_repeats)
   `testing.py` łapie go i pomija metodę dla tego zbioru.
 - `X_val`, `y_val` (domyślnie `None`) to zbiór walidacyjny dla metod z `calib="val"`.
   `testing.py` tworzy go przy `benchmark.val_size > 0`: po podziale na część uczącą
-  i testową odkłada z części uczącej `val_size` **całego** zbioru (drugi
-  `train_test_split` z `test_size = val_size / (1 - test_size)` i tym samym ziarnem),
-  zanim powstanie las. Zbiór testowy się nie zmienia.
-- Przy `val_size > 0` i `benchmark.val_forest = "separate"` (domyślnie) seed ma dwa lasy,
+  i testową odkłada z części uczącej `val_size` **całego** zbioru ([[data#val_split]]:
+  `train_test_split` z `test_size = val_size / (1 - udział testu)`, tym samym ziarnem
+  i w klasyfikacji ze stratyfikacją), zanim powstanie las. Zbiór testowy się nie zmienia.
+- Przy `val_size > 0` i `benchmark.val_forest = "separate"` (domyślnie) przebieg ma dwa lasy,
   każdy z własnym `ForestMethods` i `Benchmark`. Metody out-of-bag i bez kalibracji dostają
   las uczony na całej części uczącej (`forest_data = "train"`), metody z `calib="val"` las
   uczony na niej bez zbioru walidacyjnego (`"train_no_val"`); `X_val` dostaje tylko ten

@@ -6,7 +6,8 @@ aliases: [summary.py]
 
 # summary — `analysis/summary.py`
 
-Podsumowanie pliku wyników w konsoli: średnie po seedach, kontrola `agree_full >= pi`
+Podsumowanie pliku wyników w konsoli: średnie po przebiegach (seedy i foldy), kontrola
+`agree_full >= pi`
 i koszt metod przy tej samej zgodności ([[tradeoff]]).
 
 ```powershell
@@ -23,10 +24,11 @@ trees_mean, trees_frac`.
 ```python
 def group_columns(raw) -> list[str]
 ```
-`["dataset", *varying]`, gdzie `varying` to kolumny przebiegu (poza `dataset`, `seed`),
-które **zmieniają się w obrębie jakiegoś zbioru** (np. dwa `max_depth`, dwa
-`forest_data`). Dzięki temu przebiegi o różnych ustawieniach nie są uśredniane razem;
-uśrednia się tylko po `seed`.
+`["dataset", *varying]`, gdzie `varying` to kolumny przebiegu (poza `REPEAT_COLS`:
+`dataset`, `seed`, `fold`, `n_test`, `n_train`, `n_online` — liczby próbek różnią się o 1
+między foldami), które **zmieniają się w obrębie jakiegoś zbioru** (np. dwa `max_depth`,
+dwa `forest_data`). Dzięki temu przebiegi o różnych ustawieniach nie są uśredniane razem;
+uśrednia się tylko po powtórzeniach (`seed`, `fold`).
 
 ## aggregate
 ```python
@@ -40,7 +42,8 @@ Filtruje scenariusz, grupuje po `[*by, "method"]` i liczy statystyki `SUMMARY_CO
 def summary(m, by=("dataset",)) -> None
 ```
 Dla każdego scenariusza drukuje:
-1. średnie po seedach per `by` (zbiór + różniące się ustawienia),
+1. średnie po przebiegach (nagłówek podaje seedy × foldy) per `by` (zbiór + różniące się
+   ustawienia),
 2. średnie po wszystkich przebiegach, rozdzielone tylko po ustawieniach (bez `dataset`).
 
 ## check_pi
@@ -48,8 +51,9 @@ Dla każdego scenariusza drukuje:
 def check_pi(m, by=("dataset",)) -> None
 ```
 Dla metod z `pi`: liczy przebiegi, w których `agree_full < pi`, i drukuje je
-(`metoda k/n` + szczegóły). Bez `full_voting` / `full_averaging` w wynikach — pomija
-z komunikatem. To szybka kontrola; test statystyczny jest w [[binary]] (9.1).
+(`metoda k/n` + szczegóły z `seed` i `fold`). Bez `full_voting` / `full_averaging`
+w wynikach — pomija z komunikatem. To szybka kontrola per przebieg; test statystyczny per
+przejście jest w [[stat_tests]] (`pi_guarantee_table`, [[report]], [[binary]] 9.1).
 
 ## print_at_agreement
 ```python

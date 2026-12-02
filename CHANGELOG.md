@@ -1,3 +1,89 @@
+# Changes: 2×5 cross-validation, sample indices, tests against the control, UCI datasets (2026-12-02)
+
+A review of `binary_full.parquet` (10 datasets × 10 seeds × 20 methods) showed the results
+could not support strong conclusions: Wilcoxon over 171 method pairs gave 98 raw p < 0.05
+and none after Holm (the smallest possible p with 10 datasets, 2/2¹⁰, is above Holm's
+threshold for 171 pairs); test sets of the 10 random 70/30 splits overlapped, and McNemar
+summed `b`, `c` over seeds, counting the same samples several times; `noisy_labels` and
+`outliers` shared 19,600 of 20,000 rows. Reasons for every decision:
+`docs/Decyzje projektowe.md` (section "Protokół badań").
+
+**Benchmark**
+- New `[benchmark] folds`: `0` keeps one train/test split per seed (`test_size`), `K >= 2`
+  runs K-fold cross-validation per seed (`StratifiedKFold` in classification, `KFold` in
+  regression, `shuffle=True, random_state=seed`), so every sample is tested exactly once
+  per seed. `config.TEST_SIZE` is the actual test share (`1/K`), and `config.py` now
+  validates `folds` and `val_size < 1 - test share` (the check moved from `testing.py`).
+  `config.toml` defaults to `seeds = [1, 2]`, `folds = 5`.
+- Classification splits are stratified, including the train/test split and the
+  validation set, unless a class has fewer than `max(folds, 2)` samples.
+- `benchmarking.data`: `can_stratify`, `make_splits` (test indices permuted with
+  `default_rng([seed, fold])`, because `KFold` returns them sorted and the online mode uses
+  the first `n_online`) and `val_split`.
+- Results rows get `folds`, `fold`, `stratified` and `test_idx` (the dataset rows of the
+  test samples, `int32`, in `y_true` order; `Benchmark(..., test_idx=)`). `test_idx` is in
+  the new optional `INDEX_COLS` and not part of the run identity, so `--resume` works as
+  before and old files still load (missing `fold` reads as `0`).
+
+**Analysis and statistical tests**
+- All tests live in `analysis/stat_tests.py`; `report.py` and `binary.py` call the same
+  functions (`binary.py` drops its own `holm`, `tost`, `critical_difference`).
+- Sample-level tests run per pass (all folds of one seed, every sample once): McNemar
+  (`mcnemar_table`, Holm per method and repetition, `mcnemar_summary`: datasets rejected in
+  every repetition) and the `agree >= pi` guarantee (`pi_guarantee_table`, exact one-sided
+  binomial, Holm per method, Clopper–Pearson interval; regression uses agreement within
+  `delta`).
+- TOST per dataset uses the Nadeau–Bengio corrected variance s²(1/J + n_test/n_train);
+  the TOST over datasets is unchanged. New `report.py --eq-margin` (default 0.005);
+  TOST now also covers balanced accuracy.
+- Main between-dataset test: Wilcoxon of every method vs the full ensemble with Holm over
+  k − 1 (`wilcoxon_control_*`); all pairs stay as `wilcoxon_pairs_*.csv`. A power note is
+  printed when Wilcoxon cannot reject H0 with N datasets (2/2ᴺ >= alpha / (k − 1)).
+- Friedman reports the Iman–Davenport F, which makes the decision; post-hoc vs the
+  control (`posthoc_control_*`, z test on mean ranks, Holm) and Nemenyi reject only after
+  Friedman rejects.
+- Between-dataset tests use speedup and balanced accuracy / R² vs the control;
+  `agree_full` is ranked without the control (the control's value is always 1).
+- `evaluation.passes`, `run_metrics` with `folds`, `fold`, `test_size`, `n_agree_delta`;
+  `summary.py`, `metrics.py`, `evaluation.py` handle folds (fold-to-fold ±1 differences
+  in `n_test` / `n_train` no longer split a dataset into variants).
+- `report.py` without arguments reads `data/results/{binary,multiclass,regression}_main.parquet`.
+- `binary.py`: run key `(dataset, seed, fold)`, default file `binary_main.parquet` (falls
+  back to `binary_full.parquet`), `FILTERS` to pick one setting from a file with several
+  (e.g. `forest_data`).
+
+**Datasets** (`src/data_generate/`)
+- Each synthetic dataset gets its own seed derived from `seed` and its name, so datasets
+  no longer share rows and adding one does not change the others. `*_small` and `*_check`
+  moved to `data/generated/sanity/` and stay out of the statistical tests.
+  `data/generated/manifest.csv` records generator, parameters and seed. The script removes
+  `.parquet` files it no longer generates from the task and `sanity` folders.
+- `data_download_real.py` downloads about 10 UCI datasets per task, all CC BY 4.0, capped
+  at 100,000 rows (stratified in classification), classes encoded as `0..l−1`, classes
+  with fewer than 100 rows dropped, and writes `data/real_data/manifest.csv` with authors,
+  DOI, license and changes. Full list and citations: `docs/Zbiory danych.md`.
+- The downloader skips datasets already downloaded (file plus manifest row); new
+  `--only a,b` and `--force`. `setup_windows.bat --force-download` passes `--force`.
+
+**Configs**
+- New `configs/*_config_main.toml` (all datasets of the task, 2×5 CV, `rf_sklearn`, one
+  method per family plus the control) and `configs/*_config_ablation.toml` (the variants
+  next to each family's base method, `pi` 0.95 / 0.98 / 0.99, `val_size = 0.1`). They
+  replace `configs/*_config_full.toml`; old `*_full.parquet` results still load.
+- `*_config_simple.toml` and `*_config_params.toml` read `generated/sanity/*_check` and
+  use `folds = 0`. Results of `params` configs come from regenerated datasets after this
+  change; rerun them before comparing.
+
+**Tests and docs**
+- New tests: `folds` validation, CV splits (every index once, stratified proportions,
+  determinism), stratified train/test split, `can_stratify`, `val_split`, `test_idx`
+  aligned with `y_true` in both modes, `store_runs` keeping folds apart; every repository
+  config is also loaded through `config.py`; `tests/test_data_generate.py` covers
+  `dataset_seed`, the UCI registry and the downloader's `prepare` without network.
+- Docs: `Konfiguracja` (folds, ready configs), `Formaty danych` (new columns), `Badania`
+  (final-run protocol, how to read the test tables), `Decyzje projektowe`, `Architektura`,
+  `Słownik`, `Ograniczenia`, module pages, README section on datasets and licenses.
+
 # Changes: reproducible `_rand` results, `rf_sklearn` without sklearn overhead (2026-12-02)
 
 - `order = "random"` methods no longer depend on `n_repeats` or on the list of modes.
