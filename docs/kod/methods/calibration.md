@@ -74,7 +74,8 @@ danym rozkładzie, tak jak drzewa odpytane i nieodpytane dla próbki testowej. P
 wersja brała najpierw `m` wyjść bez powtórzeń, a resztę ze zwracaniem z tych samych `m`,
 więc średnia `T` wyjść była ściągana do średniej początku ścieżki: `D_t` o ok. 20% za
 małe przy `t ≈ 0,65 m`, błąd w chwili stopu 2–3 razy za mały, kalibracja optymistyczna
-(test: `test_oob_paths_do_not_shrink_distance_to_full_mean`).
+(dawny test `test_oob_paths_do_not_shrink_distance_to_full_mean`; od 2.12.2026
+sprawdzany jest skutek, czyli gwarancja błędu: `test_calibrated_guarantee`, [[Testy]]).
 
 Powtórzenia: dwa wyjścia pokrywają się z prawdopodobieństwem ok. `1/m`, a w głębokich
 drzewach także naprawdę (liść z tą samą próbką uczącą). Rozrzut jest wtedy zerowy, więc
@@ -172,8 +173,10 @@ drzew:
   początku ścieżki: przy `t = 120`, `m ≈ 184` odchylenie `D_t` było o ok. 20% za małe, a błąd
   w chwili stopu 2–3 razy za mały (na wyjściach dokładnie normalnych 0,8% zamiast 2,3% przy
   `pi = 0,98`). Skutek: `own_reg` miał `pi_adj = pi` na każdym zbiorze i średnio 2,4%
-  naruszeń, `glee_reg` do 4,3% w pojedynczych przebiegach. Test:
-  `test_oob_paths_do_not_shrink_distance_to_full_mean`.
+  naruszeń, `glee_reg` do 4,3% w pojedynczych przebiegach. Dawny test:
+  `test_oob_paths_do_not_shrink_distance_to_full_mean` (usunięty 2.12.2026; obecnie
+  gwarancję błędu sprawdzają `test_calibrated_guarantee` i
+  `test_calibration_needed_and_sufficient`, [[Testy]]).
 
   Powtórzenia wyjść (ok. `1/m` na parę w bootstrapie) zerują rozrzut, ale nie zatrzymują
   próbki przed `t_min`, a w głębokich drzewach są też w prawdziwych wyjściach ([[regression#Parametry|regression: Parametry]]).

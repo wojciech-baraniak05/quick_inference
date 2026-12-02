@@ -102,4 +102,13 @@ m.add_method(FirstK())
 
 Dodaj notatkę w `docs/metody/` według szablonu z [[Przegląd metod]] (W skrócie → Jak
 działa → Parametry → Różnice względem oryginału → Czego się spodziewać → W kodzie)
-i notatkę modułu w `docs/kod/methods/`. Testy: [[Testy]].
+i notatkę modułu w `docs/kod/methods/`.
+
+## 5. Testy
+
+Dopisz fabrykę metody do `CLASSIFICATION` (albo `REGRESSION`) w `tests/test_contract.py`:
+metoda przejdzie wtedy wszystkie testy wejścia i wyjścia. Nowy klucz rejestru wymaga też
+przypadku w `SPECS` (`tests/test_params.py`), a domyślna nazwa — przypadku w `NAMES`.
+Do tego test z odniesieniem niezależnym od kodu (wzór z artykułu, scikit-learn, mały
+przypadek policzony ręcznie), np. „predykcja = głosowanie pierwszych `n_used` drzew,
+reguła spełniona w chwili stopu i niespełniona drzewo wcześniej”. Zasady: [[Testy]].

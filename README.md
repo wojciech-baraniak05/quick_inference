@@ -152,6 +152,6 @@ src/quick_inference/       BIBLIOTEKA (instalowana): metody inferencji, moduł n
 benchmark/                 config, pętla benchmarku (run.py), pomiar batch / online, zapis wyników, paths.py
 data_generate/             generowanie i pobieranie zbiorów
 analysis/                  metryki, podsumowanie, porównanie przy tej samej zgodności, raport, testy statystyczne
-tests/                     pytest
+tests/                     pytest: biblioteka quick_inference (docs/Testy.md)
 docs/                      dokumentacja (vault Obsidiana)
 ```
