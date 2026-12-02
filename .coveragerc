@@ -1,10 +1,9 @@
 # Pokrycie kodu testami (NF-02): python -m pytest --cov
+# Mierzona jest tylko biblioteka quick_inference: testy (tests/) sprawdzają wyłącznie ją,
+# benchmark/, analysis/ i data_generate/ są poza zakresem (docs/Testy.md, „Decyzje”).
 [run]
 source =
     src/quick_inference
-    benchmark
-    data_generate
-    analysis
 
 [report]
 show_missing = true

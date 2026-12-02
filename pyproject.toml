@@ -20,7 +20,7 @@ quick_inference = ["tables/*.npz"]          # IB pruning threshold tables
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# ".": benchmark, data_generate, analysis; src: tests work without `pip install -e .`
-pythonpath = [".", "src"]
+# src: tests import only the quick_inference library and work without `pip install -e .`
+pythonpath = ["src"]
 addopts = "-ra"
 filterwarnings = ["error::RuntimeWarning"]
