@@ -34,7 +34,7 @@ Sprawdzone przy tej analizie:
 | WF-07 | Testy statystyczne                        | ✅ ([[report]], [[stat_tests]])                                                  |
 | WF-08 | Wieloetykietowa                           | ➖ (brak, zgodnie z planem)                                                      |
 | NF-01 | Powtarzalność wyników                     | 🟡                                                                              |
-| NF-02 | Pokrycie testami ≥ 50%                    | ✅ (96% biblioteki `quick_inference`)                                            |
+| NF-02 | Pokrycie testami ≥ 50%                    | ✅ (73% biblioteki `quick_inference`)                                            |
 | NF-03 | Narzut ≤ 1,2× względem `predict`          | ✅ (online), 🟡 (batch)                                                          |
 | MVP   | Katalog 20 zbiorów                        | 🟡                                                                              |
 | MVP   | Publikacja w PyPI                         | ⏳ / ❌                                                                           |
@@ -130,9 +130,8 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
   z różnym `pi`, a krzywą koszt–zgodność czyta [[tradeoff]] (`at_agreement`,
   `analysis/tradeoff.py`);
 - zwraca predykcję i liczbę drzew dla każdej próbki (kolumny `y_pred`, `n_used` w pliku wyników);
-- testy: `lam = 1` ≡ HYPER, `lam = 0` ≡ IB, wariant GLEE zatrzymuje się przy pierwszej
-  z reguł (`test_own_lam1_equals_hyper`, `test_own_lam0_equals_ib`, `test_own_glee_is_or`
-  w `tests/test_hyper_own.py`); `own_reg`: a priori z wariancji out-of-bag i reguła ze wzoru
+- testy: `lam = 0` ≡ IB (`test_own_lam0_equals_ib`), przedrostek głosów i gwarancja
+  zgodności (`test_prefix_and_guarantee`) w `tests/test_hyper_own.py`; `own_reg`: a priori z wariancji out-of-bag i reguła ze wzoru
   (`test_own_reg_prior_and_rule` w `tests/test_regression.py`), [[Testy]].
 
 Scenariusz „kilka progów”: `configs/*_config_ablation.toml` liczą każdą rodzinę (także
@@ -212,8 +211,9 @@ Reguła `multiclass = k` dotyczy wielu klas, nie wielu etykiet.
 ### NF-01 — Powtarzalność wyników 🟡
 - ziarna: podział danych, las (`random_state=seed`, `train_forest` (`data.py`)), permutacje drzew
   (`seed` metody, generator tworzony od nowa w `fit`), generowanie zbiorów (`seed` w `config.toml`);
-- test powtarzalności losowej kolejności GLEE — `test_random_order` w `tests/test_glee.py`
-  (ten sam seed → te same wyniki, inny seed → inne, `reset_rng` powtarza losowania).
+- test powtarzalności losowej kolejności (`test_random_order` w `tests/test_glee.py`) został
+  usunięty 2.12.2026 przy odchudzeniu testów ([[Testy#Decyzje]]); powtarzalności
+  `order="random"` nic obecnie nie sprawdza.
 
 Brakuje testu całego przebiegu (dwa uruchomienia benchmarku z tymi samymi ziarnami → te same
 predykcje). Uwaga: trening z `n_jobs=-1` jest deterministyczny w scikit-learn przy ustalonym
@@ -221,18 +221,18 @@ predykcje). Uwaga: trening z `n_jobs=-1` jest deterministyczny w scikit-learn pr
 
 ### NF-02 — Pokrycie kodu ≥ 50% ✅
 - Od 2.12.2026 testy (`tests/`, opis w [[Testy]]) obejmują tylko bibliotekę
-  `quick_inference`: 76 funkcji, 535 przypadków, ok. 9 s. Każda wartość oczekiwana pochodzi
-  ze źródła niezależnego od kodu (scikit-learn, wzory z artykułów, rachunek ręczny,
-  dokumentacja, gwarancje metod), a 23 wstrzyknięte błędy zostały wykryte (sprawdzenie
-  mutacyjne). `benchmark/`, `analysis/` i `data_generate/` nie są testowane
+  `quick_inference`: 18 funkcji, 43 przypadki, ok. 4 s (zestaw celowo odchudzony z 535
+  przypadków i 96% pokrycia do najważniejszych testów). Każda wartość oczekiwana pochodzi
+  ze źródła niezależnego od kodu (scikit-learn, wzory z artykułów, dokumentacja, gwarancje
+  metod); z 23 wstrzykniętych błędów obecny zestaw wykrywa 14 (sprawdzenie mutacyjne). `benchmark/`, `analysis/` i `data_generate/` nie są testowane
   ([[Testy#Decyzje]]);
 - pomiar: `python -m pytest --cov` (`.coveragerc` mierzy tylko `src/quick_inference`,
   `pytest-cov` w `requirements-dev.txt`), stan na 2.12.2026:
 
 | Zakres | Instrukcje | Pokrycie |
 |---|---|---|
-| biblioteka `src/quick_inference` | 1586 | **96%** |
-| najsłabiej pokryte moduły: `validation`, `ib_pruning`, `hyper`, `own` | — | 90–93% |
+| biblioteka `src/quick_inference` | 1586 | **73%** |
+| najsłabiej pokryte moduły: `validation`, `own_regression`, `glee`, `ib_pruning`, `hyper` | — | 26–62% |
 
 Poprzedni zestaw (do 1.12.2026: 164 przypadki, także konfiguracja, zapis wyników, metryki
 i raport) dawał 71% całego kodu i 92% ówczesnej biblioteki (`src/methods`,

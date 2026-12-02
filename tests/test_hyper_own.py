@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 from scipy.stats import hypergeom
 
-from quick_inference import Glee, Hyper, IBPruning, Own
-from quick_inference.hyper import hyper_table, stop_hyper, urn_composition
+from quick_inference import Hyper, IBPruning, Own
+from quick_inference.hyper import hyper_table
 
 from conftest import T, binomial_slack, hard_vote, prefix_votes, tree_preds
 
@@ -37,47 +37,16 @@ def brute_force_table(prior: np.ndarray, pi: float) -> np.ndarray:
     return threshold
 
 
-@pytest.mark.parametrize("pi", [0.9, 0.95])
-@pytest.mark.parametrize("kind", ["random", "with_zeros"])
-@pytest.mark.parametrize("T_", [8, 9])
-def test_hyper_table_brute_force(T_, kind, pi):
-    """Parzyste T_ jest potrzebne: tylko wtedy pełny las może mieć remis, a remis to
-    niezgodność (przy nieparzystym T_ "przewaga > pozostałe" i ">=" dają to samo)."""
+def test_hyper_table_brute_force():
+    """Parzyste T_ = 8 jest potrzebne: tylko wtedy pełny las może mieć remis, a remis to
+    niezgodność (przy nieparzystym T_ "przewaga > pozostałe" i ">=" dają to samo). Zera
+    w a priori dają składy, a więc i stany, niemożliwe."""
+    T_ = 8
     rng = np.random.default_rng(5)
     prior = rng.random(T_ + 1)
-    if kind == "with_zeros":
-        prior[3:6] = 0                              # składy niemożliwe -> stany niemożliwe
+    prior[3:6] = 0
     prior /= prior.sum()
-    np.testing.assert_array_equal(hyper_table(prior, pi), brute_force_table(prior, pi))
-
-
-class DegenerateHyper(Hyper):
-    """A priori: las jednomyślny, z równym prawdopodobieństwem dla każdej z dwóch klas."""
-
-    def _adjust_prior(self, prior):
-        degenerate = np.zeros_like(prior)
-        degenerate[0] = degenerate[-1] = 0.5
-        return degenerate
-
-
-def test_hyper_degenerate_prior(binary):
-    """Gdy las jest na pewno jednomyślny, pierwszy głos ujawnia wynik: P* = 1 po jednym
-    drzewie, więc stop po 1 drzewie, a predykcja to głos pierwszego drzewa (sklearn)."""
-    method = DegenerateHyper(pi=0.99).fit(binary.rf, binary.X_train)
-    assert stop_hyper(np.array([[1, 0], [0, 1]]), method.threshold).all()
-    y, n_used = method.predict_batch(binary.X_test)
-    assert np.all(n_used == 1)
-    np.testing.assert_array_equal(y, hard_vote(binary.rf, binary.X_test, [0]))
-
-
-def test_urn_composition():
-    """Skład urny: suma dokładnie T, każda klasa o mniej niż 1 od T * v / suma(v)."""
-    votes = np.random.default_rng(6).integers(0, 30, size=(300, 3))
-    votes = votes[votes.sum(axis=1) > 0]
-    comp = urn_composition(votes, T)
-    assert np.all(comp.sum(axis=1) == T) and np.all(comp >= 0)
-    ideal = T * votes / votes.sum(axis=1, keepdims=True)
-    assert np.all(np.abs(comp - ideal) < 1)
+    np.testing.assert_array_equal(hyper_table(prior, 0.95), brute_force_table(prior, 0.95))
 
 
 @pytest.mark.parametrize("data", ["binary", "three"])
@@ -92,39 +61,9 @@ def test_own_lam0_equals_ib(request, data):
     np.testing.assert_array_equal(own[1], ib[1])
 
 
-def test_own_lam1_equals_hyper(binary):
-    """lam = 1: samo a priori z danych, czyli HYPER (razem z testem lam = 0 wykrywa
-    zamianę lam i 1 - lam)."""
-    own = Own(pi=0.95, lam=1.0).fit(binary.rf, binary.X_train).predict_batch(binary.X_test)
-    hyper = Hyper(pi=0.95).fit(binary.rf, binary.X_train).predict_batch(binary.X_test)
-    np.testing.assert_array_equal(own[0], hyper[0])
-    np.testing.assert_array_equal(own[1], hyper[1])
-
-
-@pytest.mark.parametrize("data", ["binary", "three"])
-def test_own_glee_is_or(request, data):
-    """glee=True: stop, gdy pozwala którakolwiek reguła, więc przy tej samej kolejności
-    drzew n_used = min(n_used OWN bez GLEE, n_used GLEE). Parametry dobrane tak, żeby każda
-    z reguł była dla części próbek szybsza (przy domyślnym min_votes = 15 GLEE nigdy nie
-    wyprzedza OWN i test sprawdzałby tylko OWN)."""
-    case = request.getfixturevalue(data)
-    fit = dict(rf=case.rf, X_train=case.X_train)
-    both = (Own(pi=0.99, glee=True, pi_glee=0.95, min_votes=8).fit(**fit)
-            .predict_batch(case.X_test)[1])
-    own = Own(pi=0.99).fit(**fit).predict_batch(case.X_test)[1]
-    glee = (Glee(pi=0.95, min_votes=8, order="fixed").fit(**fit)
-            .predict_batch(case.X_test)[1])
-    assert np.any(own < glee) and np.any(glee < own)    # obie reguły coś wnoszą
-    np.testing.assert_array_equal(both, np.minimum(own, glee))
-
-
 PRUNING = {
     "hyper": (lambda: Hyper(pi=0.95), ("binary", "three")),
-    "hyper_val": (lambda: Hyper(pi=0.95, calib="val"), ("binary", "three")),
-    "hyper_top2": (lambda: Hyper(pi=0.95, multiclass=2), ("three",)),
-    "hyper_top2_id": (lambda: Hyper(pi=0.95, multiclass=2, rivals="identified"), ("three",)),
-    "own": (lambda: Own(pi=0.95), ("binary", "three")),
-    "own_glee": (lambda: Own(pi=0.95, glee=True), ("binary", "three")),
+    "own": (lambda: Own(pi=0.95), ("three",)),
 }
 
 

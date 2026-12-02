@@ -175,8 +175,8 @@ drzew:
   `pi = 0,98`). Skutek: `own_reg` miał `pi_adj = pi` na każdym zbiorze i średnio 2,4%
   naruszeń, `glee_reg` do 4,3% w pojedynczych przebiegach. Dawny test:
   `test_oob_paths_do_not_shrink_distance_to_full_mean` (usunięty 2.12.2026; obecnie
-  gwarancję błędu sprawdzają `test_calibrated_guarantee` i
-  `test_calibration_needed_and_sufficient`, [[Testy]]).
+  gwarancję błędu sprawdza `test_calibrated_guarantee`, [[Testy]]; symulacyjny
+  `test_calibration_needed_and_sufficient` też został usunięty 2.12.2026).
 
   Powtórzenia wyjść (ok. `1/m` na parę w bootstrapie) zerują rozrzut, ale nie zatrzymują
   próbki przed `t_min`, a w głębokich drzewach są też w prawdziwych wyjściach ([[regression#Parametry|regression: Parametry]]).

@@ -1,3 +1,25 @@
+# Changes: a slimmer test suite (2026-12-02)
+
+The library test suite was too large to maintain, so it was reduced to the most important
+tests: 18 test functions and 43 cases (from 76 and 535), about 4 s, with library coverage
+down from 96% to 73% (the target was about 70%). Every kept test is unchanged and still
+checks against an independent reference. Decisions are in `docs/Testy.md`.
+
+- Kept: the stopping rule of every method against its reference (IB, HYPER table brute
+  force at even `T`, OWN `lam = 0` = IB, HYPER/OWN prefix and guarantee, GLEE Wald rule,
+  MARGIN `N*`, `trees_needed` brute force, IBREG/GLEEREG/OWNREG rules and the calibrated
+  IBREG guarantee); FastTree and the reference methods against sklearn; the
+  output/online-equals-batch contract for one method per code path (IB, MarginPi, IBREG);
+  the registry and `params_json` row identity.
+- Removed: `tests/test_fit_inputs.py`, parameter validation and default names, input
+  formats, bad shapes, empty batches, read-only shared results, cache invalidation, and
+  variant tests (`interval="exact"`, soft voting, random order, `calib="val"`, MARGIN
+  rankings and worst case, the regression calibration simulation, the cell-by-cell checks
+  of the shipped IB tables). The `five` fixture and `tree_probas` helper are gone.
+- 9 of the 23 mutations from the earlier mutation check are no longer caught; they are
+  listed in `docs/Testy.md`. The empty-batch `IndexError` with `order="random"` is still
+  unfixed but no longer recorded by a strict xfail.
+
 # Changes: a new test suite for the quick_inference library (2026-12-02)
 
 The old `tests/` suite (164 cases, also covering the config, result storage, metrics and the
