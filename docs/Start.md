@@ -93,6 +93,7 @@ Dokumentacja ma trzy poziomy:
 | [[binary]] | `analysis/binary.py` | pełna analiza klasyfikacji binarnej, testy statystyczne |
 | [[report]] | `analysis/report.py` | raport WF-05–WF-07 dla wszystkich zadań, tabele zbiorcze w katalogu wyników |
 | [[evaluation]] | `analysis/evaluation.py` | metryki jakości, kosztu i zgodności, kalibracja progów |
+| [[guarantee]] | `analysis/guarantee.py` | niezależna kontrola gwarancji `agree_full >= pi` (IUT po zbiorach, Nadeau–Bengio), koszt, marginesy głosowania |
 | [[stat_tests]] | `analysis/stat_tests.py` | wszystkie testy: McNemar i gwarancja `pi` per przejście, TOST (Nadeau–Bengio), Wilcoxon z kontrolą i par, Friedman (F Imana–Davenporta) + post-hoc, Holm |
 
 ### Dane (`data_generate/`)
