@@ -1,0 +1,68 @@
+# Cel ZGODNOŚĆ, klasyfikacja binarna: marginesy głosowania pełnego lasu dla przebiegów
+# all.toml. Plik results/agreement/binary.parquet ma save_proba = false, więc nie wiadomo, jak
+# blisko remisu był pełny las na danej próbce; zgodność w przedziałach marginesu (kalibracja
+# gwarancji pi na próbkach trudnych) wymaga rozkładu głosów.
+#
+# Te same zbiory, seedy, foldy, val_size, val_forest i lasy co all.toml (sekcje [benchmark]
+# i [forest] przepisane bez zmian, poza out_file i save_proba): przebieg odtwarza się z seeda,
+# więc lasy są te same. Sprawdzone na binary_large (seed 1, fold 0): ten sam test_idx, argmax
+# głosów = zapisany y_pred full_voting na 100% próbek.
+#
+# Metody: tylko full_voting (y_proba = udział głosów wszystkich 501 drzew, margines =
+# |głosy_1 - głosy_0| = 501 * |2 p - 1|) i rf_sklearn (y_proba = miękkie prawdopodobieństwa).
+# MARGIN_k0_val jest tu tylko po to, żeby powstał drugi las (train_no_val): bez metody
+# z calib = "val" plan_forests uczy tylko las "train", a warianty _val z all.toml liczą
+# zgodność względem full_voting na lesie train_no_val (methods_for_forest daje full_voting
+# do obu lasów).
+#
+# Łączenie z binary.parquet: po (dataset, seed, fold, class_weight, train_set), tablice
+# wyrównane po test_idx (ta sama kolejność próbek).
+# Uruchomienie (ok. 2,5 h, głównie trening 1050 lasów):
+#   python -m benchmark configs/agreement/binary/margins.toml
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = ["generated/binary", "real_data/binary"]
+out_file = "results/agreement/binary_margins.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch"]
+seeds = [1, 2, 3, 4, 5]
+folds = 5
+val_size = 0.1
+val_forest = "separate"
+n_online = 500                      # wymagany klucz, bez scenariusza online nieużywany
+n_repeats = 1
+
+sklearn_soft_voting = true
+# rozkład głosów zapisany: to jest cel tego pliku
+save_proba = true
+
+
+# lasy jak w all.toml (bez zmian, inaczej przebiegi nie pasują do binary.parquet)
+[forest]
+n_trees = 501
+max_depth = 5
+
+[forest.per_dataset.binary_multi_features]
+max_depth = "none"
+
+[forest.per_dataset.imbalanced]
+class_weight = ["none", "balanced"]
+
+[forest.per_dataset.rare_event]
+class_weight = ["none", "balanced"]
+
+
+[[methods]]
+type = "full_voting"                # full_voting
+
+# tylko po to, żeby powstał las train_no_val (patrz nagłówek)
+[[methods]]
+type = "margin"                     # MARGIN_k0_val
+k = 0.0
+calib = "val"

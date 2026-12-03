@@ -1,3 +1,25 @@
+# Changes: vote margins for the binary agreement runs (2026-12-03)
+
+- **Config.** New `configs/agreement/binary/margins.toml`. `binary.parquet` is stored with
+  `save_proba = false`, so it has no full-forest vote margins, and agreement can't be checked
+  per margin bin (near-tie samples are where early stopping can flip the answer). The new
+  config reruns the same splits and forests as `binary/all.toml` (`[benchmark]` and
+  `[forest]` unchanged except `out_file` and `save_proba = true`) with only `full_voting`
+  and `rf_sklearn`, plus `MARGIN_k0_val`, whose only job is to make the `train_no_val`
+  forest exist. Results go to `data/results/agreement/binary_margins.parquet` and are joined
+  to `binary.parquet` on (`dataset`, `seed`, `fold`, `class_weight`, `train_set`) and
+  `test_idx`. Reproducibility was checked on all 1,050 forests: same `test_idx`, and the
+  argmax of the full votes matched the stored `full_voting` `y_pred` on every sample.
+- **Analysis.** New `analysis/guarantee.py` (`python -m analysis.guarantee`), written
+  without the rest of `analysis/` as a cross-check of `analysis.report`. It tests
+  `agree_full >= pi` per (method, dataset) at the run level with the Nadeau-Bengio corrected
+  t-test, and calls the guarantee kept only if it is shown on every default-forest dataset
+  (intersection-union test). It also runs a Holm-corrected search for violations, reports
+  agreement among samples that stopped early, an exploratory cost comparison (Friedman +
+  Wilcoxon/Holm), the soft-vs-hard voting baseline and minority-class agreement, and
+  agreement by vote margin once `binary_margins.parquet` exists. CSV output goes to
+  `data/results/report/guarantee/`.
+
 # Changes: agreement and time targets, forest variants, streaming results I/O (2026-12-03)
 
 `configs/` is split by purpose. Agreement (and trees, quality) does not depend on repeated
