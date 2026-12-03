@@ -8,10 +8,10 @@ from quick_inference import (METHOD_TYPES, FullAveraging, FullVoting, InferenceM
 from quick_inference.base import Task
 from quick_inference.registry import MethodSpec
 
-# na jakich danych uczono las: "train" - cała część ucząca (metody out-of-bag i bez kalibracji),
+# na jakich danych uczono las (kolumna train_set): "train" - cała część ucząca (metody out-of-bag i bez kalibracji),
 # "train_no_val" - część ucząca bez zbioru walidacyjnego (metody z calib = "val")
-ForestData = Literal["train", "train_no_val"]
-FOREST_DATA: tuple[ForestData, ...] = get_args(ForestData)
+TrainSet = Literal["train", "train_no_val"]
+TRAIN_SETS: tuple[TrainSet, ...] = get_args(TrainSet)
 # metody odniesienia (agree_*, speedup_vs_*): potrzebne przy każdym lesie
 REFERENCE_TYPES = (SklearnRF, SklearnRFReg, FullVoting, FullAveraging)
 
@@ -45,12 +45,12 @@ def uses_val(method: InferenceMethod) -> bool:
 
 
 def methods_for_forest(methods: Sequence[InferenceMethod],
-                       forest_data: ForestData) -> list[InferenceMethod]:
-    """Metody dla lasu uczonego na forest_data: "train" - wszystkie poza calib = "val",
+                       train_set: TrainSet) -> list[InferenceMethod]:
+    """Metody dla lasu uczonego na train_set: "train" - wszystkie poza calib = "val",
     "train_no_val" - tylko calib = "val". Metody odniesienia (rf_sklearn, full_voting,
     full_averaging) idą do obu, żeby agree_full i speedup_vs_full były liczone względem
     lasu, którego metoda używa; potrzebne są więc osobne instancje dla każdego lasu."""
-    if forest_data not in FOREST_DATA:
-        raise ValueError(f"forest_data must be one of {FOREST_DATA}, got {forest_data!r}")
-    want_val = forest_data == "train_no_val"
+    if train_set not in TRAIN_SETS:
+        raise ValueError(f"train_set must be one of {TRAIN_SETS}, got {train_set!r}")
+    want_val = train_set == "train_no_val"
     return [m for m in methods if isinstance(m, REFERENCE_TYPES) or uses_val(m) == want_val]

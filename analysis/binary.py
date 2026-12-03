@@ -21,7 +21,7 @@ import pandas as pd
 import seaborn as sns
 from analysis import stat_tests as st
 from analysis.metrics import REF_FULL, REF_RF, compute_metrics
-from benchmark import run_columns
+from benchmark import read_results, run_columns
 from benchmark.paths import RESULTS_DIR
 
 try:
@@ -40,7 +40,7 @@ RESULTS_FILE = TEST_FILE            # FULL_FILE: pełna analiza (wszystkie seedy
 TEST_SEEDS = [1]                    # seedy w pliku testowym (przy CV: wszystkie foldy seeda)
 REBUILD_TEST = False                # True: plik testowy od nowa (np. po nowym przebiegu)
 FILTERS: dict[str, object] = {}     # zawężenie do jednego ustawienia, gdy plik ma kilka,
-                                    # np. {"forest_data": "train"} (config z val_size > 0)
+                                    # np. {"train_set": "train"} (config z val_size > 0)
 
 REF = REF_FULL                      # "full_voting": pełny las, hard voting
 ALPHA = 0.05
@@ -188,7 +188,7 @@ print(f"results: {RESULTS_FILE}")
 # ## 2. Wczytanie, metryki z metrics.py, kompletność przebiegów
 
 # %%
-raw = pd.read_parquet(RESULTS_FILE)
+raw = read_results(RESULTS_FILE)
 raw = raw[raw["l"] == 2]
 for _col, _val in FILTERS.items():
     raw = raw[raw[_col] == _val]

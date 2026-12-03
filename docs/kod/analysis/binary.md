@@ -22,7 +22,7 @@ python -m analysis.binary
 | `TEST_FILE` | `data/results/binary_test.parquet` — mały plik do szybkich analiz |
 | `RESULTS_FILE` | który plik analizować (domyślnie `TEST_FILE`) |
 | `TEST_SEEDS`, `REBUILD_TEST` | seedy pliku testowego (domyślnie `[1]`: przy walidacji krzyżowej wszystkie foldy seeda, czyli całe przejście) i wymuszenie jego odbudowy |
-| `FILTERS` | zawężenie do jednego ustawienia, gdy plik ma kilka (np. `{"forest_data": "train"}` przy `val_size > 0`); bez tego błąd wskazuje, które kolumny się różnią |
+| `FILTERS` | zawężenie do jednego ustawienia, gdy plik ma kilka (np. `{"train_set": "train"}` przy `val_size > 0`); bez tego błąd wskazuje, które kolumny się różnią |
 | `REF` | `full_voting` |
 | `ALPHA = 0.05`, `EQ_MARGIN = 0.005` | poziom istotności, margines równoważności TOST (±0.5 pp) |
 | `QUALITY_MODE = "batch"` | scenariusz dla jakości, zgodności i testów |

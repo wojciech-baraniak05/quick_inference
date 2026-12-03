@@ -29,8 +29,10 @@ wszystko od nowa (bez `--resume`). Metody, które na danym zbiorze zawsze odpada
 trenowany przy każdym wznowieniu (i od razu pomijany).
 
 Przebiegi trafiają od razu po policzeniu do plików części (`<out_file>.parts/`), a na końcu
-są scalane z `out_file` jednym zapisem ([[suite]]). Przerwany benchmark nie traci gotowych
+są scalane z `out_file` jednym zapisem ([[storage]]). Przerwany benchmark nie traci gotowych
 przebiegów: następne uruchomienie z tym samym `out_file` najpierw je scala.
+Do pliku innego formatu (np. sprzed 2026-12-03) benchmark nie dopisuje: kończy się błędem
+na starcie i trzeba podać nowy `out_file` ([[storage#Wersja formatu]]).
 
 Plik czyta [[config#load_config]] (`benchmark/config.py`) do obiektu
 `Config` z polami o nazwach kluczy (`cfg.seeds`, `cfg.modes`, `cfg.methods`, …).
@@ -114,7 +116,7 @@ wartościami domyślnymi.
   które metoda odpytała (`y_proba`, `proba_classes`; dla `rf_sklearn`:
   `rf.predict_proba`). Służy tylko metrykom probabilistycznym (average precision
   w [[report]]) i jest liczony z głosów ostatniego mierzonego wywołania, poza pomiarem
-  czasu ([[runner#ForestMethods.run]]), więc obejmuje te same drzewa co zapisane predykcje, także
+  czasu ([[measure#ForestMethods.run]]), więc obejmuje te same drzewa co zapisane predykcje, także
   przy losowej kolejności, i nie wymaga drugiego przebiegu. Plik wyników rośnie
   kilkukrotnie; `false` to wyłącza.
 - **Nowy parametr**: dopisz go do `config.toml` **i** jako pole `Config` (z walidacją
@@ -157,8 +159,8 @@ posortowane).
   testowy się nie zmienia.
 - `val_forest = "separate"` (domyślnie): dwa lasy na przebieg. Metody OOB i bez kalibracji
   dostają las uczony na całej części uczącej (80% przy `folds = 5`,
-  `forest_data = "train"`), metody z `calib = "val"` las bez zbioru walidacyjnego (70%,
-  `forest_data = "train_no_val"`). Las `train` jest ten sam co przy `val_size = 0` (ten sam
+  `train_set = "train"`), metody z `calib = "val"` las bez zbioru walidacyjnego (70%,
+  `train_set = "train_no_val"`). Las `train` jest ten sam co przy `val_size = 0` (ten sam
   podział i seed), więc warianty z configu ablacyjnego porównuje się z metodami z `main`
   na tych samych lasach.
   Obie strategie mają ten sam budżet danych, więc koszt odłożenia danych jest częścią

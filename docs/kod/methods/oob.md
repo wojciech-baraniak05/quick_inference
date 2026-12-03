@@ -106,7 +106,7 @@ wymagać poprawki po zmianie wersji scikit-learn.
 **Zbiór walidacyjny (`calib="val"`).** `validation.py` daje te same dane z próbek, których
 las w ogóle nie widział (`X_val`, `y_val` z `fit`). Głosuje na nie każde drzewo, więc
 każda próbka ma `T` głosów zamiast ok. 37% lasu, a las nie musi mieć `bootstrap=True`.
-Kosztem jest mniej danych do uczenia lasu ([[runner#ForestMethods — metody jednego lasu|runner: ForestMethods — metody jednego lasu]]).
+Kosztem jest mniej danych do uczenia lasu ([[measure#ForestMethods — metody jednego lasu|measure: ForestMethods — metody jednego lasu]]).
 
 - `val_rows(X_val, n_max, seed)` losuje co najwyżej `n_max` wierszy, jak `sample_rows`.
 - `val_votes(rf, X_val, n_max, seed)`: macierz głosów `(n, l)` o sumie `T` w wierszu,

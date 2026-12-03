@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 from analysis.metrics import compute_metrics
 from analysis.tradeoff import at_agreement
-from benchmark import load_config, run_columns
+from benchmark import load_config, read_results, run_columns
 from benchmark.paths import DATA_DIR
 
 # kolumny jakości zależą od zadania; summary() pokazuje te, które są w wynikach
@@ -52,7 +52,7 @@ def summary(m: pd.DataFrame, by: Sequence[str] = ("dataset",)) -> None:
             runs = f"{n_seeds} seeds" + (f" x {n_folds} folds" if n_folds > 1 else "")
             print(f"\n[{mode}] mean over {runs}, per {', '.join(by)}:")
             print(aggregate(m, by, mode, stats="mean"))
-            # ustawienia (np. forest_data: las na całej części uczącej albo bez zbioru
+            # ustawienia (np. train_set: las na całej części uczącej albo bez zbioru
             # walidacyjnego) zostają rozdzielone także tu, tylko zbiory danych są uśredniane
             settings = [c for c in by if c != "dataset"]
             print(f"\n[{mode}] mean over all runs"
@@ -97,7 +97,7 @@ def print_at_agreement(m: pd.DataFrame, targets: Sequence[float],
 
 
 def main(path: str | Path, targets: Sequence[float] = ()) -> None:
-    raw = pd.read_parquet(path)
+    raw = read_results(path)
     m = compute_metrics(raw)
     by = group_columns(raw)
     print(f"{path}: {len(raw)} rows, {raw.groupby(run_columns(raw), dropna=False).ngroups} runs")

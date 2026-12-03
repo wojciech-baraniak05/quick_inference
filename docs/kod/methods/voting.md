@@ -35,7 +35,7 @@ implementacji drzew.
 ### SklearnRF.predict_votes_batch / predict_votes_one
 `classes[argmax(mean_proba(X))]`, `n_used = T`, a w miejscu głosów rozkład z
 [[#mean_proba]] ([[base#predict_votes_batch]]). Benchmark mierzy właśnie to wywołanie
-([[runner#ForestMethods.run]]). `predict_batch` / `predict_one` odrzucają rozkład.
+([[measure#ForestMethods.run]]). `predict_batch` / `predict_one` odrzucają rozkład.
 
 ### SklearnRF.proba_from_votes
 Zwraca `votes` bez zmian: średnia prawdopodobieństw drzew to już rozkład, a nie liczby

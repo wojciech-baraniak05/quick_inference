@@ -7,41 +7,86 @@ nowe instancje metod -> pomiar -> zapis surowych wyników do out_file (.parquet)
 i podsumowanie: python -m analysis.summary."""
 import argparse
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
 from quick_inference import InferenceMethod
 
 from .config import Config, load_config
-from .data import (can_stratify, dataset_path, dropped_columns, find_datasets, load_dataset,
-                   make_splits, train_forest, val_split)
-from .methods import ForestData, build_methods, methods_for_forest, uses_val
+from .data import (IntIndex, can_stratify, dataset_path, dropped_columns, find_datasets,
+                   load_dataset, make_splits, train_forest, val_split)
+from .measure import Benchmark, ForestMethods, run_settings
+from .methods import TrainSet, build_methods, methods_for_forest, uses_val
 from .paths import DATA_DIR, ROOT
-from .runner import Benchmark, ForestMethods, run_settings
-from .storage import StoredRuns, code_version
-from .suite import BenchmarkSuite
-
-# dane lasu: (X, y, X_val, y_val); X_val tylko dla lasu, który go nie widział
-ForestInput = tuple[Any, Any, Any, Any]
+from .storage import BenchmarkSuite, StoredRuns, code_version
 
 
-def plan_forests(cfg: Config, methods: Sequence[InferenceMethod]) -> tuple[list[ForestData], bool]:
-    """Lasy jednego podziału i czy dzielić między nie metody (methods_for_forest).
+class TrainData(NamedTuple):
+    """Dane jednego lasu: część ucząca i zbiór walidacyjny, którego las nie widział (tylko
+    las "train_no_val"; dla metod z calib = "val")."""
+    X: Any
+    y: Any
+    X_val: Any = None
+    y_val: Any = None
+
+
+@dataclass(frozen=True)
+class Split:
+    """Jeden podział zbioru (seed, fold): zbiór testowy i dane każdego lasu."""
+    seed: int
+    fold: int
+    test_idx: IntIndex                  # wiersze zbioru w zbiorze testowym (kolumna test_idx)
+    X_test: Any
+    y_test: Any
+    train: dict[TrainSet, TrainData]
+
+
+def plan_forests(cfg: Config, methods: Sequence[InferenceMethod]) -> list[TrainSet]:
+    """Lasy jednego podziału.
 
     Przy val_size > 0 i val_forest = "separate" metody out-of-bag i bez kalibracji dostają las
     uczony na całej części uczącej, a metody z calib = "val" las uczony na niej bez zbioru
     walidacyjnego: obie strategie mają ten sam budżet danych i ten sam zbiór testowy. Bez metod
     z calib = "val" drugi las nie powstaje."""
     if cfg.val_size == 0:
-        return ["train"], False
+        return ["train"]
     if cfg.val_forest == "shared":
-        return ["train_no_val"], False
+        return ["train_no_val"]
     if any(uses_val(m) for m in methods):
-        return ["train", "train_no_val"], True
-    return ["train"], True
+        return ["train", "train_no_val"]
+    return ["train"]
+
+
+def iter_splits(cfg: Config, X: Any, y: Any, stratified: bool) -> Iterator[Split]:
+    """Podziały zbioru dla każdego seeda. Przy walidacji krzyżowej każda próbka jest
+    w zbiorze testowym dokładnie raz na seed."""
+    for seed in cfg.seeds:
+        for fold, train_idx, test_idx in make_splits(y, seed, cfg.folds, cfg.test_size,
+                                                     stratified):
+            train: dict[TrainSet, TrainData] = {"train": TrainData(X[train_idx], y[train_idx])}
+            if cfg.val_size > 0:
+                # zbiór walidacyjny odłożony z części uczącej przed treningiem lasu
+                fit_idx, val_idx = val_split(train_idx, y, cfg.val_size, cfg.test_size, seed,
+                                             stratified)
+                train["train_no_val"] = TrainData(X[fit_idx], y[fit_idx], X[val_idx], y[val_idx])
+            yield Split(seed, fold, test_idx, X[test_idx], y[test_idx], train)
+
+
+def run_metadata(cfg: Config, dataset: Mapping[str, Any], split: Split, train_set: TrainSet,
+                 forest: Mapping[str, Any], git_rev: str | None) -> dict[str, Any]:
+    """Metadane przebiegu: kolumny przebiegu i pochodzenia pliku wyników (storage.RUN_COLS,
+    PROVENANCE_COLS). Resztę kolumn przebiegu (task, T, l, n_test, ...) dopisuje Benchmark
+    (measure.run_settings). folds: 0 = podział train/test; test_size: udział testu (1/K przy
+    walidacji krzyżowej)."""
+    return {**dataset, "seed": split.seed, "folds": cfg.folds, "fold": split.fold,
+            "test_size": cfg.test_size, "val_size": cfg.val_size, "train_set": train_set,
+            "max_depth": forest["max_depth"], "n_train": len(split.train[train_set].X),
+            "sklearn_soft_voting": cfg.sklearn_soft_voting,
+            "config": cfg.name, "git_rev": git_rev}
 
 
 def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
@@ -69,24 +114,7 @@ def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
     print(f"results: {out_file}" + (" (resume: rows already there are skipped)" if resume else ""))
 
 
-def iter_splits(cfg: Config, X: Any, y: Any, stratified: bool
-                ) -> Iterator[tuple[int, int, Any, dict[str, ForestInput]]]:
-    """(seed, fold, test_idx, dane lasów) dla każdego przebiegu zbioru. Przy walidacji
-    krzyżowej każda próbka jest w zbiorze testowym dokładnie raz na seed."""
-    for seed in cfg.seeds:
-        for fold, train_idx, test_idx in make_splits(y, seed, cfg.folds, cfg.test_size,
-                                                     stratified):
-            data: dict[str, ForestInput] = {
-                "train": (X[train_idx], y[train_idx], None, None)}
-            if cfg.val_size > 0:
-                # zbiór walidacyjny odłożony z części uczącej przed treningiem lasu
-                fit_idx, val_idx = val_split(train_idx, y, cfg.val_size, cfg.test_size, seed,
-                                             stratified)
-                data["train_no_val"] = (X[fit_idx], y[fit_idx], X[val_idx], y[val_idx])
-            yield seed, fold, test_idx, data
-
-
-class Runner:
+class BenchmarkRun:
     """Stan jednego uruchomienia benchmarku: config, plik wyników, metody do pominięcia."""
 
     def __init__(self, cfg: Config, resume: bool) -> None:
@@ -98,7 +126,9 @@ class Runner:
         # żeby błąd configu wyszedł przed pierwszym lasem
         methods = build_methods(cfg.methods, cfg.sklearn_soft_voting, cfg.task)
         self.names = [m.name for m in methods]
-        self.forests, self.split_methods = plan_forests(cfg, methods)
+        self.forests = plan_forests(cfg, methods)
+        # dwa lasy: każdy dostaje tylko swoje metody (methods_for_forest)
+        self.split_methods = cfg.val_size > 0 and cfg.val_forest == "separate"
         self.datasets = find_datasets(cfg.datasets)
         # każdy przebieg trafia od razu do pliku części, save() scala je z out_file
         self.suite = BenchmarkSuite(self.out_file)
@@ -129,39 +159,28 @@ class Runner:
         if cfg.task == "classification" and not stratified:
             print(f"  {path.stem}: a class has fewer than {max(cfg.folds, 2)} samples, "
                   f"splits are not stratified")
-        dataset_meta = {"dataset": path.stem, "dataset_path": dataset_path(path)}
-        dropped = ",".join(dropped_columns(path, cfg.drop_columns))    # "" = wszystkie
+        dataset = {"dataset": path.stem, "dataset_path": dataset_path(path),
+                   "stratified": stratified,
+                   # kolumny faktycznie pominięte w tym pliku; "" = żadna
+                   "drop_columns": ",".join(dropped_columns(path, cfg.drop_columns))}
         forest = cfg.forest_params(path.stem)
-        for seed, fold, test_idx, data in iter_splits(cfg, X, y, stratified):
-            label = f"seed={seed:<2}" + (f" fold={fold}" if cfg.folds else "")
-            for forest_data in self.forests:
-                X_f, y_f, _, _ = data[forest_data]
-                # metadane przebiegu (kolumny pliku wyników). folds: 0 = podział train/test;
-                # fold: numer foldu; test_size: udział testu (1/K przy walidacji krzyżowej)
-                metadata = {**dataset_meta, "seed": seed, "folds": cfg.folds, "fold": fold,
-                            "stratified": stratified, "task": cfg.task,
-                            "n_trees": forest["n_trees"], "max_depth": forest["max_depth"],
-                            "test_size": cfg.test_size, "val_size": cfg.val_size,
-                            "drop_columns": dropped,
-                            "forest_data": forest_data, "n_train": len(X_f),
-                            "sklearn_soft_voting": cfg.sklearn_soft_voting,
-                            "config": cfg.name, "git_rev": self.git_rev}
-                self.run_forest(f"{path.stem:<24} {label} {forest_data:<12}", metadata,
-                                seed, forest, forest_data, data[forest_data],
-                                X[test_idx], y[test_idx], test_idx)
+        for split in iter_splits(cfg, X, y, stratified):
+            for train_set in self.forests:
+                metadata = run_metadata(cfg, dataset, split, train_set, forest, self.git_rev)
+                self.run_forest(split, train_set, forest, metadata)
 
-    def todo_methods(self, forest_data: ForestData, metadata: dict[str, Any], n_trees: int,
-                     y_f: Any, n_test: int) -> list[InferenceMethod]:
+    def todo_methods(self, train_set: TrainSet, metadata: Mapping[str, Any], n_trees: int,
+                     y_train: Any, n_test: int) -> list[InferenceMethod]:
         """Nowe instancje metod dla lasu (fit dobiera np. tablicę IB do T i l, a metody
         z kalibracją kalibrują się na tym lesie); przy resume bez tych, które są już w pliku."""
         cfg = self.cfg
         methods = build_methods(cfg.methods, cfg.sklearn_soft_voting, cfg.task)
         if self.split_methods:
-            methods = methods_for_forest(methods, forest_data)
+            methods = methods_for_forest(methods, train_set)
         if self.stored is None:
             return methods
-        # tożsamość przebiegu przed treningiem: T i l znane z ustawień i y_f
-        n_classes = 0 if cfg.task == "regression" else len(np.unique(y_f))
+        # tożsamość przebiegu przed treningiem: T i l znane z ustawień i y_train
+        n_classes = 0 if cfg.task == "regression" else len(np.unique(y_train))
         run = {**metadata, **run_settings(cfg.task, n_trees, n_classes, n_test, cfg.n_online,
                                           cfg.n_repeats)}
         todo = [m for m in methods
@@ -169,43 +188,47 @@ class Runner:
         self.n_resumed += len(methods) - len(todo)
         return todo
 
-    def run_forest(self, prefix: str, metadata: dict[str, Any], seed: int,
-                   forest: dict[str, Any], forest_data: ForestData, forest_input: ForestInput,
-                   X_test: Any, y_test: Any, test_idx: Any) -> None:
+    def run_forest(self, split: Split, train_set: TrainSet, forest: Mapping[str, Any],
+                   metadata: Mapping[str, Any]) -> None:
+        """Las jednego podziału: trening, fit metod, pomiar, zapis części."""
         cfg = self.cfg
+        data = split.train[train_set]
+        prefix = (f"{metadata['dataset']:<24} seed={split.seed:<2}"
+                  + (f" fold={split.fold}" if cfg.folds else "") + f" {train_set:<12}")
         start = time.perf_counter()
-        X_f, y_f, X_v, y_v = forest_input
-        methods = self.todo_methods(forest_data, metadata, forest["n_trees"], y_f, len(X_test))
+        methods = self.todo_methods(train_set, metadata, forest["n_trees"], data.y,
+                                    len(split.X_test))
         if not methods:
             print(f"{prefix} already stored, skipped")
             return
 
-        rf = train_forest(X_f, y_f, forest["n_trees"], forest["max_depth"], seed, cfg.task)
+        rf = train_forest(data.X, data.y, forest["n_trees"], forest["max_depth"], split.seed,
+                          cfg.task)
         t_train = time.perf_counter() - start
-        m = ForestMethods(rf, methods=[], X_train=X_f, y_train=y_f, X_val=X_v, y_val=y_v)
+        fm = ForestMethods(rf, data.X, data.y, data.X_val, data.y_val)
         for method in methods:
             try:
-                m.add_method(method)
+                fm.add_method(method)
             except (ValueError, FileNotFoundError) as e:   # np. brak tablicy IB dla l >= 4
                 if (method.name, str(e)) not in self.skipped:
                     self.skipped.add((method.name, str(e)))
                     print(f"  skip {method.name} on {metadata['dataset']} (shown once): {e}")
-        if not m.methods:
-            print(f"  skip {metadata['dataset']} ({forest_data}): no method fits this forest")
+        if not fm.methods:
+            print(f"  skip {metadata['dataset']} ({train_set}): no method fits this forest")
             return
 
-        b = Benchmark(m, X_test, y_test, metadata=metadata, n_online=cfg.n_online,
-                      n_repeats=cfg.n_repeats, save_proba=cfg.save_proba, test_idx=test_idx)
-        t_fit = sum(m.fit_times.values())
-        slowest = sorted(m.fit_times.items(), key=lambda kv: -kv[1])[:3]
+        b = Benchmark(fm, split.X_test, split.y_test, metadata=metadata, n_online=cfg.n_online,
+                      n_repeats=cfg.n_repeats, save_proba=cfg.save_proba,
+                      test_idx=split.test_idx)
         run_start = time.perf_counter()
         b.run(modes=cfg.modes)
         t_run = time.perf_counter() - run_start
         self.suite.add(b)
-        elapsed = time.perf_counter() - start
         # czas: trening lasu, fit metod (kalibracja), predykcje; reszta to głównie zapis
-        print(f"{prefix} {elapsed:4.0f}s  "
-              f"{len(m.methods)} methods | train {t_train:.1f}s, fit {t_fit:.1f}s, "
+        t_fit = sum(fm.fit_times.values())
+        slowest = sorted(fm.fit_times.items(), key=lambda kv: -kv[1])[:3]
+        print(f"{prefix} {time.perf_counter() - start:4.0f}s  "
+              f"{len(fm.methods)} methods | train {t_train:.1f}s, fit {t_fit:.1f}s, "
               f"run {t_run:.1f}s | slowest fit: "
               + ", ".join(f"{name} {s:.1f}s" for name, s in slowest))
 
@@ -218,4 +241,4 @@ def main(argv: Sequence[str] | None = None) -> None:
                         help="skip methods whose rows are already in out_file "
                              "(same as [benchmark] skip_existing = true)")
     args = parser.parse_args(argv)
-    Runner(load_config(args.config), args.resume).run()
+    BenchmarkRun(load_config(args.config), args.resume).run()

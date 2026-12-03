@@ -10,7 +10,7 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | Pytanie | Co zmienić w `config.toml` ([[Konfiguracja]]) |
 |---|---|
 | wpływ poziomu ufności | kilka bloków tej samej metody z różnym `pi` (0,9 / 0,95 / 0,98 / 0,99); dla IB najpierw wygeneruj tablice |
-| wpływ rozmiaru lasu | `forest.n_trees` (+ tablice IB dla nowego `T`); wyniki trafiają do tego samego pliku (kolumna `n_trees`) |
+| wpływ rozmiaru lasu | `forest.n_trees` (+ tablice IB dla nowego `T`); wyniki trafiają do tego samego pliku (kolumna `T`) |
 | wpływ głębokości drzew | `forest.max_depth` (np. 5, 10, `"none"`); dla jednego zbioru `[forest.per_dataset.<zbiór>]` |
 | zbiory wieloklasowe | `datasets = ["generated/multiclass/…"]`; dla 4+ klas `multiclass = 2` (albo `3`) |
 | rzeczywiste dane | `datasets = ["real_data/binary"]` (11 zbiorów z UCI, do 100 000 wierszy, [[Zbiory danych]]) |
@@ -21,7 +21,7 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | porównanie metod do wniosków (testy statystyczne) | gotowe `configs/{binary,multiclass,regression}_config_main.toml` (protokół niżej), warianty: `*_config_ablation.toml` |
 
 `out_file` nie trzeba zmieniać przy nowym eksperymencie: ustawienia przebiegu są kolumnami
-pliku, więc przebiegi z innym `n_trees`, `max_depth` czy `val_size` dopisują się obok.
+pliku, więc przebiegi z innym `n_trees` (kolumna `T`), `max_depth` czy `val_size` dopisują się obok.
 Zastępowany jest tylko wiersz z tymi samymi ustawieniami, scenariuszem i metodą (np. po
 poprawce w kodzie). Osobny plik przydaje się, gdy chcesz zachować oba wyniki takiego
 powtórzenia.
@@ -153,7 +153,7 @@ np.bincount(np.concatenate(r["n_used"].to_numpy()))
 tabelę zawężoną do części zbiorów, seedów lub scenariuszy. **Metody filtruj dopiero
 w wyniku**: bez wiersza `full_voting` pozostałe metody tracą `agree_full`
 i `speedup_vs_full`. Dla 100 przebiegów po 7 metod liczy ok. 3 s. Czasy metod policzonych
-w różnych uruchomieniach (różne `date`) porównuj ostrożnie.
+w różnych uruchomieniach (różne `finished_at`) porównuj ostrożnie.
 
 ## Pełna analiza i raport
 

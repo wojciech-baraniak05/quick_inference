@@ -27,7 +27,7 @@ Zamrożona `dataclass` z polami:
 | `datasets` | `datasets` | ścieżki względem `data/` |
 | `drop_columns` | `drop_columns` | kolumny niebędące cechami |
 | `out_file` | `out_file` | stary klucz `out_dir` → `ValueError` z podpowiedzią |
-| `modes` | `modes` | sprawdzane przez [[runner#check_modes]] |
+| `modes` | `modes` | sprawdzane przez [[modes#check_modes]] |
 | `seeds` | `seeds` | seed = powtórzenie (podział danych i las) |
 | `folds` | `folds` (domyślnie `0`) | przez [[#_folds]]; `K >= 2` = K-fold na seed ([[Konfiguracja#Podział danych: seeds i folds]]) |
 | `test_size` | `test_size` | **faktyczny** udział testu: `1 / folds` przy walidacji krzyżowej (klucz `test_size` jest wtedy ignorowany i niewymagany), inaczej `test_size`; musi być w (0, 1) |

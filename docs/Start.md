@@ -80,9 +80,9 @@ Dokumentacja ma trzy poziomy:
 | Notatka | Plik | Rola |
 |---|---|---|
 | [[data]] | `data.py` | szukanie i wczytywanie zbiorów, trening lasu |
-| [[runner]] | `runner.py` | scenariusze `batch` / `online`, metody jednego lasu i pomiar czasu (`ForestMethods`), jeden las × jeden zbiór testowy (`Benchmark`) |
-| [[suite]] | `suite.py` | dopisywanie przebiegów do pliku |
-| [[storage]] | `storage.py` | format i zapis pliku Parquet |
+| [[modes]] | `modes.py` | scenariusze `batch` / `online` (`Mode`, `check_modes`) |
+| [[measure]] | `measure.py` | metody jednego lasu i pomiar czasu (`ForestMethods`), jeden las × jeden zbiór testowy (`Benchmark`) |
+| [[storage]] | `storage.py` | format pliku wyników (kolumny, wersja), zapis części i scalanie (`BenchmarkSuite`, `store_runs`), odczyt (`read_results`) |
 
 ### Analiza (`analysis/`)
 | Notatka | Plik | Rola |

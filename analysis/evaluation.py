@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from analysis.metrics import REF_FULL, REF_FULL_REG, REF_RF
 from analysis.tradeoff import families
-from benchmark import ARRAY_COLS, INDEX_COLS, proba_matrix, run_columns
+from benchmark import ARRAY_COLS, INDEX_COLS, proba_matrix, read_results, run_columns
 from benchmark.paths import ROOT
 
 REFS = (REF_RF, REF_FULL, REF_FULL_REG)
@@ -59,7 +59,7 @@ def load_results(paths: Iterable[str | Path]) -> pd.DataFrame:
     """Pliki wyników złączone w jedną tabelę z kolumnami group (binary / multiclass /
     regression) i ds (zbiór, z ustawieniami, jeśli w pliku są dwa warianty tego samego
     zbioru, np. dwa max_depth)."""
-    frames = [pd.read_parquet(p) for p in paths]
+    frames = [read_results(p) for p in paths]
     if not frames:
         raise ValueError("load_results: no result files")
     raw = pd.concat(frames, ignore_index=True)
@@ -75,9 +75,9 @@ def load_results(paths: Iterable[str | Path]) -> pd.DataFrame:
 
 def dataset_labels(raw: pd.DataFrame) -> pd.Series:
     """Nazwa zbioru, a gdy w obrębie zbioru zmienia się ustawienie przebiegu (poza seedem,
-    foldem, liczbami próbek, które różnią się o 1 między foldami, i forest_data, który dzieli
+    foldem, liczbami próbek, które różnią się o 1 między foldami, i train_set, który dzieli
     metody, a nie zbiory), z dopiskiem tego ustawienia."""
-    skip = {"dataset", "seed", "fold", "task", "l", "forest_data", "n_train", "n_test",
+    skip = {"dataset", "seed", "fold", "task", "l", "train_set", "n_train", "n_test",
             "n_online", "group", "ds"}
     varying = [c for c in run_columns(raw) if c not in skip
                and raw.groupby(["task", "dataset"])[c].nunique(dropna=False).max() > 1]
@@ -228,7 +228,7 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
     Kolumny: klucz (group, ds, dataset, seed, mode, method, family, pi, T), jakość według
     zadania, agree_full / agree_rf (zgodność z full_voting albo full_averaging i z
     rf_sklearn), n, n_agree, b / c (próbki, na których rację ma tylko metoda / tylko pełny
-    zespół: dane do McNemara), koszt. Gdy przy val_size > 0 są dwa lasy (forest_data),
+    zespół: dane do McNemara), koszt. Gdy przy val_size > 0 są dwa lasy (train_set),
     metody porównuje się z odniesieniem z ich lasu, a w tabeli zostaje jeden wiersz
     odniesienia (las "train")."""
     info = class_info(raw)
@@ -256,7 +256,7 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
                    "test_size": r.get("test_size"),
                    "mode": r["mode"], "method": name, "family": family.loc[i],
                    "pi": r.get("pi"), "T": int(r["T"]), "n": len(y),
-                   "forest_data": r.get("forest_data", "train")}
+                   "train_set": r.get("train_set", "train")}
             if task == "regression":
                 row.update(regression_quality(y_true, y))
             else:
@@ -297,9 +297,9 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
             rows.append(row)
     m = pd.DataFrame(rows)
     # przy dwóch lasach odniesienia są w obu; zostaje las uczony na całej części uczącej
-    if m["forest_data"].nunique() > 1:
+    if m["train_set"].nunique() > 1:
         dup = m.duplicated(["ds", "seed", "fold", "mode", "method"], keep=False)
-        m = m[~dup | (m["forest_data"] == "train")]
+        m = m[~dup | (m["train_set"] == "train")]
     return m.reset_index(drop=True)
 
 

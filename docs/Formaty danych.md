@@ -90,38 +90,48 @@ scenariusz, metoda). Plik trzyma **tylko dane surowe**: metryki liczy z niego `a
 ([[metrics#compute_metrics]]), więc poprawka albo nowa metryka obejmuje też stare przebiegi.
 Szczegóły formatu: [[storage]].
 
+Kolumny są zapisywane w stałej kolejności, w pięciu grupach (`COLUMNS` w [[storage]]):
+
 | Kolumny | Znaczenie |
 |---|---|
-| `dataset`, `seed`, `fold` | zbiór, powtórzenie i fold walidacji krzyżowej (0..K−1; 0 przy podziale train/test) |
-| `dataset_path`, `task`, `n_trees`, `max_depth`, `folds`, `stratified`, `test_size`, `val_size`, `drop_columns`, `forest_data`, `n_train`, `sklearn_soft_voting`, `T`, `l`, `n_test`, `n_online`, `n_repeats` | ustawienia przebiegu; `folds` = K (0: podział train/test), `stratified` = czy podział był stratyfikowany, `test_size` = faktyczny udział testu (1/K przy walidacji krzyżowej) |
-| `config`, `git_rev` | pochodzenie wiersza: plik konfiguracji i commit (`-dirty` przy niezacommitowanych zmianach); nie rozróżniają przebiegów |
+| **tożsamość przebiegu** | |
+| `dataset`, `dataset_path`, `task`, `seed`, `folds`, `fold`, `stratified` | zbiór (nazwa i ścieżka względem `data/`), zadanie, powtórzenie, K walidacji krzyżowej (0: podział train/test), fold (0..K−1; 0 przy podziale train/test), czy podział był stratyfikowany |
+| `test_size`, `val_size`, `train_set`, `drop_columns` | faktyczny udział testu (1/K przy walidacji krzyżowej), udział zbioru walidacyjnego, na czym uczono las (`train` / `train_no_val`), kolumny faktycznie pominięte (`""` = żadna) |
+| `T`, `max_depth`, `l`, `n_train`, `n_test`, `n_online`, `n_repeats`, `sklearn_soft_voting` | las (liczba drzew, głębokość), liczba klas (0 w regresji), liczby próbek, pomiar |
+| **metoda** | |
 | `mode`, `method` | scenariusz (`batch` / `online`) i metoda (nazwa: etykieta i tożsamość wiersza) |
-| `method_type`, `params` | typ metody (klucz `[[methods]].type`, np. `hyper`) i **wszystkie** argumenty jej konstruktora z wartościami domyślnymi jako JSON z posortowanymi kluczami, np. `{"calib": "oob", "n_prior": 1000, "order": "random", "pi": 0.98, …}`; `"{}"` dla `rf_sklearn` i `full_voting`. Rozwinięcie do kolumn `p_<parametr>`: [[storage#parse_params / expand_params]] |
+| `method_type`, `params` | typ metody (klucz `[[methods]].type`, np. `hyper`) i **wszystkie** argumenty jej konstruktora z wartościami domyślnymi jako JSON z posortowanymi kluczami, np. `{"calib": "oob", "n_prior": 1000, "order": "random", "pi": 0.98, …}`; `"{}"` dla `rf_sklearn` i `full_voting` |
 | `pi`, `delta` | poziom ufności i tolerancja metody (puste, gdy metoda ich nie ma) |
+| **czas** | |
 | `time_s` | czas predykcji wszystkich próbek scenariusza (mediana z `n_repeats`) |
-| `date` | kiedy policzono wiersz |
-| `y_true`, `y_pred`, `n_used` | tablice, wartość na próbkę: prawdziwa etykieta, predykcja, liczba odpytanych drzew; w `online` pierwsze `n_online` próbek |
-| `y_proba`, `proba_classes` | rozkład głosów (tylko przy `save_proba = true`) |
-| `test_idx` | indeksy próbek testowych (wiersze zbioru, `int32`) w kolejności `y_true`; w `online` pierwsze `n_online`. Pozwala sparować predykcje tej samej próbki między przebiegami; przy walidacji krzyżowej foldy jednego seeda pokrywają każdy wiersz dokładnie raz. Kolumna opcjonalna (starsze pliki jej nie mają) i poza tożsamością przebiegu (`INDEX_COLS`, [[storage]]) |
+| **tablice** (wartość na próbkę; w `online` pierwsze `n_online` próbek) | |
+| `y_true`, `y_pred`, `n_used` | prawdziwa etykieta, predykcja, liczba odpytanych drzew |
+| `test_idx` | indeksy próbek testowych (wiersze zbioru, `int32`) w kolejności `y_true`. Pozwala sparować predykcje tej samej próbki między przebiegami; przy walidacji krzyżowej foldy jednego seeda pokrywają każdy wiersz dokładnie raz. Poza tożsamością przebiegu (`INDEX_COLS`, [[storage]]) |
+| `y_proba`, `proba_classes` | rozkład głosów, spłaszczony wierszami (`n · l`, `float32`), i kolejność jego kolumn (tylko klasyfikacja przy `save_proba = true`; [[storage#proba_matrix]]) |
+| **pochodzenie** (nie rozróżnia przebiegów) | |
+| `config`, `git_rev`, `finished_at` | plik konfiguracji, commit (`-dirty` przy niezacommitowanych zmianach) i chwila zakończenia pomiaru (ISO, sekundy) |
+
+**Wersja formatu.** Plik ma w metadanych Parquet klucz `qi_format` (obecnie `2`). Benchmark
+odmawia dopisania do pliku innej wersji (także pliku bez klucza, czyli formatu 1 sprzed
+2026-12-03): trzeba podać nowy `out_file`. Format 1 różnił się nazwami (`forest_data` zamiast
+`train_set`, `date` zamiast `finished_at`), miał kolumnę `n_trees` (zawsze równą `T`)
+i nie miał stałej kolejności kolumn; starsze pliki formatu 1 nie mają też `folds`, `fold`,
+`stratified` i `test_idx`. Analiza czyta oba formaty przez [[storage#read_results]], który
+zamienia stare nazwy na nowe; brak `fold` to podział train/test (`fold = 0`).
 
 **Zapis.** Po każdym przebiegu (zbiór, seed, fold, las) jego wiersze trafiają do pliku części
 w `<out_file>.parts/`, a na końcu wszystkie części są scalane z plikiem wyników jednym
-zapisem przez plik tymczasowy i podmianę ([[suite]]). Przerwany benchmark zostawia
+zapisem przez plik tymczasowy i podmianę ([[storage]]). Przerwany benchmark zostawia
 policzone przebiegi w częściach; następne uruchomienie z tym samym `out_file` najpierw je
-scala. Nowy wiersz
-zastępuje zapisany wiersz z tymi samymi ustawieniami przebiegu, scenariuszem i metodą;
-reszta zostaje. Przebiegi z innymi ustawieniami dopisują się obok, a metoda dodana później
-dołącza do zapisanych przebiegów tego samego zbioru, seeda i foldu. Z `--resume`
-(`skip_existing`) metody już zapisane nie są liczone ponownie ([[Konfiguracja]]). Plik
-starszej wersji benchmarku nie ma części kolumn przebiegu (np. `folds`, `fold` w plikach
-sprzed walidacji krzyżowej) — nowe wiersze nie zastąpią wtedy starych, tylko dopiszą się
-obok (`UserWarning`); lepiej podać nowy `out_file`. Analiza czyta takie pliki dalej: brak
-`fold` to podział train/test (`fold = 0`).
+scala. Nowy wiersz zastępuje zapisany wiersz z tymi samymi ustawieniami przebiegu,
+scenariuszem i metodą; reszta zostaje. Przebiegi z innymi ustawieniami dopisują się obok,
+a metoda dodana później dołącza do zapisanych przebiegów tego samego zbioru, seeda i foldu.
+Z `--resume` (`skip_existing`) metody już zapisane nie są liczone ponownie ([[Konfiguracja]]).
 
 ### Kolumny metryk
 
 `compute_metrics` zwraca te same wiersze z metrykami zamiast tablic (obok zostają kolumny
-przebiegu, `mode`, `method`, `method_type`, `params`, `pi`, `delta`, `date`).
+przebiegu, `mode`, `method`, `method_type`, `params`, `pi`, `delta` i kolumny pochodzenia).
 
 | Kolumna | Znaczenie |
 |---|---|
