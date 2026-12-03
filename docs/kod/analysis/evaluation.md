@@ -20,11 +20,34 @@ z pliku wyników. Używane przez [[report]]; nie zależy od matplotlib. `src` tr
 | `GROUPS`, `TEST_GROUPS` | grupy opisowe i grupy testów (`classification` = binary + multiclass) |
 
 ## load_results
-Pliki złączone w jedną tabelę z kolumnami `group` (`binary` / `multiclass` / `regression`)
+Pliki złączone w jedną tabelę (całe, z tablicami) przez [[#prepare]]. Do dużych plików:
+[[#load_metrics]].
+
+## prepare / varying_settings / dataset_labels
+`prepare(raw, varying)` dodaje kolumny `group` (`binary` / `multiclass` / `regression`)
 i `ds` (nazwa zbioru z dopiskiem ustawienia, gdy w plikach są dwa warianty zbioru, np. dwa
-`max_depth`). Starsze pliki bez `folds` / `fold` (podział train/test) dostają `0`.
-`dataset_labels` nie robi dopisków z `fold`, `n_test`, `n_train`, `n_online`: różnią się
-o ±1 między foldami tego samego zbioru.
+`max_depth`); starsze pliki bez `folds` / `fold` (podział train/test) dostają `0`.
+`varying_settings` wybiera kolumny przebiegu zmieniające się w obrębie zbioru — bez `fold`,
+`n_test`, `n_train`, `n_online` (różnią się o ±1 między foldami) i `train_set` (dzieli
+metody, nie zbiory). Kolumny `VARIANT_COLS` (`class_weight`) dopisuje się tylko przy wartości
+innej niż domyślna: zbiór z lasem bez wag zostaje pod swoją nazwą. `default_variant(m)`:
+maska wierszy lasu bez wag (testy między zbiorami w [[report]]).
+
+## load_metrics
+```python
+def load_metrics(paths, eps=0.01, atol=0.0, target=None, val_frac=0.5) -> Metrics
+```
+[[#run_metrics]] (a przy `target` [[#calibrate]] + `run_metrics`) liczone **przebieg po
+przebiegu** ([[storage#iter_runs]]): w pamięci jest jeden przebieg z tablicami i małe
+tabele metryk. Najpierw, dla całych plików i bez tablic ([[storage#read_identity]]):
+`varying_settings` (etykiety `ds`), `family_labels` (numeracja rodzin `~2`, `~3` zależy od
+kolejności, więc liczona raz) i klasy zbiorów (`class_info` z `y_true` / `y_pred` wierszy
+odniesień, czytanych filtrem Parquet). Wynik `Metrics(m, cal, m_cal)`: metryki, przy
+`target` wiersze kalibracji bez tablic i metryki skalibrowanych metod. Wynik jest taki sam
+jak `run_metrics(load_results(...))` (sprawdzone na plikach `*_params` i `*_simple`), poza
+jednym szczegółem przy `target`: klasa pozytywna zbioru binarnego jest najrzadszą w całych
+zbiorach testowych, a nie w częściach ewaluacyjnych — różni się tylko w zbiorach prawie
+zrównoważonych ([[Decyzje projektowe#Cele: zgodność i czas]]).
 
 ## classification_quality
 ```python
@@ -55,8 +78,11 @@ w tolerancji bezwzględnej `delta` metody (to, co gwarantuje jej kryterium zatrz
 
 ## run_metrics
 ```python
-def run_metrics(raw, eps=0.01, atol=0.0) -> DataFrame
+def run_metrics(raw, eps=0.01, atol=0.0, info=None, fam_labels=None) -> DataFrame
 ```
+`info` i `fam_labels`: klasy zbiorów i rodziny metod policzone dla całego pliku, gdy `raw`
+to jego część ([[#load_metrics]]); domyślnie z `raw`. Kolumny `n_repeats` i `class_weight`
+(jeśli jest) przechodzą z pliku.
 Wiersz na (przebieg, scenariusz, metoda): klucz, jakość, `agree_full` / `agree_rf`,
 `agree_full_minclass` (klasyfikacja: najmniejsza po klasach pełnego lasu zgodność,
 [[#minclass_agreement]]), `trees_min`,

@@ -17,7 +17,7 @@ task = "classification"
 # zbiory danych: ścieżki względem data/; folder = wszystkie pliki *.parquet w nim,
 # np. ["generated/binary", "generated/sanity/multi_small.parquet"]. Tu syntetyczne zbiory
 # binarne; rzeczywiste z UCI (docs/Zbiory danych.md) dochodzą po dopisaniu "real_data/binary"
-# (jak w configs/binary_config_main.toml). Zbiory kontrolne i małe (*_check, *_small) są
+# (jak w configs/agreement/binary/all.toml). Zbiory kontrolne i małe (*_check, *_small) są
 # w generated/sanity
 datasets = ["generated/binary"]
 # plik wyników (względem data/): wiersz na (przebieg, scenariusz, metoda) z ustawieniami
@@ -87,9 +87,14 @@ skip_existing = false
 [forest]
 n_trees = 501
 max_depth = 5                       # "none" (albo brak klucza) = drzewa bez limitu głębokości
+# wagi klas lasu klasyfikacyjnego: "none" (domyślnie) | "balanced" | "balanced_subsample"
+# (jak class_weight w RandomForestClassifier; w regresji błąd)
+# class_weight = "none"
 
 # nadpisania [forest] dla pojedynczych zbiorów: [forest.per_dataset.<nazwa pliku bez .parquet>]
-# z kluczami n_trees i/lub max_depth; brak klucza = wartość z [forest]. Zmiana n_trees
+# z kluczami n_trees, max_depth i/lub class_weight; brak klucza = wartość z [forest]. Lista
+# wartości (także w [forest]) = osobny las dla każdej, na tym samym podziale i z tym samym
+# seedem (warianty lasu, porównanie w parach), np. class_weight = ["none", "balanced"]. Zmiana n_trees
 # wymaga tablic IB dla nowego T (inaczej ib_pruning jest pomijane dla tego zbioru).
 # max_depth = 5 jest za płytkie dla zbiorów ze 100 cechami (50 informatywnych): drzewa są
 # słabe, głosy bliskie remisu, więc las traci dokładność, a metody z wczesnym stopem

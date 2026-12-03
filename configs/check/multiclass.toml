@@ -1,11 +1,10 @@
 # Szybkie sprawdzenie klasyfikacji wieloklasowej: jeden zbiór (multi_check, 3 klasy), jeden
 # seed, każda metoda w wariancie podstawowym i _top2. Do sprawdzenia, czy wszystko się liczy po
 # zmianach w kodzie, nie do wniosków. Wyniki w osobnym pliku. Uruchomienie:
-#   python -m benchmark configs/multiclass_config_simple.toml
+#   python -m benchmark configs/check/multiclass.toml
 # podsumowanie z katalogu głównego:
-#   python -m analysis.summary data/results/multiclass_simple.parquet
-# Główne porównanie metod: configs/multiclass_config_main.toml, warianty:
-# configs/multiclass_config_ablation.toml.
+#   python -m analysis.summary data/results/check/multiclass.parquet
+# Wnioski: cel zgodności configs/agreement/multiclass/all.toml (czasy: configs/time/).
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
@@ -15,7 +14,7 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 task = "classification"
 
 datasets = ["generated/sanity/multi_check.parquet"]
-out_file = "results/multiclass_simple.parquet"
+out_file = "results/check/multiclass.parquet"
 drop_columns = ["year", "CO"]
 
 modes = ["batch", "online"]

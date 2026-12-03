@@ -80,10 +80,12 @@ stratyfikacja po `y[train_idx]`, gdy `stratified`).
 
 ## train_forest
 ```python
-def train_forest(X_train, y_train, n_trees, max_depth=None, seed=None, task="classification") -> Forest
+def train_forest(X_train, y_train, n_trees, max_depth=None, seed=None, task="classification",
+                 class_weight=None) -> Forest
 ```
-1. Sprawdza `task`.
-2. `RandomForestClassifier` albo `RandomForestRegressor` z `n_estimators=n_trees`,
+1. Sprawdza `task`; `class_weight` w regresji → `ValueError`.
+2. `RandomForestClassifier` (z `class_weight`: `None`, `"balanced"`,
+   `"balanced_subsample"`) albo `RandomForestRegressor` z `n_estimators=n_trees`,
    `max_depth`, `random_state=seed`, `n_jobs=-1` (trening równoległy).
 3. Po treningu `set_params(n_jobs=None)` — **predykcja w jednym wątku**, gdyby las był
    używany bezpośrednio (`rf.predict`); metody benchmarku, także `rf_sklearn`, odpytują

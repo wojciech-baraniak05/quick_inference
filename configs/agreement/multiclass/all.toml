@@ -1,0 +1,506 @@
+# Cel ZGODNOŚĆ, klasyfikacja wieloklasowa (3-26 klas): wszystkie zbiory zadania (syntetyczne i rzeczywiste z UCI,
+# docs/Zbiory danych.md), 5 x 5 walidacja krzyżowa i jak najwięcej wariantów metod: każda
+# rodzina dla pi = 0.95 i 0.98 (tylko te dwa poziomy; MARGIN: k = -1 / 0 / 1 / 2) i każda
+# wartość każdej opcji osobno, przy pi = 0.98 (jeden czynnik naraz). Mierzy zgodność
+# z pełnym lasem, liczbę odpytanych drzew i jakość; NIE czas: n_repeats = 1, tylko batch, więc time_s to
+# pojedynczy pomiar (raport go pomija). Czasy: configs/time/.
+# Liczba seedów: docs/Decyzje projektowe.md (wahanie agree_full między lasami).
+# Generowany siatką z sekcji niżej; nowa opcja metody = nowy blok z jej wartością niedomyślną.
+# Uruchomienie (trzy zadania mogą liczyć się równolegle, każde ma osobny out_file):
+#   python -m benchmark configs/agreement/multiclass/all.toml
+# raport z katalogu głównego (wszystkie trzy pliki celu zgodności):
+#   python -m analysis.report
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = ["generated/multiclass", "real_data/multiclass"]
+out_file = "results/agreement/multiclass.parquet"
+drop_columns = ["year", "CO"]
+
+# tylko batch: predykcje online są takie same (metody deterministyczne) albo są innym
+# losowaniem z tego samego rozkładu (order = "random"); czas online mierzy configs/time/
+modes = ["batch"]
+# 5 powtórzeń x 5 foldów = 25 lasów na zbiór, las na 80% danych (docs/Decyzje projektowe.md)
+seeds = [1, 2, 3, 4, 5]
+folds = 5
+# 10% całego zbioru na walidację dla wariantów calib = "val": drugi las na przebieg, uczony
+# bez niej (train_no_val, 70%); metody out-of-bag dostają las z całej części uczącej (80%)
+val_size = 0.1
+val_forest = "separate"
+n_online = 500                      # wymagany klucz, bez scenariusza online nieużywany
+n_repeats = 1                       # bez powtórzeń: czas nie jest tu mierzony
+
+# rf_sklearn (rf.predict, soft voting): zgodność z nim (agree_rf) to też metryka zgodności
+sklearn_soft_voting = true
+# bez rozkładu głosów: AP z twardych predykcji (ap_source = "hard"), plik ~5x mniejszy
+save_proba = false
+
+
+[forest]
+n_trees = 501
+max_depth = 5
+
+# zbiór ze 100 cechami (50 informatywnych): drzewa bez limitu głębokości
+[forest.per_dataset.multi_multi_features]
+max_depth = "none"
+
+# zbiór z rzadką klasą (95% / 4.5% / 0.5%): drugi las z class_weight = "balanced" na tym
+# samym podziale (porównanie w parach, tabela class_weight_variants w raporcie)
+[forest.per_dataset.multi_rare_class]
+class_weight = ["none", "balanced"]
+
+
+# -------------------------------------------------------------------------------------------
+# metody: 73 bloków (+ rf_sklearn)
+# IB / HYPER / OWN domyślnie w wariancie _top2 (lider i druga klasa), bo działa przy każdej
+# liczbie klas; "full" i _top3 (warianty) działają do 3-4 klas, na pozostałych zbiorach fit
+# się nie udaje i metoda jest pomijana z komunikatem (run.py), a w testach Friedmana wypada.
+# rivals = "identified" (_id) liczy tablicę dla każdej pary klas: długo przy wielu klasach.
+# -------------------------------------------------------------------------------------------
+# --- odniesienie -------------------------------------------------------------------------
+[[methods]]
+type = "full_voting"                # full_voting
+
+
+# --- IB pruning (domyślnie _top2: lider i druga klasa) -----------------------------------
+[[methods]]
+type = "ib_pruning"                 # IB_pi95_top2
+pi = 0.95
+multiclass = 2
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_top2
+pi = 0.98
+multiclass = 2
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_top2_shuf
+pi = 0.98
+multiclass = 2
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_top2_rand
+pi = 0.98
+multiclass = 2
+order = "random"
+seed = 0
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98
+pi = 0.98
+multiclass = "full"
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_top3
+pi = 0.98
+multiclass = 3
+
+
+# --- HYPER, domyślnie _top2 --------------------------------------------------------------
+[[methods]]
+type = "hyper"                      # HYPER_pi95_top2
+pi = 0.95
+multiclass = 2
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2
+pi = 0.98
+multiclass = 2
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_shuf
+pi = 0.98
+multiclass = 2
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_rand
+pi = 0.98
+multiclass = 2
+order = "random"
+seed = 0
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_val
+pi = 0.98
+multiclass = 2
+calib = "val"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_mass
+pi = 0.98
+multiclass = 2
+smooth_mode = "mass"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_bal
+pi = 0.98
+multiclass = 2
+prior_balance = "balanced"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_np1000
+pi = 0.98
+multiclass = 2
+n_prior = 1000
+name = "HYPER_pi98_top2_np1000"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_npall
+pi = 0.98
+multiclass = 2
+n_prior = 1000000
+name = "HYPER_pi98_top2_npall"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_sm0
+pi = 0.98
+multiclass = 2
+smooth = 0
+name = "HYPER_pi98_top2_sm0"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_sm10
+pi = 0.98
+multiclass = 2
+smooth = 10
+name = "HYPER_pi98_top2_sm10"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98
+pi = 0.98
+multiclass = "full"
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top3
+pi = 0.98
+multiclass = 3
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_id
+pi = 0.98
+multiclass = 2
+rivals = "identified"
+
+
+# --- OWN (lam = 0.5), domyślnie _top2 ----------------------------------------------------
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi95_top2
+pi = 0.95
+lam = 0.5
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2
+pi = 0.98
+lam = 0.5
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0_pi98_top2
+pi = 0.98
+lam = 0.0
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.25_pi98_top2
+pi = 0.98
+lam = 0.25
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.75_pi98_top2
+pi = 0.98
+lam = 0.75
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam1_pi98_top2
+pi = 0.98
+lam = 1.0
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2_shuf
+pi = 0.98
+lam = 0.5
+multiclass = 2
+order = "shuffled"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2_rand
+pi = 0.98
+lam = 0.5
+multiclass = 2
+order = "random"
+seed = 0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2_val
+pi = 0.98
+lam = 0.5
+multiclass = 2
+calib = "val"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2_mass
+pi = 0.98
+lam = 0.5
+multiclass = 2
+smooth_mode = "mass"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2_bal
+pi = 0.98
+lam = 0.5
+multiclass = 2
+prior_balance = "balanced"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2_np1000
+pi = 0.98
+lam = 0.5
+multiclass = 2
+n_prior = 1000
+name = "OWN_lam0.5_pi98_top2_np1000"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2_npall
+pi = 0.98
+lam = 0.5
+multiclass = 2
+n_prior = 1000000
+name = "OWN_lam0.5_pi98_top2_npall"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98
+pi = 0.98
+lam = 0.5
+multiclass = "full"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top3
+pi = 0.98
+lam = 0.5
+multiclass = 3
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2_id
+pi = 0.98
+lam = 0.5
+multiclass = 2
+rivals = "identified"
+
+
+# --- OWN z regułą GLEE (glee = true), domyślnie _top2 ------------------------------------
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi95_glee_top2
+pi = 0.95
+lam = 0.5
+glee = true
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_top2
+pi = 0.98
+lam = 0.5
+glee = true
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_cp_top2
+pi = 0.98
+lam = 0.5
+glee = true
+multiclass = 2
+interval = "exact"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_top2_pg95
+pi = 0.98
+lam = 0.5
+glee = true
+multiclass = 2
+pi_glee = 0.95
+name = "OWN_lam0.5_pi98_glee_top2_pg95"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_top2_mv5
+pi = 0.98
+lam = 0.5
+glee = true
+multiclass = 2
+min_votes = 5
+name = "OWN_lam0.5_pi98_glee_top2_mv5"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_top2_mv45
+pi = 0.98
+lam = 0.5
+glee = true
+multiclass = 2
+min_votes = 45
+name = "OWN_lam0.5_pi98_glee_top2_mv45"
+
+
+# --- GLEE (domyślnie losowa kolejność drzew dla każdej próbki, seed = 0) -----------------
+[[methods]]
+type = "glee"                       # GLEE_pi95_rand
+pi = 0.95
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand
+pi = 0.98
+
+[[methods]]
+type = "glee"                       # GLEE_pi98
+pi = 0.98
+order = "fixed"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_shuf
+pi = 0.98
+order = "shuffled"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_cp_rand
+pi = 0.98
+interval = "exact"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_soft_rand
+pi = 0.98
+voting = "soft"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand_nofpc
+pi = 0.98
+fpc = false
+name = "GLEE_pi98_rand_nofpc"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand_2s
+pi = 0.98
+one_sided = false
+name = "GLEE_pi98_rand_2s"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand_mv5
+pi = 0.98
+min_votes = 5
+name = "GLEE_pi98_rand_mv5"
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand_mv45
+pi = 0.98
+min_votes = 45
+name = "GLEE_pi98_rand_mv45"
+
+
+# --- MARGIN (k zamiast pi) ---------------------------------------------------------------
+[[methods]]
+type = "margin"                     # MARGIN_k-1
+k = -1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k1
+k = 1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k2
+k = 2.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k0_acc
+k = 0.0
+ranking = "accuracy"
+
+[[methods]]
+type = "margin"                     # MARGIN_k0_norank
+k = 0.0
+ranking = "none"
+
+[[methods]]
+type = "margin"                     # MARGIN_k0_val
+k = 0.0
+calib = "val"
+
+[[methods]]
+type = "margin"                     # MARGIN_k0_nc1000
+k = 0.0
+n_calib = 1000
+name = "MARGIN_k0_nc1000"
+
+[[methods]]
+type = "margin"                     # MARGIN_k0_ncall
+k = 0.0
+n_calib = 1000000
+name = "MARGIN_k0_ncall"
+
+
+# --- MARGIN_PI ---------------------------------------------------------------------------
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi95
+pi = 0.95
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98_acc
+pi = 0.98
+ranking = "accuracy"
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98_norank
+pi = 0.98
+ranking = "none"
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98_val
+pi = 0.98
+calib = "val"
+
+
+# --- MARGIN_WC ---------------------------------------------------------------------------
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi95
+pi = 0.95
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm
+rule = "normal"
+k = 2.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98_acc
+pi = 0.98
+ranking = "accuracy"
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98_norank
+pi = 0.98
+ranking = "none"
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98_val
+pi = 0.98
+calib = "val"

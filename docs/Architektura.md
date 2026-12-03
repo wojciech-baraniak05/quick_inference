@@ -56,7 +56,8 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
 
 ## Jeden przebieg krok po kroku
 
-1. [[config#load_config]] — walidacja ustawień, `forest_params(dataset)` daje `n_trees`, `max_depth`.
+1. [[config#load_config]] — walidacja ustawień, `forest_variants(dataset)` daje lasy
+   jednego podziału (`n_trees`, `max_depth`, `class_weight`; lista wartości = osobny las).
 2. [[methods#build_methods]] — tworzy niedopasowane metody z bloków `[[methods]]`
    (najpierw raz, tylko żeby zwalidować config).
 3. [[data#find_datasets]] → lista plików `.parquet`.
@@ -75,7 +76,7 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
    (Z `--resume` przed treningiem: metody już zapisane w pliku są pomijane, a las bez
    niczego do policzenia nie powstaje — [[storage#StoredRuns]].)
 7. [[storage#save]] → [[storage#store_runs]]: wszystkie części scalone z plikiem wyników
-   jednym zapisem.
+   jednym strumieniowym zapisem (przebieg = grupa wierszy Parquet).
 8. Analiza: `python -m analysis.summary` ([[summary#main]]) albo [[binary]].
 
 ## Diagram sekwencji

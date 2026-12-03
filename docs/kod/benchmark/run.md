@@ -6,13 +6,14 @@ aliases: [run.py, testing.py]
 
 # run — `benchmark/run.py`
 
-Pętla benchmarku: zbiór → seed → fold → las(y) → nowe instancje metod → pomiar → zapis.
+Pętla benchmarku: zbiór → seed → fold → wariant lasu → las(y) → nowe instancje metod →
+pomiar → zapis.
 Uruchomienie z katalogu głównego repozytorium (`__main__.py` woła [[#main]]):
 
 ```powershell
 python -m benchmark                                    # config.toml
-python -m benchmark configs/binary_config_main.toml
-python -m benchmark configs/binary_config_main.toml --resume
+python -m benchmark configs/agreement/binary/all.toml
+python -m benchmark configs/agreement/binary/all.toml --resume
 ```
 
 Do 2026-12-02 był to skrypt `src/testing.py` bez funkcji (komórki `# %%`), uruchamiany
@@ -62,7 +63,7 @@ kalibracji, a lasowi `train_no_val` metody `calib = "val"`. Odniesienia idą do 
 Wydruk ustawień przed pierwszym lasem: config i wersja kodu, tryb podziału (`5-fold
 cross-validation per seed` albo `train/test split`), las, lasy na podział, nadpisania
 `per_dataset` — także dla zbiorów spoza listy, z dopiskiem „ignored”, żeby literówka była
-widoczna — metody i plik wyników.
+widoczna, i z liczbą lasów na podział przy wariantach lasu — metody i plik wyników.
 
 ## iter_splits
 ```python
@@ -79,7 +80,8 @@ def run_metadata(cfg, dataset, split, train_set, forest, git_rev) -> dict
 ```
 Metadane przebiegu w jednym miejscu: `dataset` (słownik zbioru z [[#run_dataset]]:
 `dataset, dataset_path, stratified, drop_columns`), `seed, folds, fold, test_size`
-(faktyczny udział testu), `val_size, train_set, max_depth, n_train, sklearn_soft_voting`
+(faktyczny udział testu), `val_size, train_set, max_depth, class_weight` (`None` = las bez
+wag), `n_train, sklearn_soft_voting`
 i pochodzenie: `config` (ścieżka configu względem katalogu głównego) i `git_rev`
 ([[storage#code_version]]). Razem z [[measure#run_settings]] (`task, T, l, n_test,
 n_online, n_repeats`) stają się kolumnami pliku ([[storage#Kolumny]]). Liczby drzew nie ma
@@ -107,9 +109,11 @@ osobno: `python -m analysis.summary` ([[summary]]).
 ### run_dataset
 [[data#load_dataset]], [[data#can_stratify]] (klasyfikacja i każda klasa ma
 >= max(folds, 2) próbek; inaczej ostrzeżenie i podział bez stratyfikacji),
-`cfg.forest_params(zbiór)` i słownik zbioru (`drop_columns`: kolumny faktycznie pominięte
-w tym pliku, `""` = żadna), a potem [[#run_metadata]] i [[#run_forest]] dla każdego
-[[#TrainData / Split|Split]] z [[#iter_splits]] i każdego lasu z [[#plan_forests]].
+[[config#forest_variants]] zbioru i słownik zbioru (`drop_columns`: kolumny faktycznie
+pominięte w tym pliku, `""` = żadna), a potem [[#run_metadata]] i [[#run_forest]] dla każdego
+[[#TrainData / Split|Split]] z [[#iter_splits]], każdego wariantu lasu (np.
+`class_weight = ["none", "balanced"]`: dwa lasy na tym samym podziale, porównanie w parach)
+i każdego lasu z [[#plan_forests]]. Wariant `class_weight` widać w wierszu postępu (`cw=...`).
 
 ### todo_methods
 Nowe instancje metod dla lasu ([[methods#build_methods]], przy dzieleniu

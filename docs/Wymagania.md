@@ -70,13 +70,14 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 ### WF-01 — Uruchomienie porównania metod 🟡
 **Spełnione:**
 - jedno polecenie z plikiem konfiguracyjnym:
-  `python -m benchmark configs/binary_config_main.toml` — [[run]] (`benchmark/run.py`), [[config]]
+  `python -m benchmark configs/agreement/binary/all.toml` — [[run]] (`benchmark/run.py`), [[config]]
   (`benchmark/config.py`);
 - konfiguracja obejmuje zbiory (`benchmark.datasets`), hiperparametry lasu (`[forest]`,
   `[forest.per_dataset.*]`), metody i ich parametry (`[[methods]]`), ziarna (`benchmark.seeds`)
   i podział (`benchmark.folds`: walidacja krzyżowa albo train/test) — `config.toml`
-  i gotowe pliki w `configs/` (`*_config_main`, `*_config_ablation`, `*_config_simple`,
-  `*_config_params` dla grup binarnej, wieloklasowej i regresji);
+  i gotowe pliki w `configs/` (cel zgodności `agreement/<zadanie>/all.toml`, cel czasu
+  `time/` — na razie pusty, szybkie sprawdzenia `check/<zadanie>.toml`, dla grup binarnej,
+  wieloklasowej i regresji);
 - dla każdego zbioru, seeda i foldu trenowany jest las i uruchamiane wszystkie metody —
   pętla główna `benchmark/run.py` ([[run]]), [[measure]];
 - surowe wyniki trafiają do jednego pliku Parquet (`benchmark.out_file`) i są dopisywane
@@ -134,8 +135,8 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
   zgodności (`test_prefix_and_guarantee`) w `tests/test_hyper_own.py`; `own_reg`: a priori z wariancji out-of-bag i reguła ze wzoru
   (`test_own_reg_prior_and_rule` w `tests/test_regression.py`), [[Testy]].
 
-Scenariusz „kilka progów”: `configs/*_config_ablation.toml` liczą każdą rodzinę (także
-metodę własną) dla `pi` 0,95 / 0,98 / 0,99; `*_config_main.toml` tylko dla `pi = 0.98`.
+Scenariusz „kilka progów”: `configs/agreement/<zadanie>/all.toml` liczą każdą rodzinę (także
+metodę własną) dla `pi` 0,95 i 0,98 (MARGIN: `k` −1 / 0 / 1 / 2).
 
 ### WF-05 — Metryki jakości predykcji ✅
 | Metryka | Gdzie | Status |

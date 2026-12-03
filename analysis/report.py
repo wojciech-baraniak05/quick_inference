@@ -6,7 +6,9 @@ Uruchomienie z katalogu głównego repozytorium:
     python -m analysis.report [pliki.parquet ...] [--out DIR] [--alpha 0.05] [--eps 0.01]
                               [--target 0.98] [--val-frac 0.5] [--speed-mode online]
                               [--eq-margin 0.005]
-Bez plików: data/results/{binary,multiclass,regression}_main.parquet (te, które istnieją).
+Bez plików: data/results/agreement/{binary,multiclass,regression}.parquet (te, które istnieją).
+Pliki czytane są przebieg po przebiegu (evaluation.load_metrics), więc ich rozmiar nie
+ogranicza pamięci.
 Wynik (domyślnie data/results/report/):
     report.md                    - wszystkie tabele zbiorcze i wyniki testów,
     summary_<grupa>.{csv,md,tex} - tabela zbiorcza metod (binary / multiclass / regression),
@@ -33,7 +35,11 @@ Protokół (opis: docs/kod/analysis/report.md):
   główny, Holm po k - 1), Friedman (F Imana-Davenporta) z post-hoc vs pełny zespół i Nemenyim
   (tylko po odrzuceniu H0 przez Friedmana), Wilcoxon wszystkich par jako dodatek (CSV);
   metryki: przyspieszenie, jakość (balanced accuracy / R^2), zgodność (bez kontroli);
-  osobno klasyfikacja i regresja.
+  osobno klasyfikacja i regresja;
+- pliki bez powtórzeń pomiaru (n_repeats = 1, configi configs/agreement/): bez metryk czasu
+  i testów przyspieszenia (pojedynczy pomiar to szum); kosztem jest odsetek drzew trees_frac;
+- warianty lasu (class_weight = "balanced"): testy między zbiorami tylko na wariancie
+  domyślnym, porównanie wariantów w osobnej tabeli par (ten sam seed i fold).
 """
 import argparse
 import sys
@@ -48,8 +54,17 @@ from analysis import stat_tests as st
 from benchmark.paths import REPORT_DIR, RESULTS_DIR
 
 DEFAULT_OUT = REPORT_DIR
-# główne porównanie (configs/*_config_main.toml); brakujące pliki są pomijane
-DEFAULT_FILES = [RESULTS_DIR / f"{g}_main.parquet" for g in ("binary", "multiclass", "regression")]
+# cel zgodności (configs/agreement/<zadanie>/all.toml); brakujące pliki są pomijane
+DEFAULT_FILES = [RESULTS_DIR / "agreement" / f"{g}.parquet"
+                 for g in ("binary", "multiclass", "regression")]
+# metryki czasu: bez powtórzeń pomiaru (n_repeats = 1) raport je pomija
+TIME_METRICS = ("time_s", "ms_per_sample", "speedup_vs_full", "speedup_vs_rf")
+
+
+def is_timed(m: pd.DataFrame) -> bool:
+    """Czy czasy w m pochodzą z powtórzonych pomiarów (n_repeats > 1; starsze pliki bez
+    kolumny: tak)."""
+    return "n_repeats" not in m or not (m["n_repeats"].dropna() <= 1).all()
 
 
 # --------------------------------------------------------------------------------------
@@ -242,6 +257,10 @@ def descriptive(rep: Report, m: pd.DataFrame, group: str, speed_mode: str,
     folds = f", {n_folds} folds per seed" if n_folds > 1 else ""
     rep.text(f"\n## {group}: {n_ds} datasets, seeds {seeds}{folds}, "
              f"{m['method'].nunique()} methods")
+    timed = is_timed(m)
+    if not timed:
+        rep.text("\nTimes are single measurements (n_repeats = 1): time and speedup metrics "
+                 "are left out, cost is the share of trees queried (trees_frac).")
 
     quality = ev.QUALITY[task]
     q = ev.spread(batch, quality, ["method"]).reindex(order)
@@ -249,7 +268,8 @@ def descriptive(rep: Report, m: pd.DataFrame, group: str, speed_mode: str,
               f"{group}: quality (batch), median / IQR / std / min / max over runs",
               md=pd.DataFrame({c: med_iqr(batch, c) for c in quality}).reindex(order))
 
-    cost_cols = [c for c in [*ev.COST, *ev.AGREE] if c in m.columns]
+    cost_cols = [c for c in [*ev.COST, *ev.AGREE] if c in m.columns
+                 and (timed or c not in TIME_METRICS)]
     for mode in m["mode"].unique():
         mm = m[m["mode"] == mode]
         c = ev.spread(mm, cost_cols, ["method"]).reindex(order)
@@ -266,7 +286,8 @@ def descriptive(rep: Report, m: pd.DataFrame, group: str, speed_mode: str,
     rep.text(f"\nper dataset (median / IQR / std over runs, every metric and mode): "
              f"`metrics_{group}_by_dataset.csv`")
     key = quality[1] if task == "classification" else "r2"
-    for value, mode in ((key, "batch"), ("agree_full", "batch"), ("speedup_vs_full", speed_mode)):
+    cost_value = ("speedup_vs_full", speed_mode) if timed else ("trees_frac", "batch")
+    for value, mode in ((key, "batch"), ("agree_full", "batch"), cost_value):
         mm = m[m["mode"] == mode]
         if value in mm and mm[value].notna().any():
             rep.table(f"by_dataset_{group}_{value}_{mode}", ev.per_dataset(mm, value).T,
@@ -285,21 +306,26 @@ def descriptive(rep: Report, m: pd.DataFrame, group: str, speed_mode: str,
         summ["agree_delta"] = batch.groupby("method")["agree_delta"].median()
     summ["trees_mean"] = batch.groupby("method")["trees_mean"].median()
     summ["trees_frac"] = batch.groupby("method")["trees_frac"].median()
-    summ[f"ms_per_sample_{speed_mode}"] = speed.groupby("method")["ms_per_sample"].median()
-    summ[f"ms_iqr_{speed_mode}"] = speed.groupby("method")["ms_per_sample"].agg(ev.iqr)
-    for mode in m["mode"].unique():
-        mm = m[m["mode"] == mode]
-        summ[f"speedup_vs_full_{mode}"] = mm.groupby("method")["speedup_vs_full"].median()
-        if "speedup_vs_rf" in mm and mm["speedup_vs_rf"].notna().any():
-            summ[f"speedup_vs_rf_{mode}"] = mm.groupby("method")["speedup_vs_rf"].median()
+    if timed:
+        summ[f"ms_per_sample_{speed_mode}"] = speed.groupby("method")["ms_per_sample"].median()
+        summ[f"ms_iqr_{speed_mode}"] = speed.groupby("method")["ms_per_sample"].agg(ev.iqr)
+        for mode in m["mode"].unique():
+            mm = m[m["mode"] == mode]
+            summ[f"speedup_vs_full_{mode}"] = mm.groupby("method")["speedup_vs_full"].median()
+            if "speedup_vs_rf" in mm and mm["speedup_vs_rf"].notna().any():
+                summ[f"speedup_vs_rf_{mode}"] = mm.groupby("method")["speedup_vs_rf"].median()
+        col, what = f"speedup_vs_full_{speed_mode}", f"speedup ({speed_mode})"
+    else:
+        # przyspieszenie w liczbie odpytanych drzew: T / średnia liczba drzew
+        summ["tree_speedup"] = 1 / summ["trees_frac"]
+        col, what = "tree_speedup", "tree speedup (1 / trees_frac)"
     rep.table(f"summary_{group}", summ,
               f"{group}: summary per method (medians over runs; quality, agreement and trees "
-              f"in batch, ms per sample in {speed_mode})",
+              f"in batch" + (f", ms per sample in {speed_mode})" if timed else ")"),
               latex=f"{group}: metryki metod (mediany po przebiegach)")
     if plots:
-        col = f"speedup_vs_full_{speed_mode}"
         tradeoff_plot(summ.drop(index=[x for x in ev.REFS if x in summ.index]), col,
-                      f"{group}: speedup ({speed_mode}) vs agreement (batch)",
+                      f"{group}: {what} vs agreement (batch)",
                       rep.out / f"tradeoff_{group}.png")
         rep.text(f"\n![tradeoff {group}](tradeoff_{group}.png)")
 
@@ -318,12 +344,15 @@ def calibration_table(cal: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def test_metrics(tg: str) -> list[tuple[str, str, bool, bool, bool]]:
+def test_metrics(tg: str, timed: bool = True) -> list[tuple[str, str, bool, bool, bool]]:
     """Metryki testów między zbiorami: (kolumna, scenariusz: "speed" = --speed-mode,
     większa = lepsza, porównanie logarytmów, czy kontrola wchodzi do testów). Zgodność
-    z pełnym zespołem kontroli zawsze wynosi 1, więc porównuje się tylko metody między sobą."""
+    z pełnym zespołem kontroli zawsze wynosi 1, więc porównuje się tylko metody między sobą.
+    Bez powtórzeń pomiaru (timed = False) kosztem jest trees_frac (kontrola: zawsze 1)."""
     quality = "balanced_accuracy" if tg == "classification" else "r2"
-    return [("speedup_vs_full", "speed", True, True, True),
+    cost = (("speedup_vs_full", "speed", True, True, True) if timed
+            else ("trees_frac", "batch", False, True, False))
+    return [cost,
             (quality, "batch", True, False, True),
             ("agree_full", "batch", True, False, False)]
 
@@ -406,7 +435,7 @@ def statistics(rep: Report, m: pd.DataFrame, tg: str, alpha: float, speed_mode: 
 
     # ---- między zbiorami
     fr_rows, nem_parts, post_parts, wil_parts, ctl_parts = [], [], [], [], []
-    for col, mode, higher, log, with_control in test_metrics(tg):
+    for col, mode, higher, log, with_control in test_metrics(tg, is_timed(m)):
         mode = speed_mode if mode == "speed" else mode
         mm = m[m["mode"] == mode]
         if mm.empty or col not in mm or mm[col].isna().all():
@@ -491,8 +520,9 @@ def main(paths: Sequence[str | Path], out: Path = DEFAULT_OUT, alpha: float = 0.
          val_frac: float = 0.5, speed_mode: str = "online", plots: bool = True,
          eq_margin: float = 0.005) -> Report:
     paths = [Path(p) for p in paths]
-    raw = ev.load_results(paths)
-    if speed_mode not in set(raw["mode"]):
+    res = ev.load_metrics(paths, eps, atol, target, val_frac)
+    m = res.m
+    if speed_mode not in set(m["mode"]):
         speed_mode = "batch"
     rep = Report(Path(out))
     rep.text("# Method comparison report\n")
@@ -503,33 +533,34 @@ def main(paths: Sequence[str | Path], out: Path = DEFAULT_OUT, alpha: float = 0.
              + (f"target agreement {target}, validation part {val_frac} of the test set"
                 if target is not None else "none (tests on the methods from the file)")
              + f", TOST margin: +-{eq_margin * 100:g} pp")
-    rep.text("\nTime spread: the results file stores the median of n_repeats measurements "
-             "per run, so the spread of time (IQR, std) is over runs (seeds x folds).")
-    ap = raw[raw["group"] != "regression"]
+    if is_timed(m):
+        rep.text("\nTime spread: the results file stores the median of n_repeats measurements "
+                 "per run, so the spread of time (IQR, std) is over runs (seeds x folds).")
+    ap = m[m["group"] != "regression"]
     if not ap.empty:
-        n_votes = int(ap["y_proba"].notna().sum()) if "y_proba" in ap else 0
+        n_votes = int((ap["ap_source"] == "votes").sum())
         rep.text(f"Average precision: from the vote distribution of the queried trees in "
                  f"{n_votes} of {len(ap)} classification rows (y_proba, computed outside the timed "
                  f"run), from hard predictions in the rest.")
 
-    m = ev.run_metrics(raw, eps, atol)
     m.to_csv(rep.out / "metrics_runs.csv", index=False)
     for group in ev.GROUPS:
         if (m["group"] == group).any():
             descriptive(rep, m[m["group"] == group], group, speed_mode, plots)
 
-    ov = ev.overhead(m)
+    timed_groups = [g for g, mg in m.groupby("group") if is_timed(mg)]
+    ov = ev.overhead(m[m["group"].isin(timed_groups)])
     if not ov.empty:
         rep.table("overhead", ov, "NF-03: time of the full ensemble (own implementation) / "
                   "rf.predict (n_jobs=1), per run; target <= 1.2 in single-sample (online) mode")
 
+    variant_table(rep, m)
     for tg, groups in ev.TEST_GROUPS.items():
-        sub = raw[raw["group"].isin(groups)]
-        if sub.empty:
+        if not m["group"].isin(groups).any():
             continue
         if target is not None:
-            cal = ev.calibrate(sub, target, eps, atol, val_frac)
-            mt = ev.run_metrics(cal, eps, atol)
+            cal = res.cal[res.cal["group"].isin(groups)]
+            mt = res.m_cal[res.m_cal["group"].isin(groups)]
             rep.table(f"calibration_{tg}", calibration_table(cal),
                       f"{tg}: threshold calibration to agreement >= {target} on the "
                       f"validation part (share of runs where reached, chosen thresholds)")
@@ -537,11 +568,47 @@ def main(paths: Sequence[str | Path], out: Path = DEFAULT_OUT, alpha: float = 0.
         else:
             mt = m[m["group"].isin(groups)]
             note = "methods as in the results file"
-        statistics(rep, mt, tg, alpha, speed_mode, plots, note, eq_margin)
+        default = ev.default_variant(mt)
+        if not default.all():
+            note += "; forest variants (e.g. class_weight) left out, see the variants table"
+        statistics(rep, mt[default], tg, alpha, speed_mode, plots, note, eq_margin)
 
     path = rep.save()
     print(f"\nreport: {path}")
     return rep
+
+
+VARIANT_METRICS = ("balanced_accuracy", "r2", "agree_full", "agree_full_minclass", "trees_frac")
+
+
+def variant_table(rep: Report, m: pd.DataFrame) -> None:
+    """Warianty lasu (ev.VARIANT_COLS, np. class_weight = "balanced") wobec lasu domyślnego
+    tego samego zbioru: różnica wariant - domyślny w parach przebiegów (ten sam seed, fold,
+    las i metoda, scenariusz batch). Mediana i IQR różnic, udział par z różnicą > 0."""
+    batch = m[m["mode"] == "batch"]
+    for c in ev.VARIANT_COLS:
+        if c not in batch or batch[c].isna().all():
+            continue
+        key = ["dataset", "seed", "fold", "train_set", "method"]
+        metrics = [x for x in VARIANT_METRICS if x in batch and batch[x].notna().any()]
+        base = batch[batch[c].isna()].set_index(key)[metrics]
+        rows = []
+        for (value, group), g in batch[batch[c].notna()].groupby([c, "group"], sort=False):
+            d = g.set_index(key)[metrics] - base.reindex(g.set_index(key).index)
+            d = d.dropna(how="all").reset_index()
+            for (ds, method), h in d.groupby(["dataset", "method"], sort=False):
+                row = {"group": group, "dataset": ds, c: value, "method": method,
+                       "pairs": len(h)}
+                for x in metrics:
+                    row[f"{x}_diff_median"] = h[x].median()
+                    row[f"{x}_diff_iqr"] = ev.iqr(h[x])
+                    row[f"{x}_share_up"] = float((h[x] > 0).mean())
+                rows.append(row)
+        if rows:
+            rep.table(f"{c}_variants", pd.DataFrame(rows),
+                      f"Forest variant {c} vs default forest of the same dataset: difference "
+                      f"variant - default over paired runs (same seed, fold and method, batch); "
+                      f"share_up: share of pairs with a positive difference")
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:

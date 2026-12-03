@@ -84,7 +84,10 @@ def run_metadata(cfg: Config, dataset: Mapping[str, Any], split: Split, train_se
     walidacji krzyżowej)."""
     return {**dataset, "seed": split.seed, "folds": cfg.folds, "fold": split.fold,
             "test_size": cfg.test_size, "val_size": cfg.val_size, "train_set": train_set,
-            "max_depth": forest["max_depth"], "n_train": len(split.train[train_set].X),
+            "max_depth": forest["max_depth"],
+            # None = las bez wag (też w plikach sprzed tej kolumny, więc tożsamość się zgadza)
+            "class_weight": forest.get("class_weight"),
+            "n_train": len(split.train[train_set].X),
             "sklearn_soft_voting": cfg.sklearn_soft_voting,
             "config": cfg.name, "git_rev": git_rev}
 
@@ -98,7 +101,9 @@ def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
     print(f"task={cfg.task} | {len(datasets)} datasets | seeds={cfg.seeds} | "
           f"modes={','.join(cfg.modes)}")
     print(f"split: {split} (stratified in classification) | val_size={cfg.val_size}")
-    print(f"forest: {cfg.n_trees} trees, max_depth={cfg.max_depth} | "
+    print(f"forest: {cfg.n_trees} trees, max_depth={cfg.max_depth}"
+          + (f", class_weight={cfg.class_weight}" if cfg.class_weight is not None else "")
+          + " | "
           f"rf_sklearn={'on' if cfg.sklearn_soft_voting else 'off'} | "
           f"n_online={cfg.n_online}, n_repeats={cfg.n_repeats}")
     print(f"forests per split: {', '.join(forests)}"
@@ -110,6 +115,9 @@ def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
         note = "" if ds in stems else "  (not in datasets, ignored)"
         print(f"forest override {ds}: "
               f"{', '.join(f'{k}={v}' for k, v in cfg.forest_params(ds).items())}{note}")
+        variants = cfg.forest_variants(ds)
+        if len(variants) > 1:
+            print(f"  {len(variants)} forests per split (forest variants, paired by seed)")
     print(f"methods ({len(names)}): {', '.join(names)}")
     print(f"results: {out_file}" + (" (resume: rows already there are skipped)" if resume else ""))
 
@@ -163,11 +171,14 @@ class BenchmarkRun:
                    "stratified": stratified,
                    # kolumny faktycznie pominięte w tym pliku; "" = żadna
                    "drop_columns": ",".join(dropped_columns(path, cfg.drop_columns))}
-        forest = cfg.forest_params(path.stem)
+        # warianty lasu (np. class_weight = ["none", "balanced"]) na tym samym podziale
+        variants = cfg.forest_variants(path.stem)
         for split in iter_splits(cfg, X, y, stratified):
-            for train_set in self.forests:
-                metadata = run_metadata(cfg, dataset, split, train_set, forest, self.git_rev)
-                self.run_forest(split, train_set, forest, metadata)
+            for forest in variants:
+                for train_set in self.forests:
+                    metadata = run_metadata(cfg, dataset, split, train_set, forest,
+                                            self.git_rev)
+                    self.run_forest(split, train_set, forest, metadata)
 
     def todo_methods(self, train_set: TrainSet, metadata: Mapping[str, Any], n_trees: int,
                      y_train: Any, n_test: int) -> list[InferenceMethod]:
@@ -194,7 +205,8 @@ class BenchmarkRun:
         cfg = self.cfg
         data = split.train[train_set]
         prefix = (f"{metadata['dataset']:<24} seed={split.seed:<2}"
-                  + (f" fold={split.fold}" if cfg.folds else "") + f" {train_set:<12}")
+                  + (f" fold={split.fold}" if cfg.folds else "") + f" {train_set:<12}"
+                  + (f" cw={forest['class_weight']}" if forest.get("class_weight") else ""))
         start = time.perf_counter()
         methods = self.todo_methods(train_set, metadata, forest["n_trees"], data.y,
                                     len(split.X_test))
@@ -203,7 +215,7 @@ class BenchmarkRun:
             return
 
         rf = train_forest(data.X, data.y, forest["n_trees"], forest["max_depth"], split.seed,
-                          cfg.task)
+                          cfg.task, forest.get("class_weight"))
         t_train = time.perf_counter() - start
         fm = ForestMethods(rf, data.X, data.y, data.X_val, data.y_val)
         for method in methods:

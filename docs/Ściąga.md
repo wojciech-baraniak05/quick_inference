@@ -8,7 +8,9 @@ aliases: [Cheatsheet]
 | Chcę… | Zrób |
 |---|---|
 | uruchomić benchmark | `python -m benchmark` (z katalogu głównego) |
-| uruchomić inny config | `python -m benchmark configs/binary_config_main.toml` |
+| uruchomić inny config | `python -m benchmark configs/agreement/binary/all.toml` |
+| szybko sprawdzić, czy wszystko się liczy | `python -m benchmark configs/check/binary.toml` |
+| porównać las z wagami klas i bez | `class_weight = ["none", "balanced"]` w `[forest.per_dataset.<zbiór>]` ([[Konfiguracja#Zasady]]) |
 | dopisać metodę bez liczenia reszty od nowa | `python -m benchmark <config> --resume` (albo `skip_existing = true`) |
 | zmienić zbiory / las / metody | edytuj `config.toml` ([[Konfiguracja]]) |
 | nową tablicę IB | `from quick_inference import generate_table; generate_table(T, l, pi)` |

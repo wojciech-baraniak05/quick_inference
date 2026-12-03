@@ -18,7 +18,7 @@ python -m analysis.binary
 ## Ustawienia (na górze pliku)
 | Stała | Rola |
 |---|---|
-| `FULL_FILE` | `data/results/binary_main.parquet`, a dopóki go nie ma — `binary_full.parquet` (podział train/test, `fold = 0`) |
+| `FULL_FILE` | `data/results/agreement/binary.parquet` (cel zgodności), a dopóki go nie ma — starsze `binary_main.parquet` albo `binary_full.parquet` (podział train/test, `fold = 0`). Analiza jest na poziomie próbek i wczytuje plik w całości, więc przy pięciu seedach pracuje się na pliku testowym (`TEST_SEEDS`). Las z wagami (`class_weight`) jest odfiltrowany; przy `n_repeats = 1` wykresy czasu pokazują pojedyncze pomiary (komunikat) |
 | `TEST_FILE` | `data/results/binary_test.parquet` — mały plik do szybkich analiz |
 | `RESULTS_FILE` | który plik analizować (domyślnie `TEST_FILE`) |
 | `TEST_SEEDS`, `REBUILD_TEST` | seedy pliku testowego (domyślnie `[1]`: przy walidacji krzyżowej wszystkie foldy seeda, czyli całe przejście) i wymuszenie jego odbudowy |

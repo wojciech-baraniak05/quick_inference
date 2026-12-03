@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 from analysis.metrics import compute_metrics
 from analysis.tradeoff import at_agreement
-from benchmark import load_config, read_results, run_columns
+from benchmark import iter_runs, load_config, read_identity, run_columns
 from benchmark.paths import DATA_DIR
 
 # kolumny jakości zależą od zadania; summary() pokazuje te, które są w wynikach
@@ -97,10 +97,11 @@ def print_at_agreement(m: pd.DataFrame, targets: Sequence[float],
 
 
 def main(path: str | Path, targets: Sequence[float] = ()) -> None:
-    raw = read_results(path)
-    m = compute_metrics(raw)
-    by = group_columns(raw)
-    print(f"{path}: {len(raw)} rows, {raw.groupby(run_columns(raw), dropna=False).ngroups} runs")
+    # plik czytany przebieg po przebiegu: w pamięci jeden przebieg z tablicami naraz
+    ids = read_identity(path)
+    m = pd.concat([compute_metrics(run) for run in iter_runs(path)], ignore_index=True)
+    by = group_columns(ids)
+    print(f"{path}: {len(ids)} rows, {ids.groupby(run_columns(ids), dropna=False).ngroups} runs")
     summary(m, by)
     print()
     check_pi(m, by)

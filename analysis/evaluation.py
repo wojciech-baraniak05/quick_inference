@@ -18,14 +18,18 @@ metryk). Gdy pliku jej nie ma (starsze wyniki; do 2026-11-28 także scenariusz o
 liczona jest z twardych predykcji (wynik 0/1 dla klasy): AP = R * P + (1 - R) * częstość klasy. Kolumna ap_source
 mówi, które źródło użyto; avg_precision_hard jest zawsze."""
 import zlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 from analysis.metrics import REF_FULL, REF_FULL_REG, REF_RF
 from analysis.tradeoff import families
-from benchmark import ARRAY_COLS, INDEX_COLS, proba_matrix, read_results, run_columns
+from benchmark import (ARRAY_COLS, INDEX_COLS, PROBA_COLS, iter_runs, proba_matrix,
+                       read_identity, read_results, run_columns)
+from benchmark.storage import LEGACY_NAMES, is_run_column
 from benchmark.paths import ROOT
 
 REFS = (REF_RF, REF_FULL, REF_FULL_REG)
@@ -58,36 +62,92 @@ def full_ref(task: str) -> str:
 def load_results(paths: Iterable[str | Path]) -> pd.DataFrame:
     """Pliki wyników złączone w jedną tabelę z kolumnami group (binary / multiclass /
     regression) i ds (zbiór, z ustawieniami, jeśli w pliku są dwa warianty tego samego
-    zbioru, np. dwa max_depth)."""
+    zbioru, np. dwa max_depth). Wczytuje całe pliki: dla dużych plików load_metrics."""
     frames = [read_results(p) for p in paths]
     if not frames:
         raise ValueError("load_results: no result files")
     raw = pd.concat(frames, ignore_index=True)
-    # pliki sprzed walidacji krzyżowej (bez folds / fold): jeden podział train/test na seed
+    return prepare(raw, varying_settings(raw))
+
+
+def prepare(raw: pd.DataFrame, varying: Sequence[str]) -> pd.DataFrame:
+    """Kolumny folds / fold (pliki sprzed walidacji krzyżowej: 0), group i ds."""
+    raw = raw.copy()
     for c in ("folds", "fold"):
         raw[c] = (raw[c] if c in raw else pd.Series(np.nan, index=raw.index)).fillna(0)
         raw[c] = raw[c].astype(int)
     raw["group"] = np.where(raw["task"] == "regression", "regression",
                             np.where(raw["l"] == 2, "binary", "multiclass"))
-    raw["ds"] = dataset_labels(raw)
+    raw["ds"] = dataset_labels(raw, varying)
     return raw
 
 
-def dataset_labels(raw: pd.DataFrame) -> pd.Series:
+# ustawienia, które nie tworzą osobnego zbioru: powtórzenia (seed, fold), liczby próbek (różnią
+# się o 1 między foldami), train_set (dzieli metody, a nie zbiory)
+LABEL_SKIP = {"dataset", "seed", "fold", "task", "l", "train_set", "n_train", "n_test",
+              "n_online", "group", "ds"}
+# ustawienia lasu, których wartość domyślna to brak (null): zbiór z wartością domyślną zostaje
+# pod swoją nazwą, a wariant dostaje dopisek (np. "imbalanced class_weight=balanced")
+VARIANT_COLS = ("class_weight",)
+
+
+def varying_settings(raw: pd.DataFrame) -> list[str]:
+    """Kolumny przebiegu (poza LABEL_SKIP), które zmieniają się w obrębie któregoś zbioru."""
+    return [c for c in run_columns(raw) if c not in LABEL_SKIP
+            and raw.groupby(["task", "dataset"])[c].nunique(dropna=False).max() > 1]
+
+
+def dataset_labels(raw: pd.DataFrame, varying: Sequence[str] | None = None) -> pd.Series:
     """Nazwa zbioru, a gdy w obrębie zbioru zmienia się ustawienie przebiegu (poza seedem,
     foldem, liczbami próbek, które różnią się o 1 między foldami, i train_set, który dzieli
-    metody, a nie zbiory), z dopiskiem tego ustawienia."""
-    skip = {"dataset", "seed", "fold", "task", "l", "train_set", "n_train", "n_test",
-            "n_online", "group", "ds"}
-    varying = [c for c in run_columns(raw) if c not in skip
-               and raw.groupby(["task", "dataset"])[c].nunique(dropna=False).max() > 1]
+    metody, a nie zbiory), z dopiskiem tego ustawienia. Kolumny VARIANT_COLS dopisuje się
+    tylko przy wartości innej niż domyślna. varying: kolumny do dopisania (domyślnie
+    varying_settings(raw)); przy czytaniu pliku po kawałkach liczone dla całego pliku."""
+    varying = varying_settings(raw) if varying is None else varying
     label = raw["dataset"].astype(str)
     for c in varying:
-        label = label + f" {c}=" + raw[c].astype(str)
+        if c not in raw:
+            continue
+        suffix = f" {c}=" + raw[c].astype(str)
+        label = label + (suffix.where(raw[c].notna(), "") if c in VARIANT_COLS else suffix)
     return label
 
 
+def default_variant(m: pd.DataFrame) -> pd.Series:
+    """Maska wierszy lasu w wariancie domyślnym (VARIANT_COLS puste). Testy między zbiorami
+    biorą tylko je: wariant tego samego zbioru nie jest niezależną jednostką."""
+    mask = pd.Series(True, index=m.index)
+    for c in VARIANT_COLS:
+        if c in m:
+            mask &= m[c].isna()
+    return mask
+
+
 CALIB_COLS = ("calib_member", "calib_status", "calib_val_agree")    # kolumny calibrate()
+
+
+FamilyLabels = Mapping[tuple[object, object, object], str | None]
+
+
+def family_labels(raw: pd.DataFrame) -> dict[tuple[object, object, object], str | None]:
+    """Rodzina (tradeoff.families) dla każdej trójki (method, method_type, params) z raw.
+    Przy czytaniu pliku po kawałkach liczona raz dla całego pliku: numeracja nazw rodzin
+    (~2, ~3) zależy od kolejności, więc w kawałkach mogłaby wyjść inna."""
+    fam = families(raw)
+    return dict(zip(zip(raw["method"], _col(raw, "method_type"), _col(raw, "params")), fam))
+
+
+def _col(df: pd.DataFrame, c: str) -> pd.Series:
+    return df[c] if c in df else pd.Series(None, index=df.index, dtype=object)
+
+
+def _families(raw: pd.DataFrame, labels: FamilyLabels | None) -> pd.Series:
+    if labels is None:
+        return families(raw)
+    keys = list(zip(raw["method"], _col(raw, "method_type"), _col(raw, "params")))
+    if not all(k in labels for k in keys):        # np. rodziny po kalibracji ("IB@0.98")
+        return families(raw)
+    return pd.Series([labels[k] for k in keys], index=raw.index, dtype=object)
 
 
 def _run_cols(raw: pd.DataFrame) -> list[str]:
@@ -222,7 +282,9 @@ def class_info(raw: pd.DataFrame) -> dict[str, tuple[np.ndarray, int | None]]:
     return info
 
 
-def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.DataFrame:
+def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0,
+                info: Mapping[str, tuple[np.ndarray, int | None]] | None = None,
+                fam_labels: FamilyLabels | None = None) -> pd.DataFrame:
     """Metryki WF-05 i WF-06 dla każdego wiersza pliku wyników.
 
     Kolumny: klucz (group, ds, dataset, seed, mode, method, family, pi, T), jakość według
@@ -230,10 +292,13 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
     rf_sklearn), n, n_agree, b / c (próbki, na których rację ma tylko metoda / tylko pełny
     zespół: dane do McNemara), koszt. Gdy przy val_size > 0 są dwa lasy (train_set),
     metody porównuje się z odniesieniem z ich lasu, a w tabeli zostaje jeden wiersz
-    odniesienia (las "train")."""
-    info = class_info(raw)
+    odniesienia (las "train").
+
+    info i fam_labels: klasy zbiorów (class_info) i rodziny metod (family_labels) policzone
+    dla całego pliku, gdy raw to tylko jego część (load_metrics); domyślnie z raw."""
+    info = {**class_info(raw), **(info or {})}
     run_cols = _run_cols(raw)
-    family = families(raw)
+    family = _families(raw, fam_labels)
     rows = []
     for _, g in raw.groupby([*run_cols, "mode"], sort=False, dropna=False):
         task = g["task"].iloc[0]
@@ -256,7 +321,9 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
                    "test_size": r.get("test_size"),
                    "mode": r["mode"], "method": name, "family": family.loc[i],
                    "pi": r.get("pi"), "T": int(r["T"]), "n": len(y),
-                   "train_set": r.get("train_set", "train")}
+                   "train_set": r.get("train_set", "train"),
+                   "n_repeats": r.get("n_repeats"),
+                   **{c: r[c] for c in VARIANT_COLS if c in r.index}}
             if task == "regression":
                 row.update(regression_quality(y_true, y))
             else:
@@ -295,8 +362,12 @@ def run_metrics(raw: pd.DataFrame, eps: float = 0.01, atol: float = 0.0) -> pd.D
                 if c in r.index:
                     row[c] = r[c]
             rows.append(row)
-    m = pd.DataFrame(rows)
-    # przy dwóch lasach odniesienia są w obu; zostaje las uczony na całej części uczącej
+    return drop_duplicate_refs(pd.DataFrame(rows))
+
+
+def drop_duplicate_refs(m: pd.DataFrame) -> pd.DataFrame:
+    """Przy dwóch lasach (train_set) odniesienia są w obu; zostaje las uczony na całej części
+    uczącej."""
     if m["train_set"].nunique() > 1:
         dup = m.duplicated(["ds", "seed", "fold", "mode", "method"], keep=False)
         m = m[~dup | (m["train_set"] == "train")]
@@ -344,7 +415,7 @@ def split_mask(n: int, seed: int, dataset: str, val_frac: float, fold: int = 0) 
 
 
 def calibrate(raw: pd.DataFrame, target: float, eps: float = 0.01, atol: float = 0.0,
-              val_frac: float = 0.5) -> pd.DataFrame:
+              val_frac: float = 0.5, fam_labels: FamilyLabels | None = None) -> pd.DataFrame:
     """Kalibracja progów metod progowych do wymaganej zgodności target (warunek WF-07).
 
     Rodzina metody to ta sama metoda (typ i parametry) dla różnych pi albo k
@@ -363,7 +434,7 @@ def calibrate(raw: pd.DataFrame, target: float, eps: float = 0.01, atol: float =
     if not 0 < val_frac < 1:
         raise ValueError(f"calibrate: val_frac must be in (0, 1), got {val_frac}")
     run_cols = _run_cols(raw)
-    family = families(raw)
+    family = _families(raw, fam_labels)
     out = []
     for _, run in raw.groupby(run_cols, sort=False, dropna=False):
         batch = run[run["mode"] == "batch"]
@@ -418,6 +489,66 @@ def calibrate(raw: pd.DataFrame, target: float, eps: float = 0.01, atol: float =
             row["calib_val_agree"] = val_agree
             out.append(row)
     return pd.DataFrame(out).reset_index(drop=True)
+
+
+# --------------------------------------------------------------------------------------
+# metryki z plików czytanych przebieg po przebiegu
+# --------------------------------------------------------------------------------------
+class Metrics(NamedTuple):
+    """Wynik load_metrics: metryki przebiegów (run_metrics) i, przy target, wiersze kalibracji
+    bez tablic (calibrate) oraz metryki skalibrowanych metod."""
+    m: pd.DataFrame
+    cal: pd.DataFrame | None = None
+    m_cal: pd.DataFrame | None = None
+
+
+def load_metrics(paths: Iterable[str | Path], eps: float = 0.01, atol: float = 0.0,
+                 target: float | None = None, val_frac: float = 0.5) -> Metrics:
+    """run_metrics (i przy target calibrate + run_metrics) plików wyników liczone przebieg po
+    przebiegu (iter_runs): w pamięci jest jeden przebieg z tablicami naraz i małe tabele
+    metryk, więc rozmiar pliku nie ogranicza analizy. Wynik jest taki sam jak run_metrics
+    (calibrate) na load_results: ustawienia zbiorów (ds), klasy zbiorów i rodziny metod
+    liczone są najpierw dla całych plików z kolumn bez tablic i odpowiedzi odniesień.
+
+    Jedna różnica przy target: klasa pozytywna zbioru binarnego (najrzadsza) jest liczona
+    z całych zbiorów testowych, a nie z części ewaluacyjnych po kalibracji. Różni się tylko
+    w zbiorach prawie zrównoważonych, gdzie wybór najrzadszej klasy jest i tak przypadkowy."""
+    paths = [Path(p) for p in paths]
+    if not paths:
+        raise ValueError("load_metrics: no result files")
+    ids = pd.concat([read_identity(p, ["method_type", "params"]) for p in paths],
+                    ignore_index=True)
+    varying = varying_settings(ids)
+    fam = family_labels(ids)
+    # klasy zbiorów: y_true i y_pred odniesień (jeden-dwa wiersze na przebieg)
+    refs = [pd.read_parquet(p, columns=[c for c in pq.read_schema(p).names
+                                        if is_run_column(LEGACY_NAMES.get(c, c))
+                                        or c in ("mode", "method")]
+                            + ["y_true", "y_pred"],
+                            filters=[("mode", "==", "batch"),
+                                     ("method", "in", [REF_FULL, REF_RF])])
+            .rename(columns=LEGACY_NAMES) for p in paths]
+    refs = prepare(pd.concat(refs, ignore_index=True), varying)
+    info = class_info(refs[refs["group"] != "regression"]) if len(refs) else {}
+    parts, cal_parts, mcal_parts = [], [], []
+    drop = [*ARRAY_COLS, *INDEX_COLS, *PROBA_COLS]
+    for p in paths:
+        for run in iter_runs(p):
+            run = prepare(run, varying)
+            parts.append(run_metrics(run, eps, atol, info, fam))
+            if target is not None:
+                c = calibrate(run, target, eps, atol, val_frac, fam)
+                mcal_parts.append(run_metrics(c, eps, atol, info))
+                cal_parts.append(c.drop(columns=[x for x in drop if x in c]))
+    m = drop_duplicate_refs(pd.concat(parts, ignore_index=True))
+    if target is None:
+        return Metrics(m)
+    cal = pd.concat(cal_parts, ignore_index=True)
+    m_cal = drop_duplicate_refs(pd.concat(mcal_parts, ignore_index=True))
+    # rodziny skalibrowanych metod ("<rodzina>@target") z całej tabeli kalibracji
+    m_cal["family"] = m_cal["method"].map(dict(zip(cal["method"], families(cal))))
+    return Metrics(m, cal, m_cal)
+
 
 
 # --------------------------------------------------------------------------------------

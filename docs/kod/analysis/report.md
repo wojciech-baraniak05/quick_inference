@@ -14,11 +14,13 @@ zapisane w katalogu wyników. Metryki liczy [[evaluation]], testy [[stat_tests]]
 python -m analysis.report
 ```
 ```powershell
-python -m analysis.report data/results/binary_main.parquet data/results/regression_main.parquet --target 0.98 --alpha 0.05 --eps 0.01
+python -m analysis.report data/results/agreement/binary.parquet data/results/agreement/regression.parquet --target 0.98 --alpha 0.05 --eps 0.01
 ```
 
-Bez plików: te z `data/results/{binary,multiclass,regression}_main.parquet`, które
-istnieją (configi `configs/*_config_main.toml`); bez żadnego kończy się komunikatem.
+Bez plików: te z `data/results/agreement/{binary,multiclass,regression}.parquet`, które
+istnieją (configi `configs/agreement/<zadanie>/all.toml`); bez żadnego kończy się
+komunikatem. Pliki czytane są przebieg po przebiegu ([[evaluation#load_metrics]]), więc ich
+rozmiar nie ogranicza pamięci.
 Zbiory klasyfikacyjne i regresyjne mogą być w jednym wywołaniu (kilka plików); grupa
 zbioru wynika z `task` i `l`. Starsze pliki (podział train/test, bez `fold`) też działają.
 
@@ -55,7 +57,17 @@ zbioru wynika z `task` i `l`. Starsze pliki (podział train/test, bez `fold`) te
   klasach) wypadają z Friedmana z komunikatem;
 - metryki testów między zbiorami: `speedup_vs_full` (`--speed-mode`, log-iloraz)
   i `balanced_accuracy` / `r2` (batch) — z kontrolą; `agree_full` (batch) — bez kontroli,
-  bo dla niej to zawsze 1.
+  bo dla niej to zawsze 1;
+- **bez powtórzeń pomiaru** (`n_repeats = 1` we wszystkich wierszach grupy, configi
+  `configs/agreement/`): pojedynczy pomiar czasu to szum, więc raport pomija `time_s`,
+  `ms_per_sample`, `speedup_*` (tabele kosztu, tabela zbiorcza, `overhead`) z notatką,
+  a kosztem jest `trees_frac`: w testach między zbiorami zamiast `speedup_vs_full`
+  (mniejsza = lepsza, log-iloraz, bez kontroli — dla niej zawsze 1), na wykresie
+  kompromisu `tree_speedup = 1 / trees_frac`;
+- **warianty lasu** (`class_weight`, [[Konfiguracja#Zasady]]): zbiór z lasem z wagami ma
+  w `ds` dopisek (`imbalanced class_weight=balanced`) i jest w tabelach opisowych, ale testy
+  między zbiorami i w obrębie zbioru biorą tylko las bez wag (wariant tego samego zbioru nie
+  jest niezależną jednostką). Porównanie wariantów: tabela `class_weight_variants`.
 
 ## Pliki wyniku
 | Plik | Zawartość |
@@ -75,7 +87,8 @@ zbioru wynika z `task` i `l`. Starsze pliki (podział train/test, bez `fold`) te
 | `tost_<zadanie>.csv`, `tost_<zadanie>_<metryka>_by_dataset.csv` | TOST łącznie i per zbiór |
 | `wilcoxon_control_<zadanie>.csv`, `wilcoxon_pairs_<zadanie>.csv` | Wilcoxon z kontrolą (test główny) i wszystkich par |
 | `friedman_*`, `posthoc_control_*`, `nemenyi_*` `.csv` | Friedman (χ², F, CD), post-hoc z kontrolą i Nemenyi: statystyki, p (po korekcie), `reject_H0` |
-| `cd_*.png`, `tradeoff_*.png` | diagramy różnic krytycznych, przyspieszenie vs zgodność |
+| `class_weight_variants.csv` | wariant lasu − las bez wag tego samego zbioru w parach przebiegów (seed, fold, las, metoda; batch): mediana i IQR różnicy oraz udział par z różnicą > 0 dla `balanced_accuracy` / `r2`, `agree_full`, `agree_full_minclass`, `trees_frac` |
+| `cd_*.png`, `tradeoff_*.png` | diagramy różnic krytycznych, przyspieszenie (bez powtórzeń pomiaru: `1 / trees_frac`) vs zgodność |
 
 Tabele `.tex` używają `booktabs` i `\resizebox` (`graphicx`).
 
@@ -93,6 +106,8 @@ Tabele `.tex` używają `booktabs` i `\resizebox` (`graphicx`).
   zwraca obiekt `Report`;
 - `descriptive` — WF-05 / WF-06 dla jednej grupy, `statistics` — WF-07 dla jednego zadania
   (`test_metrics` wybiera metryki testów między zbiorami i czy z kontrolą);
+- `is_timed(m)` — czy czasy pochodzą z powtórzonych pomiarów (`n_repeats > 1`);
+- `variant_table` — tabela `class_weight_variants`;
 - `Report.table(name, df, title, md=, latex=)` — CSV, blok w `report.md`, opcjonalnie
   `.md` i `.tex`;
 - `to_markdown`, `to_latex` — formatowanie bez dodatkowych zależności (`tabulate`, `jinja2`);

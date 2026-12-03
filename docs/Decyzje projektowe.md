@@ -159,7 +159,7 @@ argument `out_dir`, bo to funkcja, nie metoda. Nowy argument konstruktora trafi�
 dla starych przebiegów.
 
 Wyniki przed i po zmianie są identyczne (poza czasami, datą i wersją kodu) dla
-`configs/{binary,multiclass,regression}_config_simple.toml`.
+`configs/{binary,multiclass,regression}_config_simple.toml` (dziś `configs/check/`).
 
 ## Protokół badań: zbiory, podziały, testy
 
@@ -222,6 +222,64 @@ nakładają, nie są niezależne; wariancja średniej to s²(1/J + n_test/n_trai
 z OpenML, grupowa walidacja krzyżowa (po pacjencie w `ct_slices`, po czasie w
 `eeg_eye_state`): wyciek między foldami wpływa na jakość lasu, ale nie na zgodność metody
 z pełnym lasem, którą badamy.
+
+## Cele: zgodność i czas
+
+**Dwa cele, osobne configi** (2026-12-03). `configs/` miał 12 plików (`main`, `ablation`,
+`params`, `simple` × 3 zadania), wszystkie z pomiarem czasu (`n_repeats` 3–4, `batch`
+i `online`), także tam, gdzie pytaniem była zgodność: `ablation` i `params` (37–77 metod)
+płaciły 3–4× za czasy, których nikt nie czytał. Zgodność i liczba drzew nie zależą od
+powtórzeń ani od obciążenia komputera, czas — tak. Dlatego `configs/agreement/` liczy
+wszystkie warianty metod raz (`n_repeats = 1`, tylko `batch`; trzy zadania mogą liczyć się
+równolegle), a `configs/time/` (na razie pusty) dostanie pomiar czasu z jego zasadami (jedna
+sesja, powtórzenia, `online`). Szybkie sprawdzenia przeszły do `configs/check/`.
+
+**Siatka metod: jeden czynnik naraz.** Pełny iloczyn opcji (`pi` × kolejność × kalibracja ×
+`multiclass` × opcje rodziny) to setki metod na zadanie. Siatka: wariant domyślny każdej
+rodziny dla `pi` 0,95 i 0,98 (dwa punkty krzywej koszt – zgodność i test gwarancji przy
+dwóch `pi`; od 2026-12-03 tylko te dwa poziomy, z wyboru, bez 0,99 i 0,995) i każda
+niedomyślna wartość każdej opcji osobno przy `pi = 0.98`. Dotyczy to też `pi_glee` (wariant
+`_pg95`). MARGIN zamiast `pi` ma `k` −1 / 0 / 1 / 2. Obejmuje wszystko z dawnych `main`, `ablation` i `params`. Opcje,
+których nie ma w domyślnej nazwie metody (`n_prior`, `smooth`, `min_votes`, `fpc`,
+`one_sided`, `n_calib`, `pi_glee`, `t_min`), dostają `name` z przyrostkiem (`_np1000`,
+`_sm0`, `_mv5`, `_nofpc`, `_2s`, `_nc1000`, `_pg95`, `_tmin10`). Wychodzi 65 / 73 / 39 bloków
+(binarne / wieloklasowe / regresja) + `rf_sklearn`.
+
+**Pięć seedów.** Wahanie `agree_full` między lasami (odchylenie standardowe po 10 seedach,
+`binary_full` / `regression_full`, 3 seedy `multiclass_params`; mediana / 90. percentyl po
+zbiorach): binarne 0,0015 / 0,006, wieloklasowe 0,002 / 0,0075, regresja 0,0067 / 0,014. To
+więcej niż błąd dwumianowy zbioru testowego (~0,001), więc o precyzji decydują seedy, nie
+liczba próbek. Różnice dwóch metod na tym samym lesie nie wahają się mniej (binarne 0,0019,
+regresja 0,0049). Cel: średnia zgodność zbioru z dokładnością ±0,25 pp przy 95%, żeby
+naruszenie gwarancji `agree_full >= pi` o 0,5 pp było widoczne (cel ustalony przy siatce
+z `pi` do 0,995, gdzie to połowa odstępu 0,99–0,995), czyli k = (1,96·σ / 0,0025)² / 5 seedów przy 5 foldach:
+binarne 4,4 (90. percentyl), wieloklasowe 6,9 (90. percentyl), regresja 5,5 (mediana; dla
+90. percentyla 24, poza zasięgiem). Wybrane k = 5 dla wszystkich zadań.
+
+**Odczyt i scalanie strumieniowe.** Przy ~75 metodach (z lasem bez zbioru walidacyjnego)
+i ~1,5 mln wierszy testowych na seed (z wariantami lasu) plik binarny ma ~120 mln predykcji
+na seed; w pandas to ~28 B na predykcję, czyli ~3,3 GB na seed, ~17 GB przy pięciu seedach,
+a dawne scalanie (`pd.concat` pliku i części) chwilowo podwajało
+to przy 31 GB RAM. Dlatego `store_runs` czyta z pliku i części tylko kolumny tożsamości,
+a wiersze przepisuje przebieg po przebiegu (`ParquetWriter`, przebieg = grupa wierszy),
+a analiza ([[evaluation#load_metrics]], [[summary]]) liczy metryki przebieg po przebiegu
+([[storage#iter_runs]]). Pomiar: scalenie do pliku 30 i 60 przebiegów po 80 metod × 40 000
+próbek — szczyt pamięci 0,74 i 0,81 GB (pełny odczyt pierwszego: 5,6 GB). Wyniki raportu
+i podsumowania są identyczne jak przy pełnym odczycie, z jednym wyjątkiem przy `--target`:
+klasa pozytywna zbioru binarnego (najrzadsza) jest liczona z całych zbiorów testowych, a nie
+z części ewaluacyjnych po kalibracji; różni się tylko w zbiorach prawie zrównoważonych, gdzie
+wybór najrzadszej klasy jest przypadkowy.
+
+**Warianty lasu (`class_weight`).** Wagi klas są parametrem lasu, nie metody: zmieniają las,
+na którym działają wszystkie metody i odniesienie. Żeby porównać ten sam zbiór z wagami i bez,
+lista wartości w `[forest.per_dataset.<zbiór>]` trenuje osobny las dla każdej na tym samym
+podziale i z tym samym seedem (porównanie w parach). `class_weight` jest kolumną przebiegu
+(inaczej las z wagami zastąpiłby wiersze lasu bez wag), a brak wag zapisuje się jako pusta
+wartość, jak w plikach sprzed tej kolumny, więc `--resume` dalej je rozpoznaje. Testy między
+zbiorami liczą tylko las bez wag: wariant tego samego zbioru nie jest niezależną jednostką.
+`agree_full` porównuje metodę z pełnym głosowaniem jej własnego lasu, więc różnica wariantów
+mówi, czy wczesne zatrzymanie zachowuje się inaczej na lesie z wagami (więcej drzew, inna
+zgodność na klasie rzadkiej), a jakość względem `y_true` porównuje się wprost.
 
 ## Testy biblioteki
 

@@ -9,4 +9,5 @@ from .methods import TRAIN_SETS, TrainSet, build_methods, methods_for_forest, us
 from .modes import SUPPORTED_MODES, Mode, check_modes
 from .storage import (ARRAY_COLS, COLUMNS, FORMAT_VERSION, INDEX_COLS, METHOD_COLS, PROBA_COLS,
                       PROVENANCE_COLS, RUN_COLS, TIME_COLS, BenchmarkSuite, StoredRuns,
-                      code_version, proba_matrix, read_results, run_columns, store_runs)
+                      code_version, iter_runs, proba_matrix, read_identity, read_results,
+                      run_columns, store_runs)

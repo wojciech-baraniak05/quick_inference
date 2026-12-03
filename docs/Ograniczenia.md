@@ -35,8 +35,9 @@ aliases: [Pułapki]
 
 3. **Duże zbiory.** Zbiory rzeczywiste są przycinane do 100 000 wierszy przy pobieraniu
    ([[Zbiory danych]]; SUSY ma ich 5 mln), syntetyczne `*_large` mają po 500 000.
-   Przy 2 × 5 walidacji krzyżowej każdy zbiór to 10 lasów, a każda próbka jest w teście
-   dwa razy, więc pełny `*_config_main.toml` liczy się wiele godzin. Nowy zbiór najpierw
+   Przy 5 × 5 walidacji krzyżowej celu zgodności każdy zbiór to 25 lasów (z `val_size`
+   i wariantami `class_weight` więcej), a każda próbka jest w teście pięć razy, więc pełny
+   `configs/agreement/<zadanie>/all.toml` liczy się wiele godzin. Nowy zbiór najpierw
    sprawdź z jednym seedem.
 
 4. **Pomiar czasu jest zaszumiony.** Czas to mediana z `n_repeats` pomiarów (w domyślnym
