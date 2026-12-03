@@ -27,7 +27,7 @@ def group_columns(raw) -> list[str]
 `["dataset", *varying]`, gdzie `varying` to kolumny przebiegu (poza `REPEAT_COLS`:
 `dataset`, `seed`, `fold`, `n_test`, `n_train`, `n_online` — liczby próbek różnią się o 1
 między foldami), które **zmieniają się w obrębie jakiegoś zbioru** (np. dwa `max_depth`,
-dwa `forest_data`). Dzięki temu przebiegi o różnych ustawieniach nie są uśredniane razem;
+dwa `train_set`). Dzięki temu przebiegi o różnych ustawieniach nie są uśredniane razem;
 uśrednia się tylko po powtórzeniach (`seed`, `fold`).
 
 ## aggregate

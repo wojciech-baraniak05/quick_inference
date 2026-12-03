@@ -1,3 +1,26 @@
+# Changes: a readable benchmark package and results format 2 (2026-12-03)
+
+The `benchmark/` modules are renamed by role, and the results file gets a fixed column layout
+with a format version. **Breaking change for results files:** the benchmark refuses to
+write into a file of another format (use a new `out_file`). `analysis/` still reads both
+formats. Raw outputs (`y_pred`, `n_used`, `y_proba`, `test_idx`) are bit-identical to before.
+
+- Modules: `runner.py` -> `measure.py` (`ForestMethods`, `Benchmark`); `suite.py` is merged
+  into `storage.py` (format, writing and reading of the results file in one place); the
+  scenarios (`Mode`, `check_modes`) move to `modes.py`, so `config.py` no longer imports the
+  measuring layer; `run.Runner` -> `run.BenchmarkRun`; `ForestData` -> `TrainSet`.
+- `run.py`: the forest data is a `TrainData` named tuple and a split is a `Split`
+  dataclass instead of positional tuples; `run_metadata` builds the run columns in one
+  place; `run_forest` takes 4 arguments instead of 9; `plan_forests` returns only the
+  forests.
+- Results format 2: columns in a fixed order (run identity -> method -> `time_s` -> arrays
+  -> provenance, `storage.COLUMNS`); `forest_data` -> `train_set`; `date` -> `finished_at`,
+  now set when the measurement ends (it used to be set before it); the `n_trees` column is
+  dropped (always equal to `T`); `qi_format = 2` in the Parquet metadata.
+  `storage.read_results` reads any format and maps the old names.
+- Removed: `storage.parse_params` / `expand_params` and the default methods of
+  `ForestMethods` (both unused), and `_warn_new_columns` (replaced by the format check).
+
 # Changes: a slimmer test suite (2026-12-02)
 
 The library test suite was too large to maintain, so it was reduced to the most important

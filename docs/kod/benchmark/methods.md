@@ -15,7 +15,7 @@ były w `registry.py` biblioteki; to reguły benchmarku, więc zostały poza ni�
 
 | Nazwa | Rola |
 |---|---|
-| `ForestData`, `FOREST_DATA` | `"train"` / `"train_no_val"` — na czym uczono las |
+| `TrainSet`, `TRAIN_SETS` | `"train"` / `"train_no_val"` — na czym uczono las (kolumna `train_set`; do 2026-12-03 `ForestData` i kolumna `forest_data`) |
 | `REFERENCE_TYPES` | `SklearnRF, SklearnRFReg, FullVoting, FullAveraging` — odniesienia potrzebne przy każdym lesie |
 
 ## Funkcje
@@ -43,7 +43,7 @@ def uses_val(method) -> bool
 
 ### methods_for_forest
 ```python
-def methods_for_forest(methods, forest_data: ForestData) -> list[InferenceMethod]
+def methods_for_forest(methods, train_set: TrainSet) -> list[InferenceMethod]
 ```
 Filtruje metody dla lasu:
 - `"train"` → wszystkie poza `calib = "val"`,
@@ -51,7 +51,7 @@ Filtruje metody dla lasu:
 - odniesienia (`REFERENCE_TYPES`) → do obu, żeby `agree_full` i `speedup_vs_full` były
   liczone względem lasu, którego metoda faktycznie używa.
 
-Nieznane `forest_data` → `ValueError`. Zobacz [[run#Wybór lasów]].
+Nieznane `train_set` → `ValueError`. Zobacz [[run#Wybór lasów]].
 
 ## Szczegóły implementacji
 

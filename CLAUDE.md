@@ -63,12 +63,15 @@ The layers are strictly separated:
   `self.voters` in `fit`). New methods are registered in `METHOD_TYPES` in `registry.py`;
   a `[[methods]]` block in the TOML maps to constructor kwargs (`build_method`). The
   library imports nothing from `benchmark/`.
-- **`benchmark`**: how to measure. The measuring part (`runner.py`,
-  `suite.py`, `storage.py`, `data.py`) doesn't know about the config or metrics.
-  `ForestMethods` (in `runner.py`) fits methods to one forest and `run()` returns a
-  stateless `ModeResult`; `Benchmark` runs the `batch`/`online` scenarios and keeps the
-  results; `BenchmarkSuite`/`storage` write the **raw** predictions, `n_used` and times to
-  one Parquet file (part files in `<out_file>.parts/` are merged once in `save()`).
+- **`benchmark`**: how to measure. The measuring part (`measure.py`, `storage.py`,
+  `data.py`, `modes.py`) doesn't know about the config or metrics.
+  `ForestMethods` (in `measure.py`) fits methods to one forest and `run()` returns a
+  stateless `ModeResult`; `Benchmark` runs the `batch`/`online` scenarios (`modes.py`) and
+  keeps the results. `storage.py` owns everything about the results file: the column
+  groups and order (`COLUMNS`), the format version (`qi_format` in the Parquet metadata;
+  writing into a file of another format raises), `BenchmarkSuite` (part files in
+  `<out_file>.parts/`, merged once in `save()`), `store_runs`, and `read_results` (reads any
+  format and maps old column names; analysis reads through it).
   `benchmark/methods.py` holds the config-dependent part of method building
   (`build_methods`, `rf_sklearn` via `sklearn_soft_voting`, `methods_for_forest`).
 - **`analysis/`** (repo root, not installed; a package with absolute imports,
@@ -79,7 +82,8 @@ The layers are strictly separated:
   fields like `cfg.folds`) reads and validates a TOML file; nothing happens at import time.
   Only `benchmark/run.py` uses it. `run.py` (`python -m benchmark`) is the
   loop: dataset → seed → fold → forest(s) → fresh method instances → benchmark → save
-  (`Runner.run_dataset` → `run_forest`). It builds the methods once up front just to fail
+  (`BenchmarkRun.run_dataset` → `run_forest`, with a `Split` per (seed, fold) and a
+  `TrainData` per forest). It builds the methods once up front just to fail
   fast on config errors, and skips a method with a warning when `fit` fails (e.g. a
   missing IB threshold table for 4+ classes) instead of aborting.
 - **`benchmark/paths.py`**: all data directories, as absolute paths from the repo root.
@@ -106,7 +110,7 @@ Things that aren't obvious from a single file:
   The `.npz` key `prog` is a deliberate Polish leftover.
 - Run identity: a `(dataset, seed, fold)` run is fully reproducible from the seed. Rows
   with the same settings, scenario and method replace stored rows; `config`, `git_rev`,
-  `test_idx` and `y_proba` are not part of the identity. `--resume` relies on this.
+  `finished_at`, `test_idx` and `y_proba` are not part of the identity. `--resume` relies on this.
 - Use an odd number of trees for binary tasks (ties: `full_voting` picks the lower index,
   IB/HYPER count a tie as a leader loss).
 - Tests cover only the `quick_inference` library (`benchmark/`, `analysis/`,

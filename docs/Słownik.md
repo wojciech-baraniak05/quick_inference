@@ -73,6 +73,6 @@ Zdefiniowane w [[base]].
 - **Fold** — jedna z `folds` części walidacji krzyżowej; `fold = 0` także przy podziale
   train/test — [[Konfiguracja#Podział danych: seeds i folds]].
 - **Scenariusz (`mode`)** — `batch` (cały `X_test` naraz) albo `online` (próbka po próbce,
-  pierwsze `n_online` próbek) — [[runner#Scenariusze]].
-- **`forest_data`** — na czym uczono las: `train` (cała część ucząca) albo `train_no_val`
+  pierwsze `n_online` próbek) — [[modes#Scenariusze]].
+- **`train_set`** — na czym uczono las: `train` (cała część ucząca) albo `train_no_val`
   (bez zbioru walidacyjnego) — [[run#Wybór lasów]].

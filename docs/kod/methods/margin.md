@@ -234,7 +234,7 @@ próbkę głosowały (ok. 37% lasu), a nie przez `N`.
 `MarginEarlyStop(calib="val")` kalibruje się zamiast tego na zbiorze walidacyjnym
 (`val_predictions`, [[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]), bliżej artykułu: głosują wszystkie drzewa, `pred` nie ma
 wartości `-1`, a margines jest dzielony przez `T`. Zbiór testowy też zostaje cały, bo
-zbiór walidacyjny pochodzi z danych uczących ([[runner#ForestMethods — metody jednego lasu|runner: ForestMethods — metody jednego lasu]]). Nazwa: `MARGIN_k0_val`.
+zbiór walidacyjny pochodzi z danych uczących ([[measure#ForestMethods — metody jednego lasu|measure: ForestMethods — metody jednego lasu]]). Nazwa: `MARGIN_k0_val`.
 
 Funkcja zwraca `(pred, y)`:
 

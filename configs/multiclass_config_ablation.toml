@@ -26,7 +26,7 @@ modes = ["batch", "online"]
 seeds = [1, 2]
 folds = 5
 # zbiór walidacyjny dla wariantów _val: 10% całego zbioru (las metod z calib = "val" na 70%
-# danych, pozostałych na 80%; kolumna forest_data)
+# danych, pozostałych na 80%; kolumna train_set)
 val_size = 0.1
 n_online = 500
 n_repeats = 4

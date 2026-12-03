@@ -1,32 +1,20 @@
 ---
 tags: [moduł, benchmark]
-źródło: benchmark/runner.py
-aliases: [runner.py, ForestMethods, Benchmark, scenariusze]
+źródło: benchmark/measure.py
+aliases: [measure.py, runner.py, runner, ForestMethods, Benchmark]
 ---
 
-# runner — `benchmark/runner.py`
+# measure — `benchmark/measure.py`
 
 Pomiar metod jednego lasu. `ForestMethods` dopasowuje metody do **jednego** wytrenowanego
 lasu i mierzy je w jednym scenariuszu; `Benchmark` zbiera wyniki scenariuszy na jednym
 zbiorze testowym i zamienia je na wiersze pliku wyników. Metryk nie liczy (robi to
-[[metrics]]). Do 2026-12-02 były to trzy moduły: `forest_methods.py`, `benchmark.py`
-i `modes.py`.
+[[metrics]]), plików nie zapisuje (robi to [[storage]]). Scenariusze `batch` / `online`:
+[[modes]].
 
-## Scenariusze
-
-- `batch` — cały `X_test` jednym wywołaniem `predict_batch`,
-- `online` — każda próbka osobno przez `predict_one` (pierwsze `n_online` próbek);
-  pokazuje narzut na pojedyncze wywołanie.
-
-`Mode = Literal["batch", "online"]`, `SUPPORTED_MODES = ("batch", "online")`.
-
-### check_modes
-```python
-def check_modes(modes: Sequence[str]) -> tuple[Mode, ...]
-```
-Nieznane scenariusze albo pusta lista → `ValueError`. Zwraca krotkę z typem `Mode`.
-Wywoływana w [[config#load_config]] (klucz `modes`), [[#Benchmark.run]]
-i [[#ForestMethods.run]].
+Do 2026-12-02 były to trzy moduły: `forest_methods.py`, `benchmark.py` i `modes.py`; do
+2026-12-03 jeden moduł `runner.py` (razem ze scenariuszami). Nazwa `measure` mówi, co moduł
+robi, i nie myli się z [[run]].
 
 ## ModeResult
 
@@ -43,8 +31,9 @@ proba    (n_metod, n_próbek, l)|None  rozkład głosów (float32); None w regre
 ```python
 def run_settings(task, T, l, n_test, n_online, n_repeats) -> dict
 ```
-Ustawienia przebiegu, które `Benchmark` dopisuje do metadanych: `task, T, l, n_test,
-n_online = min(n_online, n_test), n_repeats`. Osobna funkcja, bo [[run]] z `--resume`
+Ustawienia przebiegu znane dopiero z lasu i zbioru testowego, które `Benchmark` dopisuje
+do metadanych z [[run#run_metadata]]: `task, T, l, n_test, n_online = min(n_online, n_test),
+n_repeats`. Osobna funkcja, bo [[run]] z `--resume`
 składa z niej tożsamość przebiegu **przed** treningiem lasu ([[storage#StoredRuns]]); obie
 strony korzystają z tego samego kodu, więc nie mogą się rozjechać.
 
@@ -52,14 +41,13 @@ strony korzystają z tego samego kodu, więc nie mogą się rozjechać.
 
 ### ForestMethods — konstruktor
 ```python
-ForestMethods(rf, methods=None, X_train=None, y_train=None, X_val=None, y_val=None)
+ForestMethods(rf, X_train=None, y_train=None, X_val=None, y_val=None)
 ```
 - Zapamiętuje las i dane przekazywane do `fit` każdej metody.
 - `task` wykrywany z typu lasu; `classes` (pusta tablica w regresji), `T`, `l`.
-- `methods=None` → domyślne odniesienia: `[SklearnRF(), FullVoting()]` albo
-  `[SklearnRFReg(), FullAveraging()]`. [[run]] podaje `methods=[]` i dodaje metody
-  po jednej, żeby błąd jednej nie przerywał reszty.
-- Każda metoda przez [[#add_method]].
+- Zaczyna bez metod: [[run]] dodaje je po jednej przez [[#add_method]], żeby błąd `fit`
+  jednej nie przerywał reszty. (Do 2026-12-03 konstruktor przyjmował też listę metod,
+  z domyślnymi odniesieniami; nikt z tego nie korzystał.)
 
 ### names
 Właściwość: lista nazw metod w kolejności dodania.
@@ -88,7 +76,7 @@ Klasyfikacja: `batch` → [[base#predict_votes_batch]], `online` →
 ```python
 def run(X, mode="batch", n_repeats=1, proba=False) -> ModeResult
 ```
-1. [[#check_modes]].
+1. [[modes#check_modes]].
 2. Macierze `Y (metody × próbki)` w typie `classes` (w regresji `float64`), `N`, wektor
    `times`.
 3. Każda metoda jest uruchamiana `n_repeats` razy ([[#_predict]]), czas
@@ -117,18 +105,22 @@ Benchmark(models: ForestMethods, X_test, y_test, metadata=None, n_online=500, n_
 - `test_idx` — indeksy wierszy zbioru, z których pochodzi `X_test` (w tej samej
   kolejności; [[data#make_splits]]); zapisywane jako `int32`, długość musi się zgadzać
   z `y_test` (inaczej `ValueError`). `None` — kolumny `test_idx` nie ma.
-- `metadata` z [[run]] uzupełniana o [[#run_settings]] (`task, T, l, n_test,
-  n_online, n_repeats`) i `date` (ISO, z dokładnością do sekund).
+- `metadata` z [[run#run_metadata]] uzupełniana o [[#run_settings]] (`task, T, l,
+  n_test, n_online, n_repeats`).
 - `save_proba` — czy `run` liczy też rozkład głosów (klasyfikacja, poza pomiarem czasu,
   [[#ForestMethods.run]]).
 - `results: dict[Mode, ModeResult]` — wyniki policzonych scenariuszy.
+- `finished_at` — koniec pomiaru (ISO, z dokładnością do sekund), ustawiany w
+  [[#Benchmark.run]]. Do 2026-12-03 kolumna nazywała się `date` i trzymała chwilę
+  utworzenia `Benchmark`, czyli **przed** pomiarem.
 
 ### Benchmark.run
 ```python
 def run(modes=SUPPORTED_MODES) -> Self
 ```
 Dla każdego scenariusza [[#ForestMethods.run]] na `X_test[:n]` (`n = n_test` dla `batch`,
-`n_online` dla `online`; z `proba=save_proba`), wynik do `results[mode]`.
+`n_online` dla `online`; z `proba=save_proba`), wynik do `results[mode]`; na końcu
+`finished_at`.
 
 ### to_frame
 ```python
@@ -144,8 +136,9 @@ Wynik w układzie pliku wyników ([[storage]]): wiersz na (scenariusz, metoda).
   (pierwsze `n` indeksów, gdy podano), więc `y_true == y[test_idx]` w obu scenariuszach.
 - Przy `save_proba` (domyślnie `True`), klasyfikacja, `batch` i `online`: `y_proba`
   (rozkład głosów spłaszczony wierszami, `float32`) i `proba_classes` (`rf.classes_`).
+- `finished_at` (pochodzenie).
 
-Wołane przez [[suite#add]].
+Kolejność kolumn ustala przy zapisie [[storage#order_columns]]. Wołane przez [[storage#add]].
 
 ## Szczegóły implementacji
 
@@ -163,14 +156,14 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
   i w klasyfikacji ze stratyfikacją), zanim powstanie las. Zbiór testowy się nie zmienia.
 - Przy `val_size > 0` i `benchmark.val_forest = "separate"` (domyślnie) przebieg ma dwa lasy,
   każdy z własnym `ForestMethods` i `Benchmark`. Metody out-of-bag i bez kalibracji dostają
-  las uczony na całej części uczącej (`forest_data = "train"`), metody z `calib="val"` las
+  las uczony na całej części uczącej (`train_set = "train"`), metody z `calib="val"` las
   uczony na niej bez zbioru walidacyjnego (`"train_no_val"`); `X_val` dostaje tylko ten
   drugi. Podział robi [[methods#methods_for_forest]], który odniesienia
   (`rf_sklearn`, `full_voting`, `full_averaging`) daje obu lasom, więc `agree_full` jest
   liczone względem lasu metody. Obie strategie mają więc ten sam budżet danych, a koszt
   odłożenia zbioru walidacyjnego jest częścią porównania. Bez metod z `calib="val"` drugi
   las nie powstaje. `val_forest = "shared"` daje jeden las `"train_no_val"` dla wszystkich
-  metod (porównanie samych kalibracji). Kolumny przebiegu `forest_data` i `n_train`
+  metod (porównanie samych kalibracji). Kolumny przebiegu `train_set` i `n_train`
   rozdzielają lasy w pliku wyników i w podsumowaniu.
 - W trybie `online` każda próbka idzie osobnym wywołaniem
   `predict_votes_one(x[None, :])` (regresja: `predict_one`), a mierzony czas obejmuje całą

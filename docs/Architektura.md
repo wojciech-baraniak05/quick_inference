@@ -17,9 +17,10 @@ flowchart LR
     regression --> calibration & oob
   end
   subgraph benchmark [benchmark]
-    config --> run
+    modes --> config --> run
     run --> data
-    run --> runner --> suite --> storage
+    run --> measure --> storage
+    modes --> measure
   end
   run --> registry
   storage --> pq[(data/results/*.parquet)]
@@ -39,7 +40,7 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
 - **`methods`** nie zna configu ani plików wyników: dostaje las i dane, daje
   `(y_pred, n_used)`. Nie importuje niczego spoza siebie; tablice IB są w pakiecie
   (`src/quick_inference/tables/`).
-- **Pomiar w `benchmark`** ([[runner]], [[suite]], [[storage]], [[data]]) nie zna
+- **Pomiar w `benchmark`** ([[measure]], [[storage]], [[data]]) nie zna
   configu: uruchamia metody, mierzy czas i zapisuje **tylko surowe dane** (predykcje,
   liczby drzew, czasy).
 - **`analysis/`** (katalog główny, poza biblioteką) liczy metryki z pliku wyników, więc nowa metryka obejmuje też stare
@@ -66,14 +67,14 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
 6. Dla każdego lasu (`train` / `train_no_val`, patrz [[run#Wybór lasów]]):
    1. [[data#train_forest]] — trening równoległy, potem `n_jobs=None` (predykcja w jednym wątku).
    2. Nowe instancje metod, [[methods#methods_for_forest]] dzieli je między lasy.
-   3. [[runner#add_method]] → `method.fit(rf, X_train, y_train, X_val, y_val)`.
+   3. [[measure#add_method]] → `method.fit(rf, X_train, y_train, X_val, y_val)`.
       Kalibracja: [[oob]] albo [[validation]]; wyniki wspólne dla metod lasu liczone raz
       ([[base#forest_memo]]).
-   4. [[runner#Benchmark.run]] → [[runner#ForestMethods.run]] dla każdego scenariusza z [[runner#Scenariusze]].
-   5. [[suite#add]] → [[runner#to_frame]] → plik części `<out_file>.parts/`.
+   4. [[measure#Benchmark.run]] → [[measure#ForestMethods.run]] dla każdego scenariusza z [[modes#Scenariusze]].
+   5. [[storage#add]] → [[measure#to_frame]] → plik części `<out_file>.parts/`.
    (Z `--resume` przed treningiem: metody już zapisane w pliku są pomijane, a las bez
    niczego do policzenia nie powstaje — [[storage#StoredRuns]].)
-7. [[suite#save]] → [[storage#store_runs]]: wszystkie części scalone z plikiem wyników
+7. [[storage#save]] → [[storage#store_runs]]: wszystkie części scalone z plikiem wyników
    jednym zapisem.
 8. Analiza: `python -m analysis.summary` ([[summary#main]]) albo [[binary]].
 
@@ -168,14 +169,14 @@ sequenceDiagram
 | Dane | Skąd | Dokąd |
 |---|---|---|
 | `Config` (`task`, `datasets`, `seeds`, `modes`, `n_trees`, `max_depth`, `methods`, …) | [[config#load_config]] z `config.toml` | tylko [[run]]; `methods` i pomiar w `benchmark` nie czytają configu |
-| `list[InferenceMethod]` (niedopasowane) | [[methods#build_methods]]: blok `[[methods]]` = wywołanie konstruktora; `rf_sklearn` na początku przy `sklearn_soft_voting = true`; bloki z `enabled = false` i drugiego zadania pomijane | [[runner#add_method]] |
+| `list[InferenceMethod]` (niedopasowane) | [[methods#build_methods]]: blok `[[methods]]` = wywołanie konstruktora; `rf_sklearn` na początku przy `sklearn_soft_voting = true`; bloki z `enabled = false` i drugiego zadania pomijane | [[measure#add_method]] |
 | `X, y` | [[data#load_dataset]] z `.parquet` | [[data#make_splits]] |
 | `train_idx`, `test_idx` | [[data#make_splits]]: indeksy wierszy; `test_idx` permutowane | `X[test_idx]` → `Benchmark`, zapis w kolumnie `test_idx` |
 | `X_val, y_val` | [[data#val_split]] części uczącej przy `val_size > 0` (inaczej `None`); las ich nie widzi | `fit` metod z `calib = "val"` |
 | `rf` | [[data#train_forest]] na `X_train, y_train` | `ForestMethods`, potem `fit` każdej metody |
 | progi stopu (`threshold`, `voters`) | `fit` metody: IB z pliku `.npz`, HYPER / OWN / MARGIN z predykcji OOB na `X_train` (albo na `X_val`), GLEE z `T` i `pi` | `predict_batch` / `predict_one` |
-| `ModeResult(y_pred, n_used, times, proba)` (wiersz na metodę) | [[runner#ForestMethods.run]] na `X_test` | `Benchmark.results` → [[runner#to_frame]] |
-| rozkład głosów `proba` (klasyfikacja, `save_proba = true`) | [[runner#ForestMethods.run]] z głosów mierzonego `predict_votes_*`, poza pomiarem czasu (`proba_from_votes`) | [[runner#to_frame]] (kolumny `y_proba`, `proba_classes`) |
+| `ModeResult(y_pred, n_used, times, proba)` (wiersz na metodę) | [[measure#ForestMethods.run]] na `X_test` | `Benchmark.results` → [[measure#to_frame]] |
+| rozkład głosów `proba` (klasyfikacja, `save_proba = true`) | [[measure#ForestMethods.run]] z głosów mierzonego `predict_votes_*`, poza pomiarem czasu (`proba_from_votes`) | [[measure#to_frame]] (kolumny `y_proba`, `proba_classes`) |
 | surowe wiersze | `Benchmark.to_frame()` | [[storage#store_runs]] → plik `.parquet` |
 | tabela metryk | [[metrics#compute_metrics]] z pliku | [[summary]], własna analiza |
 

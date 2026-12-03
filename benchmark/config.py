@@ -3,14 +3,15 @@ docs/Konfiguracja.md."""
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, cast, get_args
 
 from quick_inference.base import Task
 
 from .paths import ROOT
-from .runner import Mode, check_modes
+from .modes import Mode, check_modes
 
-VAL_FORESTS = ("separate", "shared")
+ValForest = Literal["separate", "shared"]
+VAL_FORESTS: tuple[ValForest, ...] = get_args(ValForest)
 FOREST_KEYS = ("n_trees", "max_depth")      # parametry lasu, które można nadpisać per zbiór
 
 
@@ -33,7 +34,7 @@ class Config:
     # przy val_size > 0: "separate" - metody z calib = "val" dostają osobny las uczony bez
     # zbioru walidacyjnego, pozostałe las z całej części uczącej (ten sam budżet danych);
     # "shared" - jeden las bez zbioru walidacyjnego dla wszystkich
-    val_forest: str
+    val_forest: ValForest
     n_online: int
     n_repeats: int
     sklearn_soft_voting: bool
@@ -146,7 +147,7 @@ def load_config(path: str | Path | None = None) -> Config:
         folds=folds,
         test_size=test_size,
         val_size=val_size,
-        val_forest=val_forest,
+        val_forest=cast(ValForest, val_forest),
         n_online=int(bench["n_online"]),
         n_repeats=int(bench["n_repeats"]),
         sklearn_soft_voting=bool(bench["sklearn_soft_voting"]),

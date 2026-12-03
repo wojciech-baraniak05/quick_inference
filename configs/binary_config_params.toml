@@ -29,7 +29,7 @@ seeds = [1, 2, 3]
 folds = 0                           # jeden podział train/test na seed (szybko)
 test_size = 0.3
 # zbiór walidacyjny dla wariantów _val: 10% całego zbioru (las tych metod uczy się na 60%
-# danych, pozostałych na 70%; kolumna forest_data)
+# danych, pozostałych na 70%; kolumna train_set)
 val_size = 0.1
 n_online = 500
 n_repeats = 3

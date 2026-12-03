@@ -55,7 +55,7 @@ sekwencyjnie, i porównanie czasu byłoby nieuczciwe ([[data#train_forest]]).
 
 **Nowe instancje metod dla każdego lasu.** `fit(rf)` wiąże metodę z konkretnym lasem (np.
 IB dobiera tablicę do `T` i `l`), więc `build_methods` jest wołane w pętli po seedach. Na
-początku przebiegu ([[run#Runner]]) jest dodatkowe wywołanie tylko po to, by **błąd w configu wyszedł od
+początku przebiegu ([[run#BenchmarkRun]]) jest dodatkowe wywołanie tylko po to, by **błąd w configu wyszedł od
 razu**, a nie po godzinie liczenia.
 
 **Pomijanie metody zamiast przerywania.** Gdy dla zbioru brakuje tablicy (np. 5 klas),
@@ -120,12 +120,37 @@ wiersza poleceń obsługuje zwykły `argparse` ([[run#main]]).
 
 **Pętla benchmarku jako funkcje.** `testing.py` był sekwencją komórek `# %%` bez funkcji.
 [[run]] dzieli ją na [[run#plan_forests]], [[run#iter_splits]] i metody klasy
-[[run#Runner]]; las i benchmark są zmiennymi lokalnymi [[run#run_forest]], więc pamięć
+[[run#BenchmarkRun]]; las i benchmark są zmiennymi lokalnymi [[run#run_forest]], więc pamięć
 wraca po każdym lesie bez osobnego `Benchmark.release()`.
 
-**Wyniki tylko w `Benchmark`.** `ForestMethods.run` zwraca [[runner#ModeResult]] i niczego
+**Wyniki tylko w `Benchmark`.** `ForestMethods.run` zwraca [[measure#ModeResult]] i niczego
 nie zapamiętuje; wcześniej wyniki i opis metod były trzymane w obu klasach i kopiowane.
-`forest_methods.py`, `benchmark.py` i `modes.py` są jednym modułem [[runner]].
+`forest_methods.py`, `benchmark.py` i `modes.py` były od 2026-12-02 jednym modułem `runner.py`.
+
+**Moduły benchmarku nazwane według roli (2026-12-03).** `run.py` (klasa `Runner`),
+`runner.py` i `suite.py` miały prawie te same nazwy i nie mówiły, co robią. Teraz [[run]]
+(klasa `BenchmarkRun`) to pętla, [[measure]] pomiar (`ForestMethods`, `Benchmark`),
+a [[storage]] wszystko o pliku wyników, także `BenchmarkSuite`. Scenariusze są w małym
+module [[modes]], żeby [[config]] nie importował warstwy pomiaru. Dane lasu i podziału
+chodzą jako `TrainData` / `Split` ([[run#TrainData / Split]]) zamiast krotek rozpakowywanych
+po pozycji.
+
+### Wersja formatu pliku wyników
+
+Plik wyników ma w metadanych Parquet numer formatu (`qi_format`, [[storage#Wersja formatu]]),
+a benchmark **odmawia** dopisania do pliku innego formatu. Wcześniej tylko ostrzegał
+(`UserWarning`), a nowe wiersze lądowały obok starych: zastępowanie porównuje kolumny
+przebiegu, a w starszym pliku ich brakuje (np. `fold`), więc stary i nowy wiersz tego samego
+przebiegu liczyły się jako dwa przebiegi, a `--resume` liczył wszystko od nowa. Ostrzeżenie
+łatwo przeoczyć w długim logu, a skutek (podwójne wiersze, inne średnie) wychodzi dopiero
+w analizie. Błąd na starcie ([[storage#BenchmarkSuite]]) kosztuje tylko zmianę `out_file`.
+Analiza czyta każdy format ([[storage#read_results]]), więc stare pliki dalej się przydają.
+
+Format 2 (2026-12-03) to porządki przed przebiegami `*_main`, gdy nie było jeszcze żadnych
+wyników końcowych: stała kolejność kolumn w grupach (tożsamość → metoda → czas → tablice →
+pochodzenie), nazwy `train_set` (zamiast `forest_data`) i `finished_at` (zamiast `date`,
+który był chwilą utworzenia `Benchmark`, czyli **przed** pomiarem), bez kolumny `n_trees`
+(zawsze równej `T`; liczba drzew z configu to `T`, bo trening jej nie zmienia).
 
 **Bez parametru katalogu tablic w `IBPruning`.** Katalog tablic (`TABLE_DIR`,
 `src/quick_inference/tables/`) jest stałą modułu [[ib_pruning]]; `generate_table` ma

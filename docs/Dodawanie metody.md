@@ -53,7 +53,7 @@ gdzie `n_used` to liczba odpytanych drzew. W klasyfikacji przy `benchmark.save_p
 (domyślnie) benchmark woła też `predict_proba_batch(X) -> (n, l)` i
 `predict_proba_one(x) -> (l,)`: rozkład głosów odpytanych drzew, liczony poza pomiarem
 czasu; jego argmax musi być równy predykcji (inaczej `RuntimeError`,
-[[runner#ForestMethods.run]]). Bez tych metod `InferenceMethod` zgłasza `NotImplementedError`,
+[[measure#ForestMethods.run]]). Bez tych metod `InferenceMethod` zgłasza `NotImplementedError`,
 więc podklasa `InferenceMethod` musi je dopisać albo przebieg ustawić `save_proba = false`;
 `FixedVoting` i `SequentialPruning` mają je gotowe. `fit(rf, X_train=None, y_train=None, X_val=None,
 y_val=None)` z klasy bazowej ustawia `self.trees` (lista [[base#FastTree]] — **nie**

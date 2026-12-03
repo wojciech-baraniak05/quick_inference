@@ -45,7 +45,7 @@ dla tej klasy. Wieloklasowa (`positive=None`): średnie makro jak w scikit-learn
 
 `run_metrics` zapisuje `avg_precision` (z głosów, gdy są), `avg_precision_hard` (zawsze)
 i `ap_source` (`votes` / `hard`). Rozkład głosów służy tylko metrykom: benchmark liczy go
-poza pomiarem czasu ([[runner#ForestMethods.run]]). `calibrate` przycina też `y_proba` do części
+poza pomiarem czasu ([[measure#ForestMethods.run]]). `calibrate` przycina też `y_proba` do części
 ewaluacyjnej.
 
 ## agreement
@@ -63,7 +63,7 @@ Wiersz na (przebieg, scenariusz, metoda): klucz, jakość, `agree_full` / `agree
 `n_agree`, `n_agree_delta` (regresja: zgodność w tolerancji `delta`, dane testu
 gwarancji `pi`), `b` / `c` (rację ma tylko metoda / tylko pełny zespół — dane McNemara),
 koszt, przyspieszenia, `folds`, `fold`, `test_size` (do poprawki Nadeau–Bengio w TOST).
-Przy dwóch lasach (`forest_data`) metody porównuje się z odniesieniem z ich lasu, a w tabeli
+Przy dwóch lasach (`train_set`) metody porównuje się z odniesieniem z ich lasu, a w tabeli
 zostaje jeden wiersz odniesienia (las `train`).
 
 ## passes

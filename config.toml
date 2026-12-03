@@ -49,9 +49,9 @@ test_size = 0.3
 # Musi być < 1 - udział testu. 0 = bez zbioru walidacyjnego (calib = "val" jest wtedy
 # pomijane z komunikatem)
 val_size = 0.0
-# lasy przy val_size > 0 (kolumna forest_data w wynikach):
+# lasy przy val_size > 0 (kolumna train_set w wynikach):
 #   "separate" (domyślnie) - dwa lasy na przebieg: metody out-of-bag i bez kalibracji dostają las
-#              uczony na całej części uczącej (forest_data = "train", np. 80%), metody
+#              uczony na całej części uczącej (train_set = "train", np. 80%), metody
 #              z calib = "val" las uczony na niej bez zbioru walidacyjnego ("train_no_val",
 #              np. 70%) i kalibrują się na odłożonej części. Ten sam budżet danych i ten sam
 #              zbiór testowy: koszt odłożenia danych jest częścią porównania OOB z walidacją.

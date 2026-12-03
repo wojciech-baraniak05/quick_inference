@@ -78,9 +78,9 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
   i gotowe pliki w `configs/` (`*_config_main`, `*_config_ablation`, `*_config_simple`,
   `*_config_params` dla grup binarnej, wieloklasowej i regresji);
 - dla każdego zbioru, seeda i foldu trenowany jest las i uruchamiane wszystkie metody —
-  pętla główna `benchmark/run.py` ([[run]]), [[runner]];
+  pętla główna `benchmark/run.py` ([[run]]), [[measure]];
 - surowe wyniki trafiają do jednego pliku Parquet (`benchmark.out_file`) i są dopisywane
-  po każdym przebiegu — [[storage]] (`store_runs`, `benchmark/storage.py`), [[suite]].
+  po każdym przebiegu — [[storage]] (`BenchmarkSuite`, `store_runs`, `benchmark/storage.py`).
 
 **Brakuje:**
 - tabele zbiorcze **nie** powstają w tym samym poleceniu co benchmark: trzeba osobno
@@ -149,15 +149,15 @@ metodę własną) dla `pi` 0,95 / 0,98 / 0,99; `*_config_main.toml` tylko dla `p
 Average precision liczona jest z rozkładu głosów odpytanych drzew (patrz „Wizja systemu”):
 metody klasyfikacyjne mają `predict_proba_batch` / `predict_proba_one`, a benchmark zapisuje
 rozkład w kolumnie `y_proba` (`save_proba = true`) z głosów mierzonego `predict_votes_*`,
-poza pomiarem czasu ([[runner#ForestMethods.run]]); dla starszych plików AP z twardych predykcji.
+poza pomiarem czasu ([[measure#ForestMethods.run]]); dla starszych plików AP z twardych predykcji.
 
 Dodatkowo (ponad wymaganie) `analysis/binary.py` liczy MCC, F1 klasy rzadkiej i zgodność
 zbalansowaną.
 
 ### WF-06 — Metryki kosztu inferencji 🟡
 **Spełnione:**
-- tryb predykcji pojedynczej próbki: scenariusz `online` — [[runner#Scenariusze]],
-  `ForestMethods._predict` (`benchmark/runner.py`);
+- tryb predykcji pojedynczej próbki: scenariusz `online` — [[modes#Scenariusze]],
+  `ForestMethods._predict` (`benchmark/measure.py`);
 - wielokrotne powtórzenia i mediana czasu: `n_repeats`, `ForestMethods.run`;
 - średnia / mediana / maksymalna liczba drzew i `trees_frac` — `metrics.py`;
 - przyspieszenie względem pełnego zespołu we własnej implementacji (`speedup_vs_full`)

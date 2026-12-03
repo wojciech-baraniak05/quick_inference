@@ -1,35 +1,23 @@
-"""Pomiar metod jednego lasu (opis: docs/kod/benchmark/runner.md).
+"""Pomiar metod jednego lasu (opis: docs/kod/benchmark/measure.md).
 
 ForestMethods dopasowuje metody do lasu i mierzy je w jednym scenariuszu; Benchmark zbiera
 wyniki scenariuszy na jednym zbiorze testowym i zamienia je na wiersze pliku wyników.
-Metryk nie liczy (to robi analysis/)."""
+Metryk nie liczy (to robi analysis/), plików nie zapisuje (to robi storage.py)."""
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Any, Literal, NamedTuple, Self, cast, get_args
+from typing import Any, NamedTuple, Self
 
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestRegressor
 
-from quick_inference import (FullAveraging, FullVoting, InferenceMethod, SklearnRF, SklearnRFReg,
-                             method_type)
+from quick_inference import InferenceMethod, method_type
 from quick_inference.base import (FloatArray, Forest, IntArray, Labels, Task, TreeOrder,
                                   params_json)
 
-# batch: cały X_test naraz; online: każda próbka osobno
-Mode = Literal["batch", "online"]
-SUPPORTED_MODES: tuple[Mode, ...] = get_args(Mode)
-
-
-def check_modes(modes: Sequence[str]) -> tuple[Mode, ...]:
-    unknown = [m for m in modes if m not in SUPPORTED_MODES]
-    if unknown:
-        raise ValueError(f"unknown modes {unknown}, expected from {SUPPORTED_MODES}")
-    if not modes:
-        raise ValueError("no modes selected")
-    return cast(tuple[Mode, ...], tuple(modes))
+from .modes import SUPPORTED_MODES, Mode, check_modes
 
 
 class ModeResult(NamedTuple):
@@ -49,10 +37,10 @@ def run_settings(task: Task, T: int, l: int, n_test: int, n_online: int,
 
 
 class ForestMethods:
-    """Metody inferencji dopasowane do jednego wytrenowanego lasu."""
+    """Metody inferencji dopasowane do jednego wytrenowanego lasu. Metody dochodzą po jednej
+    (add_method), żeby błąd fit jednej nie przerywał reszty."""
 
     def __init__(self, rf: Forest,
-                 methods: Iterable[InferenceMethod] | None = None,
                  X_train: ArrayLike | None = None, y_train: ArrayLike | None = None,
                  X_val: ArrayLike | None = None, y_val: ArrayLike | None = None) -> None:
         self.rf = rf
@@ -67,11 +55,6 @@ class ForestMethods:
         self.l = len(self.classes)
         self.methods: list[InferenceMethod] = []
         self.fit_times: dict[str, float] = {}       # nazwa -> czas fit() w s, tylko do logu
-        if methods is None:
-            methods = ([SklearnRFReg(), FullAveraging()] if is_regression
-                       else [SklearnRF(), FullVoting()])
-        for m in methods:
-            self.add_method(m)
 
     @property
     def names(self) -> list[str]:
@@ -162,9 +145,9 @@ class Benchmark:
         self.metadata: dict[str, Any] = {
             **(metadata or {}),
             **run_settings(models.task, models.T, models.l, n_test, n_online, n_repeats),
-            "date": datetime.now().isoformat(timespec="seconds"),
         }
         self.results: dict[Mode, ModeResult] = {}
+        self.finished_at: str | None = None         # koniec pomiaru (ISO), ustawia run()
 
     def run(self, modes: Sequence[str] = SUPPORTED_MODES) -> Self:
         for mode in check_modes(modes):
@@ -172,13 +155,15 @@ class Benchmark:
             self.results[mode] = self.models.run(self.X_test[:n], mode=mode,
                                                  n_repeats=self.n_repeats,
                                                  proba=self.save_proba)
+        self.finished_at = datetime.now().isoformat(timespec="seconds")
         return self
 
     def to_frame(self) -> pd.DataFrame:
         """Surowe wyniki w układzie pliku wyników (storage.py): wiersz na (scenariusz, metoda),
         kolumny to metadane przebiegu, mode, method, method_type, params (argumenty
-        konstruktora metody jako JSON), pi, delta, time_s i tablice y_true, y_pred, n_used;
-        opcjonalnie test_idx (z test_idx) i y_proba, proba_classes (z save_proba)."""
+        konstruktora metody jako JSON), pi, delta, time_s, tablice y_true, y_pred, n_used
+        i finished_at; opcjonalnie test_idx (z test_idx) i y_proba, proba_classes (z
+        save_proba). Kolejność kolumn ustala storage.order_columns."""
         run = {k: v for k, v in self.metadata.items() if not isinstance(v, (list, dict))}
         rows = []
         for mode, res in self.results.items():
@@ -188,7 +173,8 @@ class Benchmark:
                        "method_type": method_type(method), "params": params_json(method),
                        "pi": method.pi, "delta": method.delta,
                        "time_s": float(res.times[i]), "y_true": self.y_test[:n],
-                       "y_pred": res.y_pred[i], "n_used": res.n_used[i]}
+                       "y_pred": res.y_pred[i], "n_used": res.n_used[i],
+                       "finished_at": self.finished_at}
                 if self.test_idx is not None:
                     row["test_idx"] = self.test_idx[:n]
                 if res.proba is not None:
