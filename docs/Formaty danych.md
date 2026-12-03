@@ -97,7 +97,7 @@ Kolumny są zapisywane w stałej kolejności, w pięciu grupach (`COLUMNS` w [[s
 | **tożsamość przebiegu** | |
 | `dataset`, `dataset_path`, `task`, `seed`, `folds`, `fold`, `stratified` | zbiór (nazwa i ścieżka względem `data/`), zadanie, powtórzenie, K walidacji krzyżowej (0: podział train/test), fold (0..K−1; 0 przy podziale train/test), czy podział był stratyfikowany |
 | `test_size`, `val_size`, `train_set`, `drop_columns` | faktyczny udział testu (1/K przy walidacji krzyżowej), udział zbioru walidacyjnego, na czym uczono las (`train` / `train_no_val`), kolumny faktycznie pominięte (`""` = żadna) |
-| `T`, `max_depth`, `l`, `n_train`, `n_test`, `n_online`, `n_repeats`, `sklearn_soft_voting` | las (liczba drzew, głębokość), liczba klas (0 w regresji), liczby próbek, pomiar |
+| `T`, `max_depth`, `class_weight`, `l`, `n_train`, `n_test`, `n_online`, `n_repeats`, `sklearn_soft_voting` | las (liczba drzew, głębokość, wagi klas: puste = bez wag, także w plikach sprzed tej kolumny; `balanced` / `balanced_subsample`), liczba klas (0 w regresji), liczby próbek, pomiar |
 | **metoda** | |
 | `mode`, `method` | scenariusz (`batch` / `online`) i metoda (nazwa: etykieta i tożsamość wiersza) |
 | `method_type`, `params` | typ metody (klucz `[[methods]].type`, np. `hyper`) i **wszystkie** argumenty jej konstruktora z wartościami domyślnymi jako JSON z posortowanymi kluczami, np. `{"calib": "oob", "n_prior": 1000, "order": "random", "pi": 0.98, …}`; `"{}"` dla `rf_sklearn` i `full_voting` |
@@ -121,7 +121,9 @@ zamienia stare nazwy na nowe; brak `fold` to podział train/test (`fold = 0`).
 
 **Zapis.** Po każdym przebiegu (zbiór, seed, fold, las) jego wiersze trafiają do pliku części
 w `<out_file>.parts/`, a na końcu wszystkie części są scalane z plikiem wyników jednym
-zapisem przez plik tymczasowy i podmianę ([[storage]]). Przerwany benchmark zostawia
+strumieniowym zapisem przez plik tymczasowy i podmianę ([[storage#store_runs]]): każdy
+przebieg to jedna grupa wierszy Parquet, więc analiza czyta plik przebieg po przebiegu
+([[storage#iter_runs]]) i jego rozmiar nie ogranicza pamięci. Przerwany benchmark zostawia
 policzone przebiegi w częściach; następne uruchomienie z tym samym `out_file` najpierw je
 scala. Nowy wiersz zastępuje zapisany wiersz z tymi samymi ustawieniami przebiegu,
 scenariuszem i metodą; reszta zostaje. Przebiegi z innymi ustawieniami dopisują się obok,

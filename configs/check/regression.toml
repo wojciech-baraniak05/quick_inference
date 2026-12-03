@@ -1,11 +1,10 @@
 # Szybkie sprawdzenie regresji: jeden zbiór (reg_check), jeden seed, każda metoda regresyjna
 # w wariancie podstawowym. Do sprawdzenia, czy wszystko się liczy po zmianach w kodzie, nie do
 # wniosków. Wyniki w osobnym pliku. Uruchomienie:
-#   python -m benchmark configs/regression_config_simple.toml
+#   python -m benchmark configs/check/regression.toml
 # podsumowanie z katalogu głównego:
-#   python -m analysis.summary data/results/regression_simple.parquet
-# Główne porównanie metod: configs/regression_config_main.toml, warianty:
-# configs/regression_config_ablation.toml.
+#   python -m analysis.summary data/results/check/regression.parquet
+# Wnioski: cel zgodności configs/agreement/regression/all.toml (czasy: configs/time/).
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
@@ -15,7 +14,7 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 task = "regression"
 
 datasets = ["generated/sanity/reg_check.parquet"]
-out_file = "results/regression_simple.parquet"
+out_file = "results/check/regression.parquet"
 drop_columns = ["year", "CO"]
 
 modes = ["batch", "online"]

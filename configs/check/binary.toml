@@ -1,11 +1,10 @@
 # Szybkie sprawdzenie klasyfikacji binarnej: jeden zbiór (binary_check), jeden seed, każda
 # metoda w podstawowym wariancie. Do sprawdzenia, czy wszystko się liczy po zmianach w kodzie,
 # nie do wniosków. Wyniki w osobnym pliku. Uruchomienie:
-#   python -m benchmark configs/binary_config_simple.toml
+#   python -m benchmark configs/check/binary.toml
 # podsumowanie z katalogu głównego:
-#   python -m analysis.summary data/results/binary_simple.parquet
-# Główne porównanie metod: configs/binary_config_main.toml, warianty:
-# configs/binary_config_ablation.toml.
+#   python -m analysis.summary data/results/check/binary.parquet
+# Wnioski: cel zgodności configs/agreement/binary/all.toml (czasy: configs/time/).
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
@@ -15,7 +14,7 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 task = "classification"
 
 datasets = ["generated/sanity/binary_check.parquet"]
-out_file = "results/binary_simple.parquet"
+out_file = "results/check/binary.parquet"
 drop_columns = ["year", "CO"]
 
 modes = ["batch", "online"]

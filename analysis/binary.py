@@ -3,10 +3,13 @@
 lasem (hard voting), szybkość i testy statystyczne równoważności metod z full_voting.
 
 Czyta plik wyników (tylko dane surowe: y_true, y_pred, n_used, time_s), domyślnie
-binary_main.parquet (2x5 CV), a dopóki go nie ma - binary_full.parquet (podział train/test,
-fold = 0). Domyślnie pracuje na małym pliku testowym (binary_test.parquet, tworzony z pełnego
-pliku w komórce 1); pełna analiza po ustawieniu RESULTS_FILE = FULL_FILE. Testy statystyczne
-pochodzą z stat_tests.py (te same co w report.py).
+agreement/binary.parquet (configs/agreement/binary/all.toml, 5x5 CV), a dopóki go nie ma -
+starsze binary_main.parquet albo binary_full.parquet. Domyślnie pracuje na małym pliku
+testowym (binary_test.parquet, tworzony z pełnego pliku w komórce 1, tylko seedy TEST_SEEDS):
+analiza jest na poziomie próbek i wczytuje plik w całości, więc pełny plik celu zgodności
+(5 seedów) może nie zmieścić się w pamięci. Testy statystyczne pochodzą z stat_tests.py (te
+same co w report.py). Warianty lasu (class_weight) są pomijane: porównuje je report.py.
+W pliku bez powtórzeń pomiaru (n_repeats = 1) wykresy czasu pokazują pojedyncze pomiary.
 
 Uruchomienie: komórkami (# %%) w VS Code (katalog roboczy = katalog główny repozytorium)
 albo całość z katalogu głównego:
@@ -31,10 +34,11 @@ except ImportError:                                 # bez IPython: zwykły wydru
         print(obj.to_string() if isinstance(obj, pd.DataFrame) else obj)
 
 
-# binary_main.parquet (configs/binary_config_main.toml), a bez niego starszy binary_full
-FULL_FILE = next((p for p in (RESULTS_DIR / "binary_main.parquet",
+# cel zgodności (configs/agreement/binary/all.toml), a bez niego starsze pliki
+FULL_FILE = next((p for p in (RESULTS_DIR / "agreement" / "binary.parquet",
+                              RESULTS_DIR / "binary_main.parquet",
                               RESULTS_DIR / "binary_full.parquet") if p.exists()),
-                 RESULTS_DIR / "binary_main.parquet")
+                 RESULTS_DIR / "agreement" / "binary.parquet")
 TEST_FILE = RESULTS_DIR / "binary_test.parquet"
 RESULTS_FILE = TEST_FILE            # FULL_FILE: pełna analiza (wszystkie seedy)
 TEST_SEEDS = [1]                    # seedy w pliku testowym (przy CV: wszystkie foldy seeda)
@@ -192,7 +196,11 @@ raw = read_results(RESULTS_FILE)
 raw = raw[raw["l"] == 2]
 for _col, _val in FILTERS.items():
     raw = raw[raw[_col] == _val]
+if "class_weight" in raw:                           # warianty lasu: porównuje je report.py
+    raw = raw[raw["class_weight"].isna()]
 raw = raw.reset_index(drop=True)
+if "n_repeats" in raw and (raw["n_repeats"] <= 1).all():
+    print("note: n_repeats = 1, times and speedups below are single measurements")
 if "fold" not in raw:                               # stare pliki: podział train/test
     raw["fold"] = 0
 KEY = ["dataset", "seed", "fold"]                   # przebieg (fold = 0 przy train/test)

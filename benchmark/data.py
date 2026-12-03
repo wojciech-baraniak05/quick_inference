@@ -106,12 +106,19 @@ def val_split(train_idx: IntIndex, y: ArrayLike, val_size: float, test_size: flo
 
 def train_forest(X_train: ArrayLike, y_train: ArrayLike, n_trees: int,
                  max_depth: int | None = None, seed: int | None = None,
-                 task: Task = "classification") -> Forest:
-    """Las klasyfikacyjny albo, dla task="regression", regresyjny."""
+                 task: Task = "classification", class_weight: str | None = None) -> Forest:
+    """Las klasyfikacyjny albo, dla task="regression", regresyjny. class_weight (tylko
+    klasyfikacja): None albo "balanced" / "balanced_subsample" jak w RandomForestClassifier."""
     if task not in TASKS:
         raise ValueError(f"unknown task {task!r}, expected one of {TASKS}")
-    forest_cls = RandomForestRegressor if task == "regression" else RandomForestClassifier
-    rf = forest_cls(n_estimators=n_trees, max_depth=max_depth, random_state=seed, n_jobs=-1)
+    if task == "regression":
+        if class_weight is not None:
+            raise ValueError("class_weight applies to classification forests only")
+        rf = RandomForestRegressor(n_estimators=n_trees, max_depth=max_depth,
+                                   random_state=seed, n_jobs=-1)
+    else:
+        rf = RandomForestClassifier(n_estimators=n_trees, max_depth=max_depth,
+                                    class_weight=class_weight, random_state=seed, n_jobs=-1)
     rf.fit(X_train, y_train)
     # trening równolegle, predykcja w jednym wątku: uczciwe porównanie czasu z metodami,
     # które odpytują drzewa po kolei

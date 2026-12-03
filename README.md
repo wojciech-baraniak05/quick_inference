@@ -59,17 +59,20 @@ python -m data_generate.download
 
 ```sh
 python -m benchmark                                     # ustawienia z config.toml
-python -m benchmark configs/binary_config_simple.toml   # szybkie sprawdzenie
-python -m benchmark configs/binary_config_main.toml     # główne porównanie
-python -m benchmark configs/binary_config_main.toml --resume  # bez zapisanych
+python -m benchmark configs/check/binary.toml           # szybkie sprawdzenie
+python -m benchmark configs/agreement/binary/all.toml   # cel zgodności (wszystkie warianty metod)
+python -m benchmark configs/agreement/binary/all.toml --resume  # bez zapisanych
 python -m analysis.summary                              # metryki z pliku wyników, kontrola agree_full >= pi
-python -m analysis.report                               # raport z testami statystycznymi (*_main.parquet)
+python -m analysis.report                               # raport z testami (data/results/agreement/*.parquet)
 ```
 
-Wyniki do wniosków liczą `configs/{binary,multiclass,regression}_config_main.toml`:
-wszystkie zbiory zadania (syntetyczne i rzeczywiste), 2 × 5 stratyfikowana walidacja
-krzyżowa, po jednej metodzie z rodziny i pełny las jako kontrola testów; warianty metod
-są w `*_config_ablation.toml` ([Konfiguracja](docs/Konfiguracja.md#gotowe-konfiguracje),
+Configi mają dwa cele. **Zgodność** — `configs/agreement/{binary,multiclass,regression}/all.toml`:
+wszystkie zbiory zadania (syntetyczne i rzeczywiste), 5 × 5 stratyfikowana walidacja
+krzyżowa, wszystkie warianty metod (każda rodzina dla kilku `pi` i każda opcja osobno),
+jeden pomiar (`n_repeats = 1`, tylko `batch`), pełny las jako kontrola testów; na zbiorach
+niezrównoważonych także las z `class_weight = "balanced"`. **Czas** — `configs/time/`, na
+razie pusty. Szybkie sprawdzenia: `configs/check/`
+([Konfiguracja](docs/Konfiguracja.md#gotowe-konfiguracje),
 [protokół](docs/Badania.md#protokół-końcowych-przebiegów)).
 
 Biblioteka `quick_inference` (`src/quick_inference/`) zawiera tylko metody i tablice
@@ -134,7 +137,7 @@ Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
 
 ```
 config.toml                ustawienia badania (zbiory, benchmark, las, metody)
-configs/                   gotowe konfiguracje: główne porównanie (main), ablacja, szybkie (simple) i parametryczne (params)
+configs/                   gotowe konfiguracje: agreement/ (cel zgodności), time/ (cel czasu, pusty), check/ (szybkie sprawdzenie)
 setup_windows.bat          venv + pakiety + zbiory
 pyproject.toml             biblioteka quick_inference (pip install -e .) i ustawienia pytest
 requirements.txt           pakiety biblioteki i benchmarku; requirements-dev.txt: + notebooki, wykresy, testy

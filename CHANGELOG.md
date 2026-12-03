@@ -1,3 +1,46 @@
+# Changes: agreement and time targets, forest variants, streaming results I/O (2026-12-03)
+
+`configs/` is split by purpose. Agreement (and trees, quality) does not depend on repeated
+timing, so it gets its own configs that run every method once; timing gets its own target,
+empty for now. Results files are now merged and analysed run by run, because a 5-seed
+agreement file would not fit in memory. Rationale and the seed derivation:
+`docs/Decyzje projektowe.md` ("Cele: zgodność i czas").
+
+- **Configs.** New `configs/agreement/{binary,multiclass,regression}/all.toml`: all datasets
+  of the task, 5 × 5 stratified CV (`seeds = [1..5]`), batch only, `n_repeats = 1`,
+  `save_proba = false`, `rf_sklearn` on, `val_size = 0.1` in classification. Methods: each
+  family's default at pi 0.95 and 0.98 only (MARGIN: k −1 / 0 / 1 / 2) plus every
+  non-default option value one at a time at pi = 0.98: 65 / 73 / 39 blocks (+ `rf_sklearn`).
+  Options not in default names get explicit names (`_np1000`, `_sm0`, `_mv5`, `_nofpc`, `_2s`,
+  `_nc1000`, `_pg95`, `_tmin10`). `configs/time/{binary,multiclass,regression}/` is empty
+  (README). `*_config_simple.toml` moved to `configs/check/<task>.toml` (results in
+  `data/results/check/`). Removed: `*_config_main`, `*_config_ablation`, `*_config_params`
+  (all their methods are in the agreement grid).
+- **Forest variants (`class_weight`).** `[forest]` accepts `class_weight` (`"none"`,
+  `"balanced"`, `"balanced_subsample"`; classification only), and every forest key
+  (`n_trees`, `max_depth`, `class_weight`) accepts a list in `[forest]` or
+  `[forest.per_dataset.<ds>]`: one forest per value on the same split and seed
+  (`Config.forest_variants`), for paired comparisons. New run column `class_weight` (null =
+  unweighted, so older files and `--resume` still match). The agreement configs train
+  `["none", "balanced"]` on `imbalanced`, `rare_event` and `multi_rare_class`.
+- **Streaming merge.** `storage.store_runs` reads only identity columns and rewrites rows
+  run by run with `pyarrow.ParquetWriter`, one row group per run (also when a run's methods
+  come from several sources after `--resume`); `BenchmarkSuite.save` passes part paths.
+  Output equals the old pandas merge. Peak memory merging into a file of 30 / 60 runs
+  (80 methods × 40 000 samples): 0.74 / 0.81 GB (a full read of the first: 5.6 GB).
+  New readers `storage.iter_runs` (one run at a time) and `storage.read_identity`.
+- **Streaming analysis.** `evaluation.load_metrics` computes `run_metrics` (and
+  `calibrate` with `--target`) run by run; `report.py` and `summary.py` use it. Report and
+  summary outputs are identical to before on the existing files, except one detail with
+  `--target`: the binary positive class is the rarest over the whole test sets instead of
+  the evaluation halves (differs only on near-balanced datasets).
+- **Report.** Default files are `data/results/agreement/*.parquet`. With `n_repeats = 1`
+  the report leaves out time metrics and tests (single measurements) and uses `trees_frac`
+  as the cost in the between-dataset tests and `1 / trees_frac` in the trade-off plot.
+  Forest variants get a paired table `class_weight_variants` and are left out of the tests.
+  `run_metrics` passes `n_repeats` and `class_weight` through.
+- `analysis/binary.py` defaults to `agreement/binary.parquet` and drops weighted forests.
+
 # Changes: a readable benchmark package and results format 2 (2026-12-03)
 
 The `benchmark/` modules are renamed by role, and the results file gets a fixed column layout

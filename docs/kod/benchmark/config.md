@@ -37,8 +37,8 @@ Zamrożona `dataclass` z polami:
 | `sklearn_soft_voting` | `sklearn_soft_voting` | włącza `rf_sklearn` |
 | `save_proba` | `save_proba` (domyślnie `true`) | zapis rozkładu głosów (`y_proba`) w klasyfikacji, scenariusze `batch` i `online`; tylko do metryk, liczony poza pomiarem czasu |
 | `skip_existing` | `skip_existing` (domyślnie `false`) | to samo co `--resume`: metody, których wiersze z tymi samymi ustawieniami przebiegu już są w `out_file`, nie są liczone ponownie ([[storage#StoredRuns]]) |
-| `n_trees`, `max_depth` | `[forest]` | przez [[#_n_trees]] i [[#_max_depth]] |
-| `forest_per_dataset` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS`; nieznany klucz → błąd |
+| `n_trees`, `max_depth`, `class_weight` | `[forest]` | przez [[#_n_trees]], [[#_max_depth]] i [[#_class_weight]]; każda wartość może być listą wariantów ([[#_forest_value]]); `class_weight` domyślnie `"none"` (`None`), w regresji inna wartość → błąd |
+| `forest_per_dataset` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS` (`n_trees`, `max_depth`, `class_weight`); nieznany klucz → błąd |
 | `methods` | `[[methods]]` | lista słowników przekazywana do [[methods#build_methods]] |
 
 ### name
@@ -50,8 +50,18 @@ spoza repozytorium ścieżka bezwzględna.
 def forest_params(dataset: str) -> dict[str, Any]
 ```
 Parametry lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`):
-`{"n_trees": n_trees, "max_depth": max_depth}` nadpisane wpisami z
-`[forest.per_dataset.<dataset>]`. Wywoływana w [[run]] dla każdego zbioru.
+`{"n_trees", "max_depth", "class_weight"}` z `[forest]` nadpisane wpisami z
+`[forest.per_dataset.<dataset>]`. Wartość może być listą wariantów; [[run]] używa
+[[#forest_variants]].
+
+### forest_variants
+```python
+def forest_variants(dataset: str) -> list[dict[str, Any]]
+```
+Lasy jednego podziału zbioru: każda kombinacja wartości list z [[#forest_params]]
+(`itertools.product`, w kolejności z configu), np. `class_weight = ["none", "balanced"]` →
+dwa słowniki różniące się `class_weight`. Bez list — jeden słownik. [[run]] trenuje każdy
+wariant na tym samym podziale z tym samym seedem (porównanie w parach).
 
 ## Funkcje
 
@@ -101,5 +111,14 @@ def _folds(value) -> int
 Walidacja `folds`: `0` (jeden podział train/test na seed) albo liczba całkowita >= 2
 (walidacja krzyżowa); bool, liczba niecałkowita, ujemna i `1` → `ValueError`.
 
+### _class_weight
+`"none"` → `None`, `"balanced"` / `"balanced_subsample"` bez zmian (jak w
+`RandomForestClassifier`), inne → `ValueError` (`CLASS_WEIGHTS`).
+
+### _forest_value
+Wartość klucza lasu przez jego parser (`FOREST_PARSERS`) albo lista wariantów: każdy element
+przez parser, lista niepusta i bez powtórzeń.
+
 ### _per_dataset
-Walidacja tabel `[forest.per_dataset.<zbiór>]`: tylko `n_trees` i `max_depth`.
+Walidacja tabel `[forest.per_dataset.<zbiór>]`: tylko klucze z `FOREST_KEYS`, wartości przez
+[[#_forest_value]].

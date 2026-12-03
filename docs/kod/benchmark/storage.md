@@ -7,8 +7,9 @@ aliases: [storage.py, plik wyników, suite, suite.py, BenchmarkSuite]
 # storage — `benchmark/storage.py`
 
 Wszystko o pliku wyników w jednym miejscu: **format** (grupy i kolejność kolumn, wersja),
-**zapis** ([[#BenchmarkSuite]]: część po każdym przebiegu; [[#store_runs]]: scalanie
-z plikiem) i **odczyt** ([[#read_results]], [[#StoredRuns]], [[#proba_matrix]]). Plik to
+**zapis** ([[#BenchmarkSuite]]: część po każdym przebiegu; [[#store_runs]]: strumieniowe scalanie
+z plikiem) i **odczyt** ([[#read_results]], [[#iter_runs]], [[#read_identity]],
+[[#StoredRuns]], [[#proba_matrix]]). Plik to
 wszystkie przebiegi w jednym Parquet (kompresja `zstd`), wiersz = (przebieg, scenariusz,
 metoda), tylko dane surowe. Do 2026-12-03 `BenchmarkSuite` był w osobnym module `suite.py`.
 
@@ -19,7 +20,7 @@ Grupy w kolejności zapisu (`COLUMNS`; [[#order_columns]]). Pełny opis kolumn:
 
 | Grupa | Kolumny |
 |---|---|
-| `RUN_COLS` | `dataset`, `dataset_path`, `task`, `seed`, `folds`, `fold`, `stratified`, `test_size`, `val_size`, `train_set`, `drop_columns`, `T`, `max_depth`, `l`, `n_train`, `n_test`, `n_online`, `n_repeats`, `sklearn_soft_voting` — tożsamość przebiegu |
+| `RUN_COLS` | `dataset`, `dataset_path`, `task`, `seed`, `folds`, `fold`, `stratified`, `test_size`, `val_size`, `train_set`, `drop_columns`, `T`, `max_depth`, `class_weight`, `l`, `n_train`, `n_test`, `n_online`, `n_repeats`, `sklearn_soft_voting` — tożsamość przebiegu |
 | `METHOD_COLS` | `mode`, `method`, `method_type`, `params`, `pi`, `delta` — scenariusz i metoda |
 | `TIME_COLS` | `time_s` |
 | `ARRAY_COLS` | `y_true`, `y_pred`, `n_used` — tablice, wartość na próbkę |
@@ -30,7 +31,9 @@ Grupy w kolejności zapisu (`COLUMNS`; [[#order_columns]]). Pełny opis kolumn:
 `RUN_COLS` ustala tylko **kolejność**. Kolumną przebiegu jest każda kolumna spoza
 pozostałych grup ([[#run_columns]]), więc pliki formatu 1 (z `n_trees`, bez `fold`) grupują
 się w analizie poprawnie. Pochodzenie nie należy do tożsamości: ten sam przebieg z innego
-configu, commita albo dnia zastępuje zapisany. `method_type` i `params` opisują metodę
+configu, commita albo dnia zastępuje zapisany. `class_weight` (od 2026-12-03) jest pusty
+dla lasu bez wag, tak jak brakująca kolumna w starszych plikach, więc ich wiersze nadal się
+zastępują i wznawiają. `method_type` i `params` opisują metodę
 ([[base#method_params / params_json]]), ale tożsamością wiersza zostaje nazwa `method`.
 
 ## Wersja formatu
@@ -107,26 +110,53 @@ Tożsamość wiersza jako krotka wartości `cols`. `reindex` dodaje brakujące k
 ```python
 def store_runs(path, frames) -> Path
 ```
-Dopisuje przebiegi ([[measure#to_frame]]) do pliku:
-1. Plik innego formatu → `ValueError` ([[#file_format / check_format]]).
-2. Wczytuje istniejący plik (jeśli jest) — **raz**, niezależnie od liczby ramek.
-3. Klucz = wszystkie kolumny przebiegu ze wszystkich ramek + `mode` + `method`. Wiersz
-   zostaje, jeśli żadna późniejsza ramka (stary plik jest pierwszą) nie ma wiersza
-   o tym kluczu — to samo, co zastępowanie ramka po ramce (późniejsza wygrywa), ale bez
-   kopiowania tabeli przy każdej ramce. Pozostałe wiersze zostają — także metody, których
+Dopisuje przebiegi do pliku; `frames` to ramki ([[measure#to_frame]]) albo ścieżki plików
+części (tak woła [[#save]]). Zapis **strumieniowy**: pamięć nie rośnie z rozmiarem pliku.
+1. Plik innego formatu → `ValueError` ([[#file_format / check_format]]). Brak źródeł →
+   `ValueError`.
+2. Z istniejącego pliku (jeśli jest) i z każdego źródła czyta tylko kolumny tożsamości (bez
+   tablic).
+3. Klucz = wszystkie kolumny przebiegu ze wszystkich źródeł + `mode` + `method`. Wiersz
+   zostaje, jeśli żadne późniejsze źródło (stary plik jest pierwszym) nie ma wiersza
+   o tym kluczu — późniejsze wygrywa. Pozostałe wiersze zostają — także metody, których
    nowy przebieg nie liczył, i przebiegi z innymi ustawieniami (np. inne `max_depth`).
-4. Brak czegokolwiek do zapisu → `ValueError`.
-5. Zapis z kolumnami w kolejności `COLUMNS` i `qi_format` do `<plik>.tmp`, potem atomowa
-   podmiana (`replace`) — przerwany zapis nie psuje pliku.
+4. Wspólny schemat źródeł (`pa.unify_schemas`, np. kolumna pusta w jednym i `double`
+   w drugim; brakująca kolumna → pusta), kolumny w kolejności `COLUMNS`, `qi_format`, bez
+   metadanych pandas.
+5. Zapis `ParquetWriter` do `<plik>.tmp` **przebieg po przebiegu**: wiersze przebiegu ze
+   wszystkich źródeł (np. po `--resume` część metod jest w pliku, część w nowych częściach)
+   trafiają razem do jednej grupy wierszy Parquet. Źródła czytane są grupa wierszy po
+   grupie (jedna w pamięci na źródło). Potem atomowa podmiana (`replace`) — przerwany zapis
+   nie psuje pliku.
 
-Wołane przez [[#save]] ze wszystkimi częściami przebiegu naraz.
+Wynik jest taki sam jak przy dawnym scalaniu w pandas (sprawdzone na zastępowaniu wierszy,
+przebiegu rozdzielonym między źródła i powtórzeniu w jednej ramce). Szczyt pamięci przy
+scaleniu do pliku 30 i 60 przebiegów po 80 metod × 40 000 próbek: 0,74 i 0,81 GB.
+
+## iter_runs
+```python
+def iter_runs(path, columns=None) -> Iterator[pd.DataFrame]
+```
+Plik wyników przebieg po przebiegu (ramka na przebieg, nazwy jak w [[#read_results]]),
+bez wczytywania całości; `columns` zawęża kolumny (kolumny przebiegu dochodzą zawsze).
+Tożsamość przebiegu liczona jest z nazw po `LEGACY_NAMES` (w formacie 1 `date` to
+pochodzenie). Plik zapisany przez [[#store_runs]] ma przebieg w jednej grupie wierszy;
+w starszym układzie czytane są razem kolejne grupy, które dzielą jakiś przebieg (plik
+z jedną grupą wierszy — w całości). Używają go [[evaluation#load_metrics]] i [[summary]].
+
+## read_identity
+```python
+def read_identity(path, extra=()) -> pd.DataFrame
+```
+Kolumny przebiegu, `mode`, `method` i `extra` całego pliku, bez tablic (tanio), z nazwami
+jak w [[#read_results]].
 
 ## BenchmarkSuite
 
 Zapisuje każdy benchmark **od razu po policzeniu** jako mały plik części obok pliku
 wyników (`<out_file>.parts/000000.parquet`, ...), więc przerwany benchmark nie traci
-gotowych przebiegów. Na końcu [[#save]] scala części z plikiem wyników **jednym** odczytem
-i zapisem. Wyników nie trzyma w pamięci.
+gotowych przebiegów. Na końcu [[#save]] scala części z plikiem wyników **jednym**
+strumieniowym przepisaniem. Wyników nie trzyma w pamięci.
 
 ### BenchmarkSuite — konstruktor
 ```python
@@ -157,8 +187,8 @@ def add(b: Benchmark) -> Self
 ```python
 def save() -> Path
 ```
-Zapisuje zaległe ramki jako części, potem [[#store_runs]] ze wszystkimi częściami
-naraz i usuwa części (oraz pusty katalog). Gdy scalanie się nie uda (np. plik wyników
+Zapisuje zaległe ramki jako części, potem [[#store_runs]] ze ścieżkami wszystkich części
+naraz (czytanymi strumieniowo) i usuwa części (oraz pusty katalog). Gdy scalanie się nie uda (np. plik wyników
 otwarty w innym programie), błąd przechodzi dalej, a części zostają: scali je następne
 `save()` albo następne uruchomienie z tym samym `out_file`. Zwraca ścieżkę pliku.
 
@@ -190,7 +220,8 @@ wyników, a foldy jednego seeda są osobnymi przebiegami. `test_idx` do tożsamo
   tożsamości wiersz po wierszu i zapis od nowa. Pliki z `y_proba` mają setki MB
   (`regression_full.parquet` ok. 520 MB), więc koszt rósł kwadratowo z liczbą przebiegów.
 - Teraz po przebiegu zapisywana jest tylko jego ramka (kilka MB), a plik wyników jest
-  czytany i zapisywany raz, na końcu.
+  czytany i zapisywany raz, na końcu, i to strumieniowo: przy pięciu seedach i ~75 metodach
+  plik binarny w pandas miałby ~17 GB ([[Decyzje projektowe#Cele: zgodność i czas]]).
 - Kolejność części = kolejność dodania, a `store_runs` przy kilku ramkach o tej samej
   tożsamości bierze późniejszą, więc wynik jest taki sam jak przy dopisywaniu po kolei.
 - Analiza (`analysis/`) czyta tylko plik wyników; przebiegi w częściach (przerwany

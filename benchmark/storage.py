@@ -3,10 +3,10 @@ docs/kod/benchmark/storage.md).
 
 Wiersz na (przebieg, scenariusz, metoda); tylko dane surowe. Metryki liczy analysis/.
 Moduł definiuje format (grupy i kolejność kolumn, wersja), zapisuje go (BenchmarkSuite:
-części po każdym przebiegu; store_runs: scalanie z plikiem) i czyta (read_results,
-StoredRuns, proba_matrix)."""
+części po każdym przebiegu; store_runs: strumieniowe scalanie z plikiem) i czyta
+(read_results, iter_runs, read_identity, StoredRuns, proba_matrix)."""
 import subprocess
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Self
 
@@ -26,7 +26,8 @@ from .measure import Benchmark
 # kolumną przebiegu jest każda kolumna spoza pozostałych grup (run_columns), więc starsze
 # pliki z innymi kolumnami grupują się poprawnie
 RUN_COLS = ["dataset", "dataset_path", "task", "seed", "folds", "fold", "stratified",
-            "test_size", "val_size", "train_set", "drop_columns", "T", "max_depth", "l",
+            "test_size", "val_size", "train_set", "drop_columns", "T", "max_depth",
+            "class_weight", "l",
             "n_train", "n_test", "n_online", "n_repeats", "sklearn_soft_voting"]
 # metoda: scenariusz, nazwa (tożsamość wiersza) i opis. method_type i params: typ metody
 # (klucz rejestru) i wszystkie argumenty jej konstruktora jako JSON (base.params_json)
@@ -174,34 +175,159 @@ def code_version(root: str | Path) -> str | None:
     return rev + ("-dirty" if dirty else "")
 
 
-def store_runs(path: str | Path, frames: Iterable[pd.DataFrame]) -> Path:
-    """Dopisuje przebiegi (Benchmark.to_frame()) do pliku Parquet. Wiersz zastępuje zapisany
-    wiersz o tych samych kolumnach przebiegu, scenariuszu i metodzie; z kilku nowych ramek
-    o tej samej tożsamości wygrywa późniejsza. Pozostałe wiersze zostają, także metody,
-    których nowy przebieg nie liczył. Plik jest czytany i zapisywany raz, niezależnie od
-    liczby ramek. Plik innego formatu -> ValueError (check_format)."""
+class _Source:
+    """Źródło scalania: plik Parquet (czytany grupa wierszy po grupie) albo ramka w pamięci.
+    ids: kolumny tożsamości wszystkich wierszy (bez tablic, więc tanio)."""
+
+    def __init__(self, item: pd.DataFrame | str | Path) -> None:
+        self.file: pq.ParquetFile | None = None
+        if isinstance(item, (str, Path)):
+            self.file = pq.ParquetFile(item)
+            self.schema = self.file.schema_arrow
+            cols = [c for c in self.schema.names if is_run_column(c)] + ["mode", "method"]
+            self.ids = self.file.read(columns=cols).to_pandas()
+            sizes = [self.file.metadata.row_group(i).num_rows
+                     for i in range(self.file.num_row_groups)]
+        else:
+            self.table = pa.Table.from_pandas(order_columns(item), preserve_index=False)
+            self.schema = self.table.schema
+            self.ids = item.reset_index(drop=True)
+            sizes = [len(item)]
+        self.starts = np.cumsum([0, *sizes])
+        self._cached: tuple[int, pa.Table] | None = None
+
+    def _row_group(self, i: int) -> pa.Table:
+        if self.file is None:
+            return self.table
+        if self._cached is None or self._cached[0] != i:
+            self._cached = (i, self.file.read_row_group(i))
+        return self._cached[1]
+
+    def take(self, rows: list[int]) -> list[pa.Table]:
+        """Wiersze rows (rosnąco) jako tabele, po jednej na grupę wierszy pliku."""
+        rows_arr = np.asarray(rows)
+        groups = np.searchsorted(self.starts, rows_arr, side="right") - 1
+        return [self._row_group(int(g)).take(rows_arr[groups == g] - self.starts[g])
+                for g in np.unique(groups)]
+
+    def close(self) -> None:
+        if self.file is not None:
+            self.file.close()
+            self.file = None
+
+
+def _target_schema(schemas: list[pa.Schema]) -> pa.Schema:
+    """Wspólny schemat źródeł (kolumna null w jednym, double w drugim -> double; brakująca
+    kolumna -> pusta), kolumny w kolejności COLUMNS, z wersją formatu, bez metadanych pandas
+    (kolumny różnią się między źródłami)."""
+    schema = pa.unify_schemas([s.remove_metadata() for s in schemas],
+                              promote_options="permissive")
+    names = [c for c in COLUMNS if c in schema.names]
+    names += [c for c in schema.names if c not in COLUMNS]
+    return pa.schema([schema.field(c) for c in names],
+                     metadata={FORMAT_KEY: str(FORMAT_VERSION).encode()})
+
+
+def _conform(table: pa.Table, schema: pa.Schema) -> pa.Table:
+    cols = [table.column(f.name) if f.name in table.column_names
+            else pa.nulls(len(table), f.type) for f in schema]
+    return pa.Table.from_arrays(cols, names=schema.names).cast(schema)
+
+
+def store_runs(path: str | Path, frames: Iterable[pd.DataFrame | str | Path]) -> Path:
+    """Dopisuje przebiegi do pliku Parquet: ramki (Benchmark.to_frame()) albo pliki części.
+    Wiersz zastępuje zapisany wiersz o tych samych kolumnach przebiegu, scenariuszu i metodzie;
+    z kilku nowych źródeł o tej samej tożsamości wygrywa późniejsze. Pozostałe wiersze zostają,
+    także metody, których nowy przebieg nie liczył. Plik innego formatu -> ValueError
+    (check_format).
+
+    Zapis strumieniowy: tożsamości czytane są bez tablic, a wiersze przepisywane przebieg po
+    przebiegu (każdy przebieg = jedna grupa wierszy Parquet, także gdy jego metody pochodzą
+    z kilku źródeł, np. po --resume), więc pamięć nie rośnie z rozmiarem pliku. Taki układ
+    pozwala iter_runs czytać plik przebieg po przebiegu."""
     path = Path(path)
-    new = list(frames)
-    if not new:
+    items = list(frames)
+    if not items:
         raise ValueError("store_runs: no runs to store")
-    parts = new
     if path.exists():
         check_format(path)
-        parts = [pd.read_parquet(path), *new]
-    cols = [*sorted({c for f in parts for c in run_columns(f)}), "mode", "method"]
-    # od końca: wiersz zostaje, jeśli żadna późniejsza ramka nie ma wiersza o tej tożsamości
-    # (to samo, co zastępowanie ramka po ramce, ale bez kopiowania tabeli przy każdej ramce)
-    seen: set[tuple[object, ...]] = set()
-    kept: list[pd.DataFrame] = []
-    for frame in reversed(parts):
-        ids = _row_ids(frame, cols)
-        kept.append(frame[[row not in seen for row in ids]])
-        seen.update(ids)
-    # ramki w całości zastąpione pomijamy (pandas ostrzega przy łączeniu pustych ramek)
-    out = pd.concat([f for f in kept[::-1] if len(f)] or kept[:1], ignore_index=True)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _write_parquet(out, path)
+        items = [path, *items]
+    sources = [_Source(item) for item in items]
+    try:
+        cols = sorted({c for s in sources for c in run_columns(s.ids)})
+        n_run = len(cols)
+        cols += ["mode", "method"]
+        # od końca: wiersz zostaje, jeśli żadne późniejsze źródło nie ma wiersza o tej tożsamości
+        seen: set[tuple[object, ...]] = set()
+        kept: list[list[tuple[object, ...] | None]] = []
+        for s in reversed(sources):
+            ids = _row_ids(s.ids, cols)
+            kept.append([None if row in seen else row for row in ids])
+            seen.update(ids)
+        kept.reverse()
+        # przebieg -> [(źródło, wiersze)] w kolejności pierwszego wystąpienia
+        runs: dict[tuple[object, ...], dict[int, list[int]]] = {}
+        for si, rows in enumerate(kept):
+            for ri, row in enumerate(rows):
+                if row is not None:
+                    runs.setdefault(row[:n_run], {}).setdefault(si, []).append(ri)
+        schema = _target_schema([s.schema for s in sources])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        with pq.ParquetWriter(tmp, schema, compression="zstd") as writer:
+            for pieces in runs.values():
+                tables = [_conform(t, schema) for si, rows in pieces.items()
+                          for t in sources[si].take(rows)]
+                writer.write_table(pa.concat_tables(tables), row_group_size=1 << 30)
+    finally:
+        for s in sources:
+            s.close()
+    tmp.replace(path)
     return path
+
+
+def iter_runs(path: str | Path, columns: Sequence[str] | None = None) -> Iterator[pd.DataFrame]:
+    """Plik wyników przebieg po przebiegu (ramka na przebieg, nazwy kolumn jak w
+    read_results), bez wczytywania całego pliku. columns: kolumny do wczytania (kolumny
+    przebiegu dochodzą zawsze). Plik zapisany przez store_runs ma przebieg w jednej grupie
+    wierszy; w starszym układzie czytane są razem grupy, które dzielą jakiś przebieg (plik
+    z jedną grupą wierszy - w całości)."""
+    pf = pq.ParquetFile(path)
+    try:
+        names = pf.schema_arrow.names
+        # tożsamość według nazw po LEGACY_NAMES (w formacie 1 "date" to pochodzenie, nie przebieg)
+        run_cols = [c for c in names if is_run_column(LEGACY_NAMES.get(c, c))]
+        if columns is not None:
+            columns = [*run_cols, *[c for c in columns if c in names and c not in run_cols]]
+        ids = _row_ids(pf.read(columns=run_cols).to_pandas(), run_cols)
+        last = {rid: i for i, rid in enumerate(ids)}            # ostatni wiersz przebiegu
+        starts = np.cumsum([0, *(pf.metadata.row_group(i).num_rows
+                                 for i in range(pf.num_row_groups))])
+        first, need = 0, -1
+        for g in range(pf.num_row_groups):
+            lo, hi = int(starts[g]), int(starts[g + 1])
+            need = max([need, *(last[rid] for rid in ids[lo:hi])])
+            if need >= hi:                      # przebieg ciągnie się do następnych grup
+                continue
+            df = (pf.read_row_groups(range(first, g + 1), columns=columns).to_pandas()
+                  .rename(columns=LEGACY_NAMES))
+            positions: dict[tuple[object, ...], list[int]] = {}
+            for pos, rid in enumerate(ids[int(starts[first]):hi]):
+                positions.setdefault(rid, []).append(pos)
+            for pos in positions.values():
+                yield df.iloc[pos].reset_index(drop=True)
+            first = g + 1
+    finally:
+        pf.close()
+
+
+def read_identity(path: str | Path, extra: Sequence[str] = ()) -> pd.DataFrame:
+    """Kolumny przebiegu, mode, method i extra (bez tablic, więc tanio) całego pliku, z nazwami
+    jak w read_results."""
+    names = pq.read_schema(path).names
+    cols = [c for c in names
+            if is_run_column(LEGACY_NAMES.get(c, c)) or c in ("mode", "method", *extra)]
+    return pd.read_parquet(path, columns=cols).rename(columns=LEGACY_NAMES)
 
 
 class BenchmarkSuite:
@@ -258,7 +384,7 @@ class BenchmarkSuite:
         self._write_parts()
         parts = self.parts()
         if parts:
-            store_runs(self.out_file, (pd.read_parquet(p) for p in parts))
+            store_runs(self.out_file, parts)
             for p in parts:
                 p.unlink()
         if self.parts_dir.is_dir() and not any(self.parts_dir.iterdir()):

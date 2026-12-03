@@ -17,8 +17,9 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | rzetelne czasy | `n_repeats = 3–5`, większe `n_online` |
 | out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` / `margin_pi` / `margin_wc` bez `calib` i z `calib = "val"` |
 | koszt przy tej samej zgodności | kilka bloków każdej metody z różnym `pi` (MARGIN: różnym `k`) |
-| wpływ parametrów metod (przy `pi = 0.98`) i kolejności drzew | gotowe `configs/{binary,multiclass,regression}_config_params.toml`, każdy do 30 min |
-| porównanie metod do wniosków (testy statystyczne) | gotowe `configs/{binary,multiclass,regression}_config_main.toml` (protokół niżej), warianty: `*_config_ablation.toml` |
+| wpływ wag klas lasu | `class_weight = ["none", "balanced"]` w `[forest.per_dataset.<zbiór>]`: dwa lasy na tym samym podziale, porównanie w parach (tabela `class_weight_variants` w [[report]]) |
+| wpływ parametrów metod, kolejności drzew, `pi` (zgodność, drzewa, jakość) | gotowe `configs/agreement/<zadanie>/all.toml` (protokół niżej): wszystkie warianty metod naraz |
+| czas | `configs/time/` — na razie pusty, protokół czasu do ustalenia |
 
 `out_file` nie trzeba zmieniać przy nowym eksperymencie: ustawienia przebiegu są kolumnami
 pliku, więc przebiegi z innym `n_trees` (kolumna `T`), `max_depth` czy `val_size` dopisują się obok.
@@ -29,7 +30,7 @@ powtórzenia.
 ## Uruchomienie i podsumowanie
 
 ```powershell
-python -m benchmark          # albo: ... configs/binary_config_main.toml
+python -m benchmark          # albo: ... configs/agreement/binary/all.toml
 python -m analysis.summary   # domyślnie out_file z configu
 python -m analysis.summary data/results/regression.parquet 0.98 0.99   # + koszt przy tych agree_full
 ```
@@ -42,25 +43,35 @@ nie są uśredniane razem.
 
 ## Protokół końcowych przebiegów
 
-Wyniki do wniosków liczy się configami `configs/*_config_main.toml` (i
-`*_config_ablation.toml` dla wariantów):
+Badanie ma dwa cele z osobnymi configami
+([[Decyzje projektowe#Cele: zgodność i czas]]):
 
-- **2 × 5 stratyfikowana walidacja krzyżowa** (`seeds = [1, 2]`, `folds = 5`): każda
-  próbka jest w teście dokładnie raz na seed, więc testy na poziomie próbek (McNemar,
+**Zgodność** — `configs/agreement/{binary,multiclass,regression}/all.toml`, pliki
+`data/results/agreement/<zadanie>.parquet`:
+
+- **5 × 5 stratyfikowana walidacja krzyżowa** (`seeds = [1, 2, 3, 4, 5]`, `folds = 5`):
+  każda próbka jest w teście dokładnie raz na seed, więc testy na poziomie próbek (McNemar,
   gwarancja `pi`) są liczone per przejście bez powtórzeń próbek
-  ([[Decyzje projektowe#Protokół badań: zbiory, podziały, testy]]).
+  ([[Decyzje projektowe#Protokół badań: zbiory, podziały, testy]]). Pięć seedów wynika
+  z wahania `agree_full` między lasami.
 - **Wszystkie zbiory zadania**: syntetyczne z `generated/<zadanie>` i rzeczywiste
   z `real_data/<zadanie>` ([[Zbiory danych]]); najpierw
   `python -m data_generate.generate` i `python -m data_generate.download`. Zbiory z `generated/sanity` nie wchodzą do testów.
-- **Pomiar czasu**: jedna sesja dla całego pliku, bez `--resume` i z
-  `skip_existing = false` (czasy metod z różnych sesji nie są porównywalne), zasilanie
-  sieciowe, bez innego obciążenia komputera, `n_repeats = 4`.
+- **Wszystkie warianty metod** (siatka jeden czynnik naraz, [[Konfiguracja#Gotowe konfiguracje]]),
+  tylko `batch`, `n_repeats = 1`: czas nie jest mierzony, raport pomija metryki czasu.
+- Trzy zadania mogą liczyć się równolegle (`python -m benchmark ...` w trzech terminalach);
+  `--resume` jest tu bezpieczne, bo czasy nie są wynikiem.
 - **Raport**: `python -m analysis.report` bez argumentów czyta trzy pliki
-  `data/results/*_main.parquet` ([[report]]).
+  `data/results/agreement/*.parquet` przebieg po przebiegu ([[report]]).
 
-Oczekiwana moc: przy N = 16–19 zbiorach i 8 porównaniach z kontrolą najmniejsze możliwe
-p Wilcoxona (2/2ᴺ) jest wielokrotnie mniejsze od progu Holma (0,05/8), więc test może
-odrzucić H0. Przy mniejszej liczbie zbiorów raport wypisuje ostrzeżenie.
+**Czas** — `configs/time/`: na razie pusty. Zasady pomiaru zostają: jedna sesja dla całego
+pliku, bez `--resume` i z `skip_existing = false` (czasy metod z różnych sesji nie są
+porównywalne), zasilanie sieciowe, bez innego obciążenia komputera, `n_repeats >= 3`.
+
+Oczekiwana moc: przy N = 16–19 zbiorach najmniejsze możliwe p Wilcoxona (2/2ᴺ) jest mniejsze
+od progu Holma także przy 65–73 porównaniach z kontrolą (0,05/73), więc test może odrzucić H0,
+choć z mniejszą mocą niż przy kilku metodach. Przy mniejszej liczbie zbiorów raport wypisuje
+ostrzeżenie.
 
 ## Jak czytać testy statystyczne
 
@@ -163,14 +174,16 @@ w różnych uruchomieniach (różne `finished_at`) porównuj ostrożnie.
   klasie rzadkiej), szybkość i testy z [[stat_tests]] (dwumianowy `agree ≥ pi` i McNemar
   per przejście, TOST ±0,5 pp z poprawką Nadeau–Bengio, Friedman + post-hoc, Wilcoxon
   z kontrolą). Domyślnie czyta szybki plik `binary_test.parquet` (seed 1, wszystkie
-  foldy) budowany z `binary_main.parquet`, a bez niego z `binary_full.parquet`.
+  foldy) budowany z `agreement/binary.parquet` (a bez niego ze starszych
+  `binary_main.parquet` / `binary_full.parquet`); analiza jest na poziomie próbek
+  i wczytuje plik w całości, więc pełny plik pięciu seedów może się nie zmieścić w pamięci.
 - [[report]]: porównanie z dokumentu wymagań (WF-05–WF-07, [[Wymagania]]) dla
   klasyfikacji binarnej, wieloklasowej i regresji naraz; tabele (CSV, Markdown, LaTeX)
   i `report.md` z diagramami różnic krytycznych w `data/results/report/`:
 
   ```powershell
-  python -m analysis.report                          # binary_main, multiclass_main, regression_main
-  python -m analysis.report data/results/binary_main.parquet --target 0.98 --eq-margin 0.005
+  python -m analysis.report                          # data/results/agreement/*.parquet
+  python -m analysis.report data/results/agreement/binary.parquet --target 0.98 --eq-margin 0.005
   ```
 
   Z `--target` progi każdej rodziny metod są najpierw kalibrowane do tej zgodności na

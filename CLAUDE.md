@@ -33,12 +33,12 @@ python -m pytest --cov            # coverage of src/quick_inference only (.cover
 
 # benchmark (from the repo root); config paths resolve against cwd, then the repo root
 python -m benchmark                                     # uses config.toml
-python -m benchmark configs/binary_config_simple.toml   # quick check
-python -m benchmark configs/binary_config_main.toml --resume  # skip methods already in out_file
+python -m benchmark configs/check/binary.toml           # quick check
+python -m benchmark configs/agreement/binary/all.toml --resume  # skip methods already in out_file
 
 # analysis: run from the repo root
 python -m analysis.summary        # metrics + agree_full >= pi check
-python -m analysis.report         # statistical report from data/results/*_main.parquet
+python -m analysis.report         # statistical report from data/results/agreement/*.parquet
 
 # data
 python -m data_generate.generate
@@ -70,8 +70,12 @@ The layers are strictly separated:
   keeps the results. `storage.py` owns everything about the results file: the column
   groups and order (`COLUMNS`), the format version (`qi_format` in the Parquet metadata;
   writing into a file of another format raises), `BenchmarkSuite` (part files in
-  `<out_file>.parts/`, merged once in `save()`), `store_runs`, and `read_results` (reads any
-  format and maps old column names; analysis reads through it).
+  `<out_file>.parts/`, merged once in `save()`), `store_runs` (a streaming merge: identity
+  columns only, then rows rewritten run by run, one Parquet row group per run), and the
+  readers `read_results` (reads any format and maps old column names), `iter_runs` (one run
+  at a time) and `read_identity` (no array columns). Analysis computes metrics run by run
+  (`evaluation.load_metrics`, `summary.main`), so file size doesn't bound memory; keep it
+  that way, since a 5-seed agreement file is ~17 GB in pandas.
   `benchmark/methods.py` holds the config-dependent part of method building
   (`build_methods`, `rf_sklearn` via `sklearn_soft_voting`, `methods_for_forest`).
 - **`analysis/`** (repo root, not installed; a package with absolute imports,
@@ -134,8 +138,14 @@ Things that aren't obvious from a single file:
   `CHANGELOG.md` entry; decision rationale goes in `docs/Decyzje projektowe.md`. Docs use
   Obsidian `[[wikilinks]]`. To add a method, follow `docs/Dodawanie metody.md` (class →
   registry → config → docs).
-- Final results come from `configs/{binary,multiclass,regression}_config_main.toml` (all
-  datasets, 2 × 5 stratified CV, the full forest as the test control). Method variants go
-  in `*_ablation.toml`, quick checks in `*_simple.toml`, parameter sweeps in `*_params.toml`.
+- Configs have two targets, each with `binary/`, `multiclass/`, `regression/`:
+  `configs/agreement/<task>/all.toml` (agreement, trees and quality: all datasets, 5 × 5
+  stratified CV, every method variant one factor at a time plus a pi sweep, `n_repeats = 1`,
+  batch only, the full forest as the test control) and `configs/time/` (timing, empty for
+  now). Quick checks are in `configs/check/<task>.toml`. A new method option gets a block in
+  the agreement configs (with `name` if the option isn't in the default name). Forest
+  settings (`n_trees`, `max_depth`, `class_weight`) accept a list = one forest per value on
+  the same split (`Config.forest_variants`); analysis tests between datasets use only the
+  default variant.
   Datasets and results (`data/generated/`, `data/real_data/`, `data/results/`) are not
   tracked by git.

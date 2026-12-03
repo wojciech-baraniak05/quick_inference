@@ -66,6 +66,8 @@ tylko rodziny z co najmniej dwoma punktami krzywej.
 ```python
 def main(path, targets=()) -> None
 ```
-`read_parquet` → [[metrics#compute_metrics]] → [[#group_columns]] → wydruk liczby
+[[metrics#compute_metrics]] przebieg po przebiegu ([[storage#iter_runs]]; w pamięci jeden
+przebieg z tablicami) → [[#group_columns]] z kolumn bez tablic ([[storage#read_identity]])
+→ wydruk liczby
 wierszy i przebiegów → [[#summary]] → [[#check_pi]] → [[#print_at_agreement]]
 (`targets` puste → każde `pi` z pliku).

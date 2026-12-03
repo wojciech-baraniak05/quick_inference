@@ -10,7 +10,7 @@ niczego zmieniać. Inny plik podaje się argumentem (ścieżka względna jest sz
 w bieżącym katalogu, potem w katalogu głównym repozytorium):
 
 ```powershell
-python -m benchmark configs/binary_config_main.toml
+python -m benchmark configs/agreement/binary/all.toml
 ```
 
 Z `--resume` (albo `skip_existing = true` w `[benchmark]`) metody, których wiersze
@@ -19,7 +19,7 @@ dla którego nic nie zostało, nie jest nawet trenowany — po dopisaniu jednej 
 configu liczy się tylko ona:
 
 ```powershell
-python -m benchmark configs/binary_config_main.toml --resume
+python -m benchmark configs/agreement/binary/all.toml --resume
 ```
 
 Zastrzeżenie: `time_s` (i `speedup_vs_*`) metod doliczonych w ten sposób pochodzi z innej
@@ -62,9 +62,13 @@ skip_existing = false                 # true = jak --resume: pomiń wiersze już
 [forest]
 n_trees   = 501
 max_depth = 5                         # "none" albo brak klucza → bez limitu głębokości
+class_weight = "none"                 # klasyfikacja: "none" | "balanced" | "balanced_subsample"
 
 [forest.per_dataset.binary_multi_features]   # nadpisanie dla jednego zbioru (nazwa pliku bez .parquet)
-max_depth = "none"                    # klucze n_trees / max_depth; brak → wartość z [forest]
+max_depth = "none"                    # klucze n_trees / max_depth / class_weight; brak → wartość z [forest]
+
+[forest.per_dataset.imbalanced]
+class_weight = ["none", "balanced"]   # lista = osobny las dla każdej wartości (warianty lasu)
 
 [[methods]]                           # jeden blok = jedna metoda
 type = "full_voting"
@@ -93,8 +97,8 @@ Parametry każdej metody: notatki w [[Przegląd metod]].
 |---|---|
 | poziom główny | `seed`: ziarno generowania zbiorów syntetycznych |
 | `[benchmark]` | `task` (domyślnie `classification`), `datasets`, `drop_columns` (domyślnie pusta lista), `out_file`, `modes`, `seeds`, `folds` (domyślnie 0), `test_size` (wymagany tylko przy `folds = 0`), `val_size` (domyślnie 0), `val_forest`, `n_online`, `n_repeats`, `sklearn_soft_voting`, `save_proba` (domyślnie `true`), `skip_existing` (domyślnie `false`) |
-| `[forest]` | `n_trees`, `max_depth` |
-| `[forest.per_dataset.<zbiór>]` | opcjonalne nadpisanie `n_trees` i/lub `max_depth` dla jednego zbioru |
+| `[forest]` | `n_trees`, `max_depth`, `class_weight` (domyślnie `"none"`) |
+| `[forest.per_dataset.<zbiór>]` | opcjonalne nadpisanie `n_trees`, `max_depth` i/lub `class_weight` dla jednego zbioru |
 | `[[methods]]` | `type`, opcjonalnie `name` i `enabled`, reszta to parametry konstruktora metody |
 
 Brak klucza w pliku daje `KeyError` w `load_config`, poza wymienionymi wyżej
@@ -119,6 +123,16 @@ wartościami domyślnymi.
   czasu ([[measure#ForestMethods.run]]), więc obejmuje te same drzewa co zapisane predykcje, także
   przy losowej kolejności, i nie wymaga drugiego przebiegu. Plik wyników rośnie
   kilkukrotnie; `false` to wyłącza.
+- **Warianty lasu.** Wartość klucza lasu (`n_trees`, `max_depth`, `class_weight`) może być
+  listą, w `[forest]` albo w `[forest.per_dataset.<zbiór>]`: wtedy na każdym podziale
+  (seed, fold) trenuje się osobny las dla każdej wartości, z tym samym seedem
+  ([[config#forest_variants]]). Wartość jest kolumną przebiegu, więc wiersze wariantów się nie
+  zastępują, a porównanie jest w parach. Przykład: `class_weight = ["none", "balanced"]` na
+  zbiorach niezrównoważonych — [[report]] porównuje warianty w tabeli
+  `class_weight_variants`, a testy między zbiorami liczy tylko na lesie bez wag (wariant tego
+  samego zbioru nie jest niezależną jednostką). `class_weight` działa jak
+  w `RandomForestClassifier` (`"balanced"`: wagi odwrotnie proporcjonalne do częstości klas);
+  `"none"` zapisuje się jako pusta wartość, tak jak w plikach sprzed tej kolumny.
 - **Nowy parametr**: dopisz go do `config.toml` **i** jako pole `Config` (z walidacją
   w `load_config`) w `benchmark/config.py`.
 
@@ -131,12 +145,13 @@ Seed ustala podział danych i las (`random_state`); kolejne seedy to niezależne
   `shuffle=True, random_state=seed`. Każda próbka jest w teście **dokładnie raz** na seed,
   więc testy na poziomie próbek (McNemar, test gwarancji `pi`) liczy się na całym zbiorze
   bez powtórzeń ([[stat_tests]]). Udział testu to `1/K`, `test_size` jest ignorowane.
-  Domyślnie i w `configs/*_config_main.toml`: `seeds = [1, 2]`, `folds = 5` — 10 lasów
-  na zbiór, każdy na 80% danych.
+  Domyślnie `seeds = [1, 2]`, `folds = 5` — 10 lasów na zbiór, każdy na 80% danych;
+  w `configs/agreement/`: `seeds = [1, 2, 3, 4, 5]` — 25 lasów (uzasadnienie:
+  [[Decyzje projektowe#Cele: zgodność i czas]]).
 - **`folds = 0`**: jeden losowy podział train/test na seed (`test_size`), w klasyfikacji
   stratyfikowany. Szybciej, ale zbiory testowe kolejnych seedów się nakładają (przy
-  `test_size = 0.3` próbka jest średnio w 30% z nich). Tak liczą się configi `simple`
-  i `params` (`fold = 0`).
+  `test_size = 0.3` próbka jest średnio w 30% z nich). Tak liczą się szybkie sprawdzenia
+  `configs/check/` (`fold = 0`).
 
 Stratyfikacja wymaga co najmniej `max(folds, 2)` próbek każdej klasy; zbiór, który tego
 nie spełnia, jest dzielony bez stratyfikacji (kolumna `stratified` w wynikach). Indeksy
@@ -175,16 +190,24 @@ posortowane).
 | Plik | Co zawiera |
 |---|---|
 | `config.toml` | domyślny: `full_voting`, `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee` na binarnych zbiorach syntetycznych (501 drzew, głębokość 5, bez limitu dla `binary_multi_features`, 2 seedy × 5 foldów, `n_repeats = 4`, bez `rf_sklearn` i bez zbioru walidacyjnego) + wyłączone warianty (`enabled = false`) i bloki regresyjne |
-| `configs/*_config_main.toml` (binary, multiclass, regression) | **główne porównanie** do wniosków: wszystkie zbiory zadania (syntetyczne i rzeczywiste z UCI, [[Zbiory danych]]), 2 × 5 walidacja krzyżowa, `rf_sklearn`, `val_size = 0`, po jednej metodzie z rodziny + odniesienie (kontrola testów, [[report]]). Binarne: `IB_pi98`, `HYPER_pi98`, `GLEE_pi98_rand`, `MARGIN_k0`, `MARGINPI_pi98`, `MARGINWC_pi98`, `OWN_lam0.5_pi98`, `OWN_lam0.5_pi98_glee`; wieloklasowe: to samo z IB / HYPER / OWN w wariancie `_top2` (działa przy każdej liczbie klas); regresja: `IBREG_pi98_ds0.05`, `GLEEREG_pi98_ds0.05`, `OWNREG_nuEB_pi98_ds0.05` |
-| `configs/*_config_ablation.toml` (binary, multiclass, regression) | **ablacja**: te same zbiory, seedy i foldy co `main`, warianty metod razem z wariantem bazowym rodziny: kolejność (`_shuf`, `_rand`), `_val` (`val_size = 0.1`), `_mass`, `_bal`, GLEE `fixed` / `_cp` / `_soft`, OWN `_glee_cp`, `MARGINWC_k2_norm`, w wieloklasowym „full” / `_top3`, w regresji `_ncal` / `_nocal`, `nu5`; poziomy `pi` 0,95 / 0,98 / 0,99 (krzywa koszt – zgodność, test gwarancji przy kilku `pi`) |
-| `configs/*_config_simple.toml` (binary, multiclass, regression) | szybkie sprawdzenie po zmianach w kodzie: jeden zbiór `generated/sanity/*_check`, jeden seed, `folds = 0`, podstawowe metody |
-| `configs/*_config_params.toml` (binary, multiclass, regression) | badanie wpływu parametrów metod na decyzje (`agree_full`, `trees_frac`) i czasy: `sanity/*_check` + dwa zbiory (w wieloklasowym trzy), `folds = 0`, `pi = 0.98` wszędzie, jeden parametr zmieniony na wariant (`n_prior`, `smooth`, `_mass`, `_bal`, `_val`, `min_votes`, `_cp`, `fpc`, `_soft`, `lam`, `glee`, `k`, `ranking`, `delta_std`, `calibrate`, `t_min`, `nu0`), każdy w kolejnościach fixed / `_shuf` / `_rand`; 3 seedy, `n_repeats = 3`, bez `rf_sklearn`; każdy liczy się do 30 min |
+| `configs/agreement/<zadanie>/all.toml` (binary, multiclass, regression) | **cel zgodności**, wyniki do wniosków o zgodności, liczbie drzew i jakości: wszystkie zbiory zadania (syntetyczne i rzeczywiste z UCI, [[Zbiory danych]]), 5 × 5 walidacja krzyżowa, tylko `batch`, `n_repeats = 1`, `rf_sklearn`, `save_proba = false`, w klasyfikacji `val_size = 0.1` (warianty `_val`). Metody: siatka „jeden czynnik naraz” — każda rodzina w wariancie domyślnym dla `pi` 0,95 i 0,98 (tylko te dwa poziomy; MARGIN: `k` −1 / 0 / 1 / 2) i każda niedomyślna wartość każdej opcji osobno przy `pi = 0.98` (65 / 73 / 39 bloków + `rf_sklearn`); w wieloklasowym IB / HYPER / OWN domyślnie `_top2`. Warianty lasu `class_weight = ["none", "balanced"]`: `imbalanced`, `rare_event`, `multi_rare_class`. Pliki `data/results/agreement/<zadanie>.parquet` |
+| `configs/time/<zadanie>/` | **cel czasu**: na razie pusty (`configs/time/README.md`) |
+| `configs/check/<zadanie>.toml` | szybkie sprawdzenie po zmianach w kodzie: jeden zbiór `generated/sanity/*_check`, jeden seed, `folds = 0`, podstawowe metody, oba scenariusze; wyniki w `data/results/check/` |
 
-Dlaczego jedna metoda z rodziny w `main`: testy między metodami mają jednostkę „zbiór”,
-a ich moc zależy od liczby zbiorów N i liczby porównań. Przy 8 porównaniach z kontrolą
-Holm wymaga p < 0,05/8; dokładny Wilcoxon daje najmniejsze p = 2/2ᴺ, więc potrzeba
-N >= 9 zbiorów ([[Decyzje projektowe]]). Pełne pliki `*_config_full.toml` (10 seedów,
-wszystkie warianty, 10 zbiorów) zastąpiły `main` i `ablation`; ich wyniki
-(`*_full.parquet`) dalej się wczytują (`fold = 0`).
+**Dlaczego dwa cele.** Zgodność i liczba drzew nie zależą od powtórzeń pomiaru ani od
+obciążenia komputera, a czas — tak. Wcześniejsze configi (`main`, `ablation`, `params`)
+mierzyły czas wszędzie (`n_repeats` 3–4, oba scenariusze), także tam, gdzie pytaniem była
+tylko zgodność, i za to płaciły 3–4× czasu liczenia. Cel zgodności liczy każdą metodę raz,
+więc może objąć wszystkie warianty, a trzy zadania mogą liczyć się równolegle (osobne
+`out_file`). Pomiar czasu (jedna sesja, powtórzenia, `online`) dostanie osobne configi.
+
+**Testy przy wielu metodach.** Testy między metodami mają jednostkę „zbiór”, a ich moc
+zależy od liczby zbiorów N i liczby porównań: przy k − 1 porównaniach z kontrolą Holm wymaga
+p < 0,05/(k − 1), a dokładny Wilcoxon daje najmniejsze p = 2/2ᴺ. Przy 65 porównaniach
+(binarne, N = 19) próg to 7,7·10⁻⁴ wobec najmniejszego p 3,8·10⁻⁶ — test może odrzucić H0,
+ale moc jest mniejsza niż przy jednej metodzie z rodziny. [[report]] nie ma dziś opcji
+wyboru metod: wąskie porównanie (np. tylko warianty domyślne rodzin) wymaga zawężenia pliku
+poza nim. Starsze pliki wyników
+(`*_main.parquet`, `*_full.parquet`, `*_params.parquet`) dalej się wczytują.
 
 Zobacz też: [[config]] (kod), [[methods]] (bloki `[[methods]]` → obiekty, przez [[registry#build_method]]).
