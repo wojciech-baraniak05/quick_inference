@@ -60,7 +60,8 @@ class OwnRegression(SequentialRegression):
     """Regresyjny IB pruning z a priori wariancji wyjść: nu0 pseudoobserwacji o wariancji
     sigma0_2. nu0="auto": nu0 i sigma0_2 z empirycznego Bayesa na wariancjach wyjść
     out-of-bag (fit_variance_prior); liczba: sigma0_2 = mediana tych wariancji (nu0 = 0:
-    zwykły IBRegression). Kalibracja pi uśrednia błąd po próbkach uczących."""
+    reguła wycofanego IBRegression, archive.py). Kalibracja pi uśrednia błąd po próbkach
+    uczących."""
 
     variances: FloatArray       # wariancje wyjść out-of-bag (a priori, kalibracja "normal")
     dof: FloatArray             # ich stopnie swobody (liczba drzew out-of-bag - 1)
@@ -102,7 +103,7 @@ class OwnRegression(SequentialRegression):
         return student_multiplier(self.T, p, self.t_min, self.nu0)
 
     def _calibrated_pi(self) -> float:
-        if self.nu0 == 0:                           # IBRegression: najgorszy przypadek po skali
+        if self.nu0 == 0:                           # bez a priori: najgorszy przypadek po skali
             return self._worst_case_pi("student")
 
         def level() -> float:

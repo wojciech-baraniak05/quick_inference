@@ -1,0 +1,5 @@
+{
+    // Interactive Window / notebooks start in the repo root, so `analysis`, `analysis2`
+    // and `benchmark` (top-level packages, not installed) can be imported
+    "jupyter.notebookFileRoot": "${workspaceFolder}"
+}

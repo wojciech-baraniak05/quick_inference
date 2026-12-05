@@ -1,5 +1,5 @@
-"""Wczesny stop w regresji: metody odniesienia, mnożniki c[t], wspólna pętla oraz regresyjne
-warianty IB pruning i GLEE. Kalibracja poziomu pi_adj: calibration.py.
+"""Wczesny stop w regresji: metody odniesienia, mnożniki c[t], wspólna pętla oraz regresyjny
+wariant GLEE (regresyjny IB pruning: archive.py). Kalibracja poziomu pi_adj: calibration.py.
 Opis: docs/metody/Metody regresyjne.md, kod: docs/kod/methods/regression.md."""
 import warnings
 from functools import lru_cache
@@ -125,7 +125,8 @@ def _kind_multiplier(kind: str, T: int, t_min: int, fpc: bool) -> Multiplier:
 
 @lru_cache(maxsize=64)
 def worst_case_level(kind: str, T: int, pi: float, t_min: int, fpc: bool = True) -> float:
-    """pi_adj dla mnożnika bez a priori ("student": IBRegression, "normal": GleeRegression)
+    """pi_adj dla mnożnika bez a priori ("student": OwnRegression z nu0 = 0,
+    "normal": GleeRegression)
     na ścieżkach N(0, 1): worst_case_on_paths, bez danych (cache)."""
     return worst_case_on_paths(pi, _kind_multiplier(kind, T, t_min, fpc), *calib_paths(T))
 
@@ -302,22 +303,6 @@ class SequentialRegression(TreeOrder, RegressionMethod):
             if S <= threshold[t]:
                 break
         return mean, t
-
-
-class IBRegression(SequentialRegression):
-    """Regresyjny IB pruning: przedział predykcyjny t-Studenta dla średniej pełnego lasu,
-    c[t] = t_{t-1, (1+pi)/2} * sqrt((T - t) / (T * t)). t_min = 10, bo identyczne wyjścia
-    głębokich drzew (S_t = 0) zatrzymywałyby próbkę po 2 drzewach
-    (docs/kod/methods/regression.md)."""
-
-    PREFIX = "IBREG"
-    DEFAULT_T_MIN = 10
-
-    def _multiplier(self, p: float) -> FloatArray:
-        return student_multiplier(self.T, p, max(self.t_min, 2))
-
-    def _calibrated_pi(self) -> float:
-        return self._worst_case_pi("student")
 
 
 class GleeRegression(SequentialRegression):

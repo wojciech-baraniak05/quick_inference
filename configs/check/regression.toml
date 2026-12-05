@@ -42,11 +42,6 @@ max_depth = 5
 type = "full_averaging"             # odniesienie dla agree_full
 
 [[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.05
-pi = 0.98
-delta_std = 0.05
-
-[[methods]]
 type = "glee_reg"                   # GLEEREG_pi98_ds0.05
 pi = 0.98
 delta_std = 0.05

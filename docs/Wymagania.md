@@ -100,14 +100,14 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
   GLEE i MARGIN działają dla dowolnej liczby klas — [[ib_pruning]], [[hyper]], [[glee]],
   [[margin]], [[base]] (`stop_top`, `stop_pair`);
 - regresja: kryterium stabilizacji średniej w tolerancji `delta` / `delta_std` z ufnością `pi`
-  (`ib_reg`, `glee_reg`, `own_reg`) — [[regression]], [[calibration]], [[own_regression]];
+  (`glee_reg`, `own_reg`; `ib_reg` w [[archive]]) — [[regression]], [[calibration]], [[own_regression]];
 - format predykcji zgodny z pełnym zespołem (etykiety klas / wartości `float`), sprawdzane
   testami batch = online i „próbki z wszystkimi drzewami = full_voting” — [[Testy]].
 
 ### WF-03 — Metody wczesnego zatrzymania z literatury ✅
 | Metoda | Publikacja | Klasa | Rozszerzenie |
 |---|---|---|---|
-| IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/quick_inference/ib_pruning.py:98`) | regresja: `ib_reg` (`IBRegression`, `regression.py:289`), wiele klas: `multiclass = k` |
+| IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/quick_inference/ib_pruning.py:98`) | regresja: `ib_reg` (`IBRegression`, wycofana, `archive.py`), wiele klas: `multiclass = k` |
 | HYPER | Soto i in., NIPS 2016 | `Hyper` (`src/quick_inference/hyper.py:207`) | wiele klas: `multiclass = k` (`rivals`), kalibracja `calib = "val"` |
 | GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/quick_inference/glee.py:49`) | regresja: `glee_reg` (`GleeRegression`, `regression.py:302`) |
 | MARGIN | Barbareschi, Emmanuele, DSN-W 2025 | `MarginEarlyStop` (`src/quick_inference/margin.py:102`) | kalibracja `calib = "val"`; warianty własne `MarginPi` (`margin_pi`) i `MarginWorstCase` (`margin_wc`) |

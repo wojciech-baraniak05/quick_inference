@@ -7,7 +7,7 @@ aliases: [tradeoff.py]
 # tradeoff — `analysis/tradeoff.py`
 
 Porównanie metod **przy tej samej zgodności** z pełnym lasem. Metody o tym samym `pi` mają
-różne gwarancje: `ib_reg` i `glee_reg` trzymają `pi` dla każdej skali wyjść, `own_reg`
+różne gwarancje: `glee_reg` (i archiwalny `ib_reg`) trzymają `pi` dla każdej skali wyjść, `own_reg`
 średnio po próbkach, klasyfikacyjny IB jest zwykle ostrożniejszy niż HYPER, a `k` w MARGIN
 nie jest w ogóle związane z `pi`. Liczba drzew przy tym samym `pi` nie mówi więc, która
 metoda jest tańsza.

@@ -104,6 +104,11 @@ Dodaj notatkę w `docs/metody/` według szablonu z [[Przegląd metod]] (W skróc
 działa → Parametry → Różnice względem oryginału → Czego się spodziewać → W kodzie)
 i notatkę modułu w `docs/kod/methods/`.
 
+## Wycofanie metody
+
+Klasę przenieś do `src/quick_inference/archive.py` ([[archive]]), usuń ją z `METHOD_TYPES`,
+`__init__.py`, configów i testów, a powód dopisz w [[Decyzje projektowe#Metody wycofane]].
+
 ## 5. Testy
 
 Dopisz fabrykę metody do `CLASSIFICATION` (albo `REGRESSION`) w `tests/test_contract.py`:

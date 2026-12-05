@@ -36,7 +36,7 @@ względem oryginału → Czego się spodziewać → W kodzie**.
 | [[Metoda MARGIN#Wariant własny: MARGINPI|MARGINPI]] | `margin_pi` | jak MARGIN, ale `N*` to najmniejsza liczba drzew rankingu ze zgodnością z pełnym lasem ≥ `pi` na kalibracji | **stała** | jak MARGIN | dowolnie | wariant własny |
 | [[Metoda MARGIN#Wariant własny: MARGINWC|MARGINWC]] | `margin_wc` | jak MARGIN, ale `N*` z pesymistycznego marginesu: decyzja ≥ `pi` próbek przetrwa dowolny podzbiór `N*` drzew (albo wzór `T(1 − μ + kσ)`) | **stała** | jak MARGIN | dowolnie | wariant własny |
 | [[Metoda własna OWN]] | `own` | HYPER z a priori zmieszanym z jednostajnym, opcjonalnie + GLEE | różna | jak HYPER | 2–3 (`multiclass = k`: dowolnie) | metoda własna (dokument projektu) |
-| [[Metody regresyjne]] | `ib_reg`, `glee_reg`, `own_reg` | średnia pełnego lasu z ufnością `pi` nie dalej niż `delta` od bieżącej | różna | `glee_reg`/`ib_reg`: OOB do kalibracji; `own_reg`: OOB | regresja | dokument projektu |
+| [[Metody regresyjne]] | `glee_reg`, `own_reg` (`ib_reg` w [[archive|archiwum]]) | średnia pełnego lasu z ufnością `pi` nie dalej niż `delta` od bieżącej | różna | `glee_reg`: OOB do kalibracji; `own_reg`: OOB | regresja | dokument projektu |
 
 Ustawienia wspólne dla wielu metod (kolejność drzew, reguła dla wielu klas, zbiór
 kalibracyjny): [[Opcje wspólne]].
@@ -73,4 +73,4 @@ Uczciwe porównanie to **koszt przy tej samej zgodności** (`agree_full`), patrz
 | kompromis HYPER ↔ IB, mało danych albo klasa rzadka | OWN (`lam = 0.5`, ewentualnie `prior_balance = "balanced"`) |
 | dużo klas, brak danych uczących, prosta reguła | GLEE |
 | sprzęt wymaga stałego czasu predykcji | MARGIN; z zadaną zgodnością: MARGINPI |
-| las regresyjny | `ib_reg` (bezpieczny), `own_reg` (mniej drzew, gwarancja średnia) |
+| las regresyjny | `glee_reg` (bezpieczny), `own_reg` (mniej drzew, gwarancja średnia) |

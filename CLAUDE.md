@@ -8,8 +8,9 @@ A benchmark of early-stopping inference for random forests. A full forest querie
 tree; the methods here stop voting once the result is (statistically) settled. The
 benchmark measures cost (trees queried, time) and how often the early answer agrees with
 the full forest. Methods: IB pruning, HYPER, GLEE, MARGIN (+ own variants `margin_pi`,
-`margin_wc`), OWN (the project's own method), and regression variants (`ib_reg`,
-`glee_reg`, `own_reg`). The overview is in `README.md`. The full documentation, in
+`margin_wc`), OWN (the project's own method), and regression variants (`glee_reg`,
+`own_reg`). Retired methods (`IBRegression`, formerly `ib_reg`) live in
+`src/quick_inference/archive.py`: not registered, not exported. The overview is in `README.md`. The full documentation, in
 Polish, is the Obsidian vault in `docs/`: start at `docs/Start.md`, and see
 `docs/Architektura.md` for the data flow.
 
@@ -39,6 +40,8 @@ python -m benchmark configs/agreement/binary/all.toml --resume  # skip methods a
 # analysis: run from the repo root
 python -m analysis.summary        # metrics + agree_full >= pi check
 python -m analysis.report         # statistical report from data/results/agreement/*.parquet
+python -m analysis2.binary_analysis          # independent binary analysis -> CSVs in data/results/analysis2/binary/
+python -m analysis2.binary_analysis.view     # notebook (# %% cells) that displays those CSVs
 
 # data
 python -m data_generate.generate
@@ -82,6 +85,11 @@ The layers are strictly separated:
   `from analysis.metrics import ...`): computes all metrics from the results file,
   so a new metric also covers old runs. `stat_tests.py` holds every statistical test;
   `report.py` and `binary.py` call it.
+- **`analysis2/`** (repo root, not installed): an independent re-analysis that imports
+  nothing from `analysis/` (only `benchmark.storage` readers and `benchmark.paths`); code is
+  written for readability over speed. `analysis2/binary_analysis/` reads the binary agreement
+  file forest by forest into counts (cached in `<out>/cache/`) and writes only CSVs in
+  readable units (`[%]`, `[pp]` in column names); `view.py` displays them. Doc: `docs/kod/analysis2/binary_analysis.md`.
 - **`benchmark/config.py`**: `load_config(path) -> Config` (frozen dataclass, lower-case
   fields like `cfg.folds`) reads and validates a TOML file; nothing happens at import time.
   Only `benchmark/run.py` uses it. `run.py` (`python -m benchmark`) is the

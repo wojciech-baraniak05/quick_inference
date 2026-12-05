@@ -281,6 +281,59 @@ zbiorami liczą tylko las bez wag: wariant tego samego zbioru nie jest niezależ
 mówi, czy wczesne zatrzymanie zachowuje się inaczej na lesie z wagami (więcej drzew, inna
 zgodność na klasie rzadkiej), a jakość względem `y_true` porównuje się wprost.
 
+## Metody wycofane
+
+**Archiwum zamiast usuwania** (2026-12-05). Metoda wycofana z benchmarku trafia do
+`src/quick_inference/archive.py` ([[archive]]): znika z rejestru, eksportów pakietu,
+configów i testów, ale kod zostaje, żeby stare wyniki dało się odtworzyć i porównać.
+
+**`ib_reg` (`IBRegression`)** (2026-12-05). Po kalibracji `pi_adj` to praktycznie
+`glee_reg`: ta sama pętla i ten sam rozrzut `s_t`, mnożniki różnią się tylko kwantylem
+t-Studenta zamiast normalnego. Przy `pi = 0,98`, `T = 501` stosunek mnożników IB / GLEE
+spada od 1,2 (`t = 10`) do 1,06 (`t = 30`) i 1,015 (`t = 100`); po kalibracji
+(`pi_adj` 0,984 / 0,9895) GLEE jest dla `t ≥ 45` nawet o 2–6% ostrożniejszy. W raporcie
+z 30.11.2026 (8 zbiorów, 80 przebiegów) zgodność w `delta` i odsetek drzew różniły się
+o 0,1–2 punkty procentowe (`pi = 0,98`: 0,989 / 28,9% wobec 0,990 / 30,0%); na
+`check/regression` liczba drzew na próbkę obu metod miała korelację 0,998. Ta sama reguła
+jest dostępna jako `own_reg` z `nu0 = 0` (w agreement configu: `OWNREG_nu0`).
+
+## Analiza analysis2
+
+**Osobny pakiet bez kodu `analysis/`** (2026-12-05). [[binary_analysis]] liczy wszystko od
+nowa z liczników pliku wyników i nie dzieli kodu z `analysis/`, więc może służyć do
+sprawdzenia tamtej warstwy. Czytelność ma pierwszeństwo przed szybkością.
+
+**Strojenie leave-one-fold-out.** Plik zgodności ma predykcje tylko na foldach testowych,
+bez osobnej części walidacyjnej (`val_size = 0.1` służy tylko wariantom `calib = "val"`).
+Wariant dla foldu f jest więc wybierany na pozostałych foldach tego samego seeda: wybór
+i ocena są na rozłącznych próbkach, a zbiór oceny się nie zmniejsza (podział testu na pół,
+jak w `analysis.evaluation.calibrate`, zmniejszałby go o połowę).
+
+**Warunek wyboru: zgodność ≥ 0.98, a nie ΔAcc ≥ −0.5 pp.** Metody gwarantują zgodność
+z pełnym lasem, a ΔAcc może być bliskie 0 przy dużej niezgodności, bo błędy metody
+i pełnego lasu się znoszą. ΔAcc jest raportowane obok.
+
+**Stały budżet bez interpolacji.** Front Pareto rodziny ma 2–4 punkty, a często jeden
+wariant dominuje wszystkie pozostałe (np. `wr = 0.98` przy `d_acc ≥ 0`). Interpolacja
+liniowa między punktem pełnego lasu a takim wariantem dawałaby wartości dla wariantów,
+których nie ma. Dlatego „strata przy WR = w” to najlepsza wartość wśród wariantów
+z `wr ≥ w`.
+
+**Bez czasu.** W `configs/agreement/` `n_repeats = 1`, więc `time_s` to pojedynczy pomiar.
+Koszt jest mierzony liczbą drzew, a czas dojdzie z `configs/time/`.
+
+**Mały zakres, mało kodu.** Pierwsza wersja (~2100 linii) liczyła też:
+- hiperobjętość frontu Pareto;
+- korelacje właściwości zbiorów (przy n = 8 tylko opisowe);
+- zbiory skrajne;
+- wybór „oracle”;
+- marginesy głosowania (to samo liczy [[guarantee]]);
+- histogramy liczby drzew;
+- osobne pliki `*_fmt.csv`.
+
+Usunięte, żeby kod był krótki i czytelny (~800 linii). Zamiast plików `*_fmt.csv` główne
+pliki CSV mają od razu jednostki w nazwach kolumn (`[%]`, `[pp]`).
+
 ## Testy biblioteki
 
 **Nowy zestaw testów tylko dla biblioteki (2026-12-02).** Poprzednie testy (164 przypadki)

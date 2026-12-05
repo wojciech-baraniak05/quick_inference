@@ -53,7 +53,7 @@ Wszystkie lasy mają `T = 51` drzew, a dane `flip_y = 0.05` (część próbek z 
 
 Każda metoda jest opisana jedną fabryką, a każda fabryka przechodzi oba testy. Fabryki to
 po jednym przedstawicielu każdej ścieżki kodu: IB (`SequentialPruning`), MarginPi
-(`FixedVoting`) na zbiorze `three` i IBREG (pętla regresyjna).
+(`FixedVoting`) na zbiorze `three` i GLEEREG (pętla regresyjna).
 
 | Test | Wejście → oczekiwane | Wykrywa |
 |---|---|---|
@@ -111,12 +111,12 @@ Odniesienie: głosy out-of-bag z `rf.estimators_samples_` (próbki z ≥ 2 takim
 ## test_regression.py — regresja
 
 Odniesienie: wzory `c[t]` i `σ_t` z [[Metody regresyjne]], odchylenia liczone przez numpy.
-- `test_rule_by_definition` (SK + DOK, IBREG i GLEEREG, `calibrate="none"`): predykcja =
+- `test_rule_by_definition` (SK + DOK, OWNREG z `nu0 = 0` — reguła t-Studenta, dawniej IBREG — i GLEEREG, `calibrate="none"`): predykcja =
   średnia pierwszych `n_used` wyjść; `c·σ ≤ delta` w chwili stopu i `> delta` dla każdego
   dozwolonego wcześniejszego `t`.
 - `test_own_reg_prior_and_rule` (SK + DOK): `sigma0²` = mediana wariancji out-of-bag;
   reguła z a priori.
-- `test_calibrated_guarantee` (STAT, IBREG z kalibracją): odsetek `|y − rf.predict| > delta`
+- `test_calibrated_guarantee` (STAT, OWNREG z `nu0 = 0`, `t_min = 10` i kalibracją najgorszego przypadku — dawniej IBREG): odsetek `|y − rf.predict| > delta`
   ≤ `1 − pi + 3σ` przy średnim `n_used < 0,6 T`.
 
 ## Znany błąd bez testu

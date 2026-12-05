@@ -110,7 +110,7 @@ max_depth = "none"
 # metody badane w benchmarku: jeden blok [[methods]] na metodę.
 #   type    - klasyfikacja: "full_voting" | "ib_pruning" | "hyper" | "glee" | "margin" |
 #                           "margin_pi" | "margin_wc" | "own"
-#             regresja:     "full_averaging" | "ib_reg" | "glee_reg" | "own_reg"
+#             regresja:     "full_averaging" | "glee_reg" | "own_reg"
 #   name    - opcjonalna nazwa w wynikach
 #   enabled - false wyłącza metodę bez usuwania bloku
 # Metody z wczesnym stopem (wszystkie poza full_* i margin*) mają też:
@@ -253,13 +253,6 @@ glee = true
 type = "full_averaging"             # średnia wszystkich drzew (odniesienie dla agree_full)
 
 [[methods]]
-type = "ib_reg"                     # regresyjny IB pruning: przedział predykcyjny t-Studenta
-pi = 0.98                           # (nazwa: IBREG_pi98_ds0.05)
-delta_std = 0.05
-# t_min = 10                        # minimalna liczba drzew przed stopem (co najmniej 2); z 2 głębokie
-#                                   # drzewa o identycznych wyjściach zatrzymują próbkę po 2 drzewach
-
-[[methods]]
 type = "glee_reg"                   # regresyjny GLEE: przedział normalny z poprawką na populację skończoną
 pi = 0.98
 delta_std = 0.05
@@ -272,6 +265,6 @@ pi = 0.98                           # (nazwa: OWNREG_nuEB_pi98_ds0.05)
 delta_std = 0.05
 # nu0 = "auto"                      # siła a priori w pseudoobserwacjach: "auto" (domyślnie) -
                                     # z danych (empiryczny Bayes, nazwa nuEB); liczba - stała,
-                                    # skala a priori = mediana wariancji OOB; 0 = ib_reg
+                                    # skala a priori = mediana wariancji OOB; 0 = bez a priori
 # t_min = 2                         # minimalna liczba drzew przed stopem
 # n_prior = 20000                   # ile próbek uczących do wariancji OOB
