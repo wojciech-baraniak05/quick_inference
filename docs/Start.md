@@ -97,6 +97,11 @@ Dokumentacja ma trzy poziomy:
 | [[guarantee]] | `analysis/guarantee.py` | niezależna kontrola gwarancji `agree_full >= pi` (IUT po zbiorach, Nadeau–Bengio), koszt, marginesy głosowania |
 | [[stat_tests]] | `analysis/stat_tests.py` | wszystkie testy: McNemar i gwarancja `pi` per przejście, TOST (Nadeau–Bengio), Wilcoxon z kontrolą i par, Friedman (F Imana–Davenporta) + post-hoc, Holm |
 
+### Analiza niezależna (`analysis2/`)
+| Notatka | Plik | Rola |
+|---|---|---|
+| [[binary_analysis]] | `analysis2/binary_analysis/` | analiza zgodności binarnej od nowa (bez kodu `analysis/`): widoki A (strojenie leave-one-fold-out) / B (stały budżet) / C (wszystkie warianty), testy rangowe, tylko pliki CSV + notatnik `view.py` |
+
 ### Dane (`data_generate/`)
 | Notatka | Plik | Rola |
 |---|---|---|

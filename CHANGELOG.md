@@ -1,3 +1,24 @@
+# Changes: independent binary analysis `analysis2/binary_analysis` (2026-12-05)
+
+- **Analysis.** New top-level package `analysis2/` (not installed, imports nothing from
+  `analysis/`, four modules: `data`, `stats`, `tables`, `__main__`).
+  `python -m analysis2.binary_analysis` reads `data/results/agreement/binary.parquet`
+  forest by forest into per-(forest, method) counts (cached) and writes only CSV files, in
+  readable units (`[%]`, `[pp]`), to `data/results/analysis2/binary/`. The outputs are:
+  - step 0 checks and T1 datasets;
+  - View C: all 64 variants × 21 cells, with Nadeau–Bengio t CIs and BCa CIs;
+  - View A: per family, the variant chosen leave-one-fold-out with max work reduction at
+    agreement ≥ 0.98;
+  - View B: fixed budgets;
+  - Friedman with Nemenyi CD, Wilcoxon OWN vs each family with Holm, and Nadeau–Bengio
+    within-dataset tests with win/tie/loss;
+  - recommended variants, per-variant sensitivity, and target pi vs observed agreement.
+
+  `analysis2/binary_analysis/view.py` is a `# %%` notebook that displays the CSVs, with
+  plots that are not saved. Timing is skipped (`n_repeats = 1`).
+- **Docs.** New note `docs/kod/analysis2/binary_analysis.md`; rationale in
+  `docs/Decyzje projektowe.md` ("Analiza analysis2").
+
 # Changes: retire `ib_reg` to an archive module (2026-12-05)
 
 - **Library.** New `src/quick_inference/archive.py` for methods retired from the benchmark.

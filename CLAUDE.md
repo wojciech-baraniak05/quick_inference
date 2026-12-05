@@ -40,6 +40,8 @@ python -m benchmark configs/agreement/binary/all.toml --resume  # skip methods a
 # analysis: run from the repo root
 python -m analysis.summary        # metrics + agree_full >= pi check
 python -m analysis.report         # statistical report from data/results/agreement/*.parquet
+python -m analysis2.binary_analysis          # independent binary analysis -> CSVs in data/results/analysis2/binary/
+python -m analysis2.binary_analysis.view     # notebook (# %% cells) that displays those CSVs
 
 # data
 python -m data_generate.generate
@@ -83,6 +85,11 @@ The layers are strictly separated:
   `from analysis.metrics import ...`): computes all metrics from the results file,
   so a new metric also covers old runs. `stat_tests.py` holds every statistical test;
   `report.py` and `binary.py` call it.
+- **`analysis2/`** (repo root, not installed): an independent re-analysis that imports
+  nothing from `analysis/` (only `benchmark.storage` readers and `benchmark.paths`); code is
+  written for readability over speed. `analysis2/binary_analysis/` reads the binary agreement
+  file forest by forest into counts (cached in `<out>/cache/`) and writes only CSVs in
+  readable units (`[%]`, `[pp]` in column names); `view.py` displays them. Doc: `docs/kod/analysis2/binary_analysis.md`.
 - **`benchmark/config.py`**: `load_config(path) -> Config` (frozen dataclass, lower-case
   fields like `cfg.folds`) reads and validates a TOML file; nothing happens at import time.
   Only `benchmark/run.py` uses it. `run.py` (`python -m benchmark`) is the
