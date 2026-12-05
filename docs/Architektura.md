@@ -214,10 +214,9 @@ classDiagram
   RegressionMethod <|-- SklearnRFReg
   RegressionMethod <|-- FullAveraging
   RegressionMethod <|-- SequentialRegression
-  SequentialRegression <|-- IBRegression
   SequentialRegression <|-- GleeRegression
   SequentialRegression <|-- OwnRegression
 ```
 
 Notatki: [[base]], [[voting]], [[ib_pruning]], [[hyper]], [[glee]], [[margin]], [[own]],
-[[regression]], [[calibration]], [[own_regression]].
+[[regression]], [[calibration]], [[own_regression]], [[archive]] (metody wycofane).

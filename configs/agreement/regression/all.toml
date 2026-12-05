@@ -44,78 +44,11 @@ max_depth = 5
 
 
 # -------------------------------------------------------------------------------------------
-# metody: 39 bloków (+ rf_sklearn)
+# metody: 28 bloków (+ rf_sklearn); ib_reg w archiwum (src/quick_inference/archive.py)
 # -------------------------------------------------------------------------------------------
 # --- odniesienie -------------------------------------------------------------------------
 [[methods]]
 type = "full_averaging"             # full_averaging
-
-
-# --- IBREG (delta_std = 0.05) ------------------------------------------------------------
-[[methods]]
-type = "ib_reg"                     # IBREG_pi95_ds0.05
-pi = 0.95
-delta_std = 0.05
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.05
-pi = 0.98
-delta_std = 0.05
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.02
-pi = 0.98
-delta_std = 0.02
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.1
-pi = 0.98
-delta_std = 0.1
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.2
-pi = 0.98
-delta_std = 0.2
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.05_ncal
-pi = 0.98
-delta_std = 0.05
-calibrate = "normal"
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.05_nocal
-pi = 0.98
-delta_std = 0.05
-calibrate = "none"
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.05_shuf
-pi = 0.98
-delta_std = 0.05
-order = "shuffled"
-seed = 0
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.05_rand
-pi = 0.98
-delta_std = 0.05
-order = "random"
-seed = 0
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.05_nc1000
-pi = 0.98
-delta_std = 0.05
-n_calib = 1000
-name = "IBREG_pi98_ds0.05_nc1000"
-
-[[methods]]
-type = "ib_reg"                     # IBREG_pi98_ds0.05_tmin10
-pi = 0.98
-delta_std = 0.05
-t_min = 10
-name = "IBREG_pi98_ds0.05_tmin10"
 
 
 # --- GLEEREG (delta_std = 0.05) ----------------------------------------------------------

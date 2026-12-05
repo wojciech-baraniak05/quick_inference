@@ -95,7 +95,7 @@ metryk.
   zgodności podaje się po ścieżce pliku, domyślnie każde `pi` z pliku.
 
 `tradeoff.py`: porównanie przy tej samej zgodności. Metody o tym samym `pi` mają różne
-gwarancje (`ib_reg`, `glee_reg`: dla każdej skali wyjść; `own_reg`: średnio; `k` w MARGIN
+gwarancje (`glee_reg` i archiwalny `ib_reg`: dla każdej skali wyjść; `own_reg`: średnio; `k` w MARGIN
 nie jest związane z `pi`), więc liczba drzew przy tym samym `pi` nie rozstrzyga, która
 metoda jest tańsza. Rodzina metod (`method_family`: nazwa bez `_pi<poziom>` / `_k<k>`) daje
 dla kilku `pi` / `k` punkty (zgodność, koszt) uśrednione po seedach. `cost_at` odczytuje

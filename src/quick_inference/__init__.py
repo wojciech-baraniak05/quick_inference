@@ -9,8 +9,8 @@ from .ib_pruning import IBPruning, generate_table, stop_ib
 from .margin import MarginEarlyStop, MarginPi, MarginWorstCase
 from .own import Own
 from .own_regression import OwnRegression
-from .regression import (FullAveraging, GleeRegression, IBRegression, RegressionMethod,
-                         SequentialRegression, SklearnRFReg)
+from .regression import (FullAveraging, GleeRegression, RegressionMethod, SequentialRegression,
+                         SklearnRFReg)
 from .registry import METHOD_TYPES, build_method, method_type
 from .voting import FullVoting, SklearnRF
 

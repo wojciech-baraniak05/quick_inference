@@ -8,8 +8,9 @@ A benchmark of early-stopping inference for random forests. A full forest querie
 tree; the methods here stop voting once the result is (statistically) settled. The
 benchmark measures cost (trees queried, time) and how often the early answer agrees with
 the full forest. Methods: IB pruning, HYPER, GLEE, MARGIN (+ own variants `margin_pi`,
-`margin_wc`), OWN (the project's own method), and regression variants (`ib_reg`,
-`glee_reg`, `own_reg`). The overview is in `README.md`. The full documentation, in
+`margin_wc`), OWN (the project's own method), and regression variants (`glee_reg`,
+`own_reg`). Retired methods (`IBRegression`, formerly `ib_reg`) live in
+`src/quick_inference/archive.py`: not registered, not exported. The overview is in `README.md`. The full documentation, in
 Polish, is the Obsidian vault in `docs/`: start at `docs/Start.md`, and see
 `docs/Architektura.md` for the data flow.
 

@@ -17,8 +17,8 @@ Dziedziczy po [[regression#SequentialRegression]]. Nazwa:
 i kalibracji; `nu0 = "auto"` → `nuEB`.
 
 Pomysł: oszacowanie wariancji wyjść drzew po kilku drzewach jest bardzo niepewne; a priori
-dodaje `nu0` pseudoobserwacji o wariancji `sigma0_2`. `nu0 = 0` → zwykły
-[[regression#IBRegression]].
+dodaje `nu0` pseudoobserwacji o wariancji `sigma0_2`. `nu0 = 0` → reguła wycofanego
+[[archive#IBRegression]].
 
 ## fit_variance_prior
 ```python
@@ -70,7 +70,7 @@ danych — staje każda próbka albo żadna.
 
 ### OwnRegression._calibrated_pi
 `nu0 = 0` → [[regression#_worst_case_pi]] jak w `IBRegression` (metoda jest wtedy
-identyczna z `ib_reg`), inaczej [[#own_level]] na ścieżkach trybu `calibrate`
+identyczna z archiwalnym `ib_reg`), inaczej [[#own_level]] na ścieżkach trybu `calibrate`
 ([[#scaled_normal_paths]] albo [[regression#_oob_paths]]). Wynik jest liczony raz na las
 ([[base#forest_memo]], klucz: `calibrate`, `pi`, `t_min`, `nu0`, `sigma0_2`, `delta`
 i [[base#array_key]] danych kalibracji), więc wariant `_rand` dzieli go z wariantem o stałej
@@ -100,7 +100,7 @@ Rozrzut w warunku stopu to wariancja ważona z [[regression#Warunek stopu jako p
 t-Studenta o `nu0 + t - 1` stopniach swobody. Cała metoda to więc `SequentialRegression`
 z ustawionymi `nu0`, `sigma0_2` i `_multiplier()`; pętle są wspólne.
 
-- `nu0 = 0` to dokładnie `IBRegression`.
+- `nu0 = 0` to dokładnie `IBRegression` ([[archive]]) z `t_min = 2`; z `t_min = 10` to ta sama reguła i ta sama kalibracja.
 - `t_min` jest domyślnie 2. Przy `nu0 > 0` stop byłby możliwy już po pierwszym drzewie,
   ale wtedy `S_1 = 0` i warunek to `c[1] * sigma0 <= delta`: decyzja nie zależy od wyjścia
   drzewa, więc albo staje każda próbka, albo żadna.

@@ -8,8 +8,8 @@ aliases: [regression.py]
 
 > Opis metody: [[Metody regresyjne]]
 
-Wczesny stop w regresji: metody odniesienia, mnożniki, wspólna pętla i regresyjne warianty
-IB pruning i GLEE. Predykcją lasu jest **średnia** wyjść drzew; próbka kończy, gdy
+Wczesny stop w regresji: metody odniesienia, mnożniki, wspólna pętla i regresyjny wariant
+GLEE (regresyjny IB pruning jest w [[archive]]). Predykcją lasu jest **średnia** wyjść drzew; próbka kończy, gdy
 przedział dla średniej pełnego lasu jest węższy niż tolerancja `delta`:
 
 ```
@@ -56,7 +56,7 @@ def student_multiplier(T, pi, t_min=2, nu0=0.0) -> FloatArray
 `c[t] = q_{df, (1+pi)/2} * sqrt((T - t)/(T t))`, `df = nu0 + t - 1` (kwantyl t-Studenta,
 `stdtrit`). `sqrt((T-t)/(T t))` to przedział **predykcyjny** dla średniej wszystkich
 `T` drzew, gdy znamy średnią `t` z nich. `inf` tam, gdzie nie wolno przerwać
-(`t < t_min` albo `df ≤ 0`). Używana przez [[#IBRegression]] i [[own_regression#OwnRegression]].
+(`t < t_min` albo `df ≤ 0`). Używana przez [[own_regression#OwnRegression]] (i archiwalny [[archive#IBRegression]]).
 
 ### normal_multiplier
 ```python
@@ -87,7 +87,7 @@ dzielenia.
 def worst_case_level(kind, T, pi, t_min, fpc=True) -> float
 ```
 [[calibration#worst_case_on_paths]] na [[calibration#calib_paths]] (tryb `"normal"`, bez
-danych) dla mnożnika `kind = "student"` ([[#student_multiplier]], [[#IBRegression]]) albo
+danych) dla mnożnika `kind = "student"` ([[#student_multiplier]], [[archive#IBRegression]]) albo
 `"normal"` ([[#normal_multiplier]], [[#GleeRegression]]). Zostaje w tym module, bo wybiera
 mnożnik konkretnej metody. Wynik w cache per `(kind, T, pi, t_min, fpc)`; ok. 2,5 s dla
 `T = 501`.
@@ -107,7 +107,7 @@ tolerancja > 0, `t_min ≥ 1` ([[base#check_at_least]]), `order` ([[base#_set_or
 wyjścia out-of-bag dla trybu `"oob"`.
 
 `t_min=None` → `_default_t_min(pi)`, domyślnie atrybut klasy `DEFAULT_T_MIN` (2;
-[[#IBRegression]]: 10, [[#GleeRegression]]: [[glee#default_min_votes]]).
+[[archive#IBRegression]]: 10, [[#GleeRegression]]: [[glee#default_min_votes]]).
 
 Nazwa (`_default_name`): `{PREFIX}_pi{pi}_` + `_name_tail()`, czyli `d{delta}` albo
 `ds{delta_std}` + przyrostek kolejności + przyrostek kalibracji (`""`, `_ncal`, `_nocal`).
@@ -159,13 +159,6 @@ w [[base#_votes_batch_random]].
 ### SequentialRegression.predict_one
 Pętla skalarna na floatach Pythona i liście progów (bez narzutu numpy na pojedyncze
 liczby).
-
-## IBRegression
-`PREFIX = "IBREG"`. Mnożnik: [[#student_multiplier]] z `t_min ≥ 2` — przedział
-predykcyjny t-Studenta. `DEFAULT_T_MIN = 10` (konstruktor z `SequentialRegression`):
-przy głębokich drzewach 2–4% par drzew daje identyczne wyjście, `S_2 = 0` zatrzymuje próbkę
-po 2 drzewach, a kalibracja przy `t_min = 2` daje `pi_adj = 1` (pełny las). Kalibracja: [[#_worst_case_pi]]`("student")` (tryb `"normal"`,
-`T = 501`, `pi = 0.98`: `pi_adj ≈ 0.991` dla `t_min = 2`, `≈ 0.984` dla `t_min = 10`).
 
 ## GleeRegression
 `PREFIX = "GLEEREG"`. Mnożnik: [[#normal_multiplier]]. `t_min=None` →
@@ -249,7 +242,7 @@ a predykcja po `t` drzewach `y_t` jest zgodna z pełną, gdy `|y_t - y_T| <= del
   z przerywania, a nie różnice implementacji.
 - `SequentialRegression`: wspólne pętle wczesnego stopu. Podklasa podaje tylko tablicę
   mnożników `_multiplier()`.
-- `IBRegression` (`ib_reg`), `GleeRegression` (`glee_reg`) tutaj, `OwnRegression`
+- `GleeRegression` (`glee_reg`) tutaj, `IBRegression` (dawniej `ib_reg`) w [[archive]], `OwnRegression`
   (`own_reg`) w `own_regression.py` ([[own_regression#OwnRegression — IB z a priori wariancji wyjść|own_regression: OwnRegression — IB z a priori wariancji wyjść]]). Kalibracja poziomu ([[calibration#Kalibracja poziomu pi_adj|calibration: Kalibracja poziomu pi_adj]])
   jest w `calibration.py`.
 
@@ -307,7 +300,7 @@ W `fit()` są liczone dla skalibrowanego poziomu `pi_adj` zamiast `pi` ([[calibr
   celu, tak jak w dokumencie. `delta_std` podaje ją w odchyleniach standardowych `y_train`
   i jest przeliczane na `delta` w `fit()`; istnieje po to, żeby jeden blok configu miał
   sens na zbiorach o różnej skali celu. Po `fit` zawsze obowiązuje `self.delta`.
-- `t_min`: najmniejsza liczba drzew przed stopem. `IBRegression`: domyślnie 10. Przy
+- `t_min`: najmniejsza liczba drzew przed stopem. `IBRegression` ([[archive]]): domyślnie 10. Przy
   głębokich drzewach (`max_depth = None`) 2–4% par drzew daje identyczne wyjście (liść z tą
   samą próbką uczącą), więc przy `t_min = 2` część próbek ma `S_2 = 0` i staje po dwóch
   drzewach: bez kalibracji ok. 4% próbek, z czego 75–80% z błędem większym niż `delta`.
@@ -321,7 +314,7 @@ W `fit()` są liczone dla skalibrowanego poziomu `pi_adj` zamiast `pi` ([[calibr
   `pi = 0,98`). Dokument wymaga tylko `t_min >= 2`; wartość domyślna jest decyzją kodu.
 - `fpc` (`GleeRegression`): poprawka na populację skończoną.
 - `order`, `seed`: jak w klasyfikacji ([[Opcje wspólne#order]]).
-- Domyślne nazwy: `IBREG_pi98_d5` (z `delta = 5`), `GLEEREG_pi98_ds0.05` (z `delta_std`).
+- Domyślne nazwy: `GLEEREG_pi98_d5` (z `delta = 5`), `GLEEREG_pi98_ds0.05` (z `delta_std`).
 - `pi = 1` daje nieskończony kwantyl, czyli metodę, która nigdy nie przerywa.
 
 Założenie obu wariantów: wyjścia drzew dla ustalonej próbki są w przybliżeniu niezależne

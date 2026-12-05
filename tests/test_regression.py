@@ -1,11 +1,11 @@
-"""Metody regresyjne: IBREG, GLEEREG, OWNREG (docs/Testy.md).
+"""Metody regresyjne: GLEEREG, OWNREG (docs/Testy.md).
 
 Odniesienie: wzory z docs/metody/Metody regresyjne.md zapisane wprost: stop po t drzewach,
 gdy c[t] * sigma_t <= delta, gdzie
-    ib_reg:   c[t] = t_{t-1,(1+pi)/2} * sqrt((T - t) / (T t)),           sigma_t = s_t
     glee_reg: c[t] = z_{(1+pi)/2} * rho_t / sqrt(t),                       sigma_t = s_t
     own_reg:  c[t] = t_{nu0+t-1,(1+pi)/2} * sqrt((T - t) / (T t)),
               sigma_t = sqrt((nu0 sigma0^2 + (t - 1) s_t^2) / (nu0 + t - 1)),
+              dla nu0 = 0: c[t] = t_{t-1,(1+pi)/2} * sqrt((T - t) / (T t)), sigma_t = s_t,
 s_t to odchylenie standardowe (ddof = 1) pierwszych t wyjść drzew sklearn, liczone przez numpy
 (biblioteka: suma kwadratów w pętli i próg przekształcony do S_t <= threshold_S[t])."""
 import numpy as np
@@ -13,14 +13,14 @@ import pytest
 from scipy.stats import norm
 from scipy.stats import t as student
 
-from quick_inference import GleeRegression, IBRegression, OwnRegression
+from quick_inference import GleeRegression, OwnRegression
 
 from conftest import T, binomial_slack, oob_mask, reg_tree_outputs
 
 DELTA = 8.0         # ok. 0.1 odchylenia y_train i 1/3 typowego rozrzutu wyjść drzew
 
 
-def ib_c(t, pi):
+def student_c(t, pi):
     return student.ppf((1 + pi) / 2, t - 1) * np.sqrt((T - t) / (T * t))
 
 
@@ -42,11 +42,12 @@ def check_rule(outputs, y, n_used, c, sigma, t_min, delta):
             assert c(tt) * sigma(o[:tt]) > delta * (1 - 1e-9), (i, tt)
 
 
-@pytest.mark.parametrize("kind", ["ib", "glee"])
+@pytest.mark.parametrize("kind", ["student", "glee"])
 def test_rule_by_definition(regression, kind):
     pi, t_min = 0.9, 3
-    if kind == "ib":
-        method, c = IBRegression(pi=pi, delta=DELTA, t_min=t_min, calibrate="none"), ib_c
+    if kind == "student":                       # own_reg bez a priori
+        method = OwnRegression(pi=pi, delta=DELTA, nu0=0, t_min=t_min, calibrate="none")
+        c = student_c
     else:
         method, c = GleeRegression(pi=pi, delta=DELTA, t_min=t_min, calibrate="none"), glee_c
     y, n_used = method.fit(regression.rf).predict_batch(regression.X_test)
@@ -82,10 +83,10 @@ def test_own_reg_prior_and_rule(regression):
 
 
 def test_calibrated_guarantee(regression):
-    """IBREG z kalibracją out-of-bag: odsetek próbek testowych z |y - rf.predict| > delta
+    """OWNREG bez a priori (nu0 = 0, kalibracja najgorszego przypadku) out-of-bag: odsetek próbek testowych z |y - rf.predict| > delta
     <= 1 - pi (z marginesem 3 sigma), przy wyraźnie wcześniejszym stopie."""
-    method = IBRegression(pi=0.9, delta_std=0.1).fit(regression.rf, regression.X_train,
-                                                     regression.y_train)
+    method = OwnRegression(pi=0.9, delta_std=0.1, nu0=0, t_min=10).fit(
+        regression.rf, regression.X_train, regression.y_train)
     y, n_used = method.predict_batch(regression.X_test)
     errors = np.abs(y - regression.rf.predict(regression.X_test)) > method.delta
     assert errors.mean() <= 0.1 + binomial_slack(0.9, len(y))

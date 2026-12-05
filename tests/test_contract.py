@@ -2,14 +2,14 @@
 
 Każda metoda jest tu opisana jedną fabryką; dodanie fabryki nowej metody uruchamia dla niej
 oba sprawdzenia poniżej. Fabryki obejmują po jednym przedstawicielu każdej ścieżki kodu:
-SequentialPruning (IB), FixedVoting (MarginPi) i pętlę regresyjną (IBREG). Poprawność
+SequentialPruning (IB), FixedVoting (MarginPi) i pętlę regresyjną (GLEEREG). Poprawność
 wartości sprawdzają testy z odniesieniem w plikach poszczególnych metod.
 test_online_equals_batch jest testem spójności (dwie ścieżki kodu biblioteki), a nie
 odniesieniem."""
 import numpy as np
 import pytest
 
-from quick_inference import IBPruning, IBRegression, MarginPi
+from quick_inference import GleeRegression, IBPruning, MarginPi
 
 from conftest import T
 
@@ -19,7 +19,7 @@ CLASSIFICATION = {
     "marginpi": (lambda: MarginPi(pi=0.95), ("three",)),
 }
 REGRESSION = {
-    "ib_reg": lambda: IBRegression(pi=0.95, delta_std=0.1),
+    "glee_reg": lambda: GleeRegression(pi=0.95, delta_std=0.1),
 }
 
 CASES = ([(name, data) for name, (_, sets) in CLASSIFICATION.items() for data in sets]

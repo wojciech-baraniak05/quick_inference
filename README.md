@@ -17,7 +17,7 @@ Pełna dokumentacja (po polsku) jest w [`docs/`](docs/Start.md) — to vault Obs
 | GLEE | `glee` | gaussowski przedział ufności dla odsetka głosów lidera | [Metoda GLEE](docs/metody/Metoda%20GLEE.md) |
 | MARGIN | `margin`, `margin_pi`, `margin_wc` | ranking drzew i stała liczba drzew `N*` z marginesu lasu (warianty własne: `N*` dobrane pod zgodność `pi` albo z pesymistycznego marginesu) | [Metoda MARGIN](docs/metody/Metoda%20MARGIN.md) |
 | OWN (własna) | `own` | HYPER z a priori zmieszanym z jednostajnym, opcjonalnie + GLEE | [Metoda własna OWN](docs/metody/Metoda%20w%C5%82asna%20OWN.md) |
-| regresja | `ib_reg`, `glee_reg`, `own_reg` | średnia pełnego lasu z ufnością `pi` nie dalej niż `delta` od bieżącej | [Metody regresyjne](docs/metody/Metody%20regresyjne.md) |
+| regresja | `glee_reg`, `own_reg` (`ib_reg` w archiwum) | średnia pełnego lasu z ufnością `pi` nie dalej niż `delta` od bieżącej | [Metody regresyjne](docs/metody/Metody%20regresyjne.md) |
 
 Odniesienia: `rf_sklearn` (`rf.predict`, soft voting), `full_voting` (hard voting
 wszystkich drzew), `full_averaging` (regresja). Porównanie metod, ich gwarancji i kiedy

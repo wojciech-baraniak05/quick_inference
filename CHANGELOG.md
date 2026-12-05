@@ -1,3 +1,22 @@
+# Changes: retire `ib_reg` to an archive module (2026-12-05)
+
+- **Library.** New `src/quick_inference/archive.py` for methods retired from the benchmark.
+  `IBRegression` moved there from `regression.py`; it is no longer in `METHOD_TYPES` (the
+  `ib_reg` type key is gone), nor exported from `quick_inference`. Import it with
+  `from quick_inference.archive import IBRegression` to reproduce old `IBREG_*` results.
+  Reason: after `pi_adj` calibration it is practically `glee_reg` (Student-t vs normal
+  quantile only; same loop and spread), and the same rule is `own_reg` with `nu0 = 0`.
+  `student_multiplier` and the `"student"` calibration stay in `regression.py` (`own_reg`
+  uses them).
+- **Configs.** The 11 `IBREG_*` blocks were removed from
+  `configs/agreement/regression/all.toml` (39 → 28 blocks), and `ib_reg` from
+  `configs/check/regression.toml` and `config.toml`.
+- **Tests.** The regression contract factory is now `glee_reg`; the Student-t rule and the
+  calibrated-guarantee tests use `OwnRegression(nu0=0)` (same rule; `t_min = 10` in the
+  guarantee test, as the old `ib_reg` default).
+- **Docs.** New note `docs/kod/methods/archive.md`; rationale in
+  `docs/Decyzje projektowe.md` ("Metody wycofane").
+
 # Changes: vote margins for the binary agreement runs (2026-12-03)
 
 - **Config.** New `configs/agreement/binary/margins.toml`. `binary.parquet` is stored with

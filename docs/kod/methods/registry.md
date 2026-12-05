@@ -30,7 +30,6 @@ lasy są w benchmarku: [[methods|benchmark/methods]].
 | `margin_wc` | [[margin#MarginWorstCase]] | klasyfikacja |
 | `own` | [[own#Own]] | klasyfikacja |
 | `full_averaging` | [[regression#FullAveraging]] | regresja |
-| `ib_reg` | [[regression#IBRegression]] | regresja |
 | `glee_reg` | [[regression#GleeRegression]] | regresja |
 | `own_reg` | [[own_regression#OwnRegression]] | regresja |
 

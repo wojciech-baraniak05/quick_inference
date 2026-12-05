@@ -10,7 +10,7 @@ from .ib_pruning import IBPruning
 from .margin import MarginEarlyStop, MarginPi, MarginWorstCase
 from .own import Own
 from .own_regression import OwnRegression
-from .regression import FullAveraging, GleeRegression, IBRegression, SklearnRFReg
+from .regression import FullAveraging, GleeRegression, SklearnRFReg
 from .voting import FullVoting, SklearnRF
 
 MethodSpec = Mapping[str, Any]      # np. {"type": "ib_pruning", "pi": 0.98, "enabled": True}
@@ -28,7 +28,6 @@ METHOD_TYPES: dict[str, type[InferenceMethod]] = {
     "own": Own,
     # regresja
     FullAveraging.name: FullAveraging,
-    "ib_reg": IBRegression,
     "glee_reg": GleeRegression,
     "own_reg": OwnRegression,
 }

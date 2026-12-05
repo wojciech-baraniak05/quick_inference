@@ -281,6 +281,22 @@ zbiorami liczą tylko las bez wag: wariant tego samego zbioru nie jest niezależ
 mówi, czy wczesne zatrzymanie zachowuje się inaczej na lesie z wagami (więcej drzew, inna
 zgodność na klasie rzadkiej), a jakość względem `y_true` porównuje się wprost.
 
+## Metody wycofane
+
+**Archiwum zamiast usuwania** (2026-12-05). Metoda wycofana z benchmarku trafia do
+`src/quick_inference/archive.py` ([[archive]]): znika z rejestru, eksportów pakietu,
+configów i testów, ale kod zostaje, żeby stare wyniki dało się odtworzyć i porównać.
+
+**`ib_reg` (`IBRegression`)** (2026-12-05). Po kalibracji `pi_adj` to praktycznie
+`glee_reg`: ta sama pętla i ten sam rozrzut `s_t`, mnożniki różnią się tylko kwantylem
+t-Studenta zamiast normalnego. Przy `pi = 0,98`, `T = 501` stosunek mnożników IB / GLEE
+spada od 1,2 (`t = 10`) do 1,06 (`t = 30`) i 1,015 (`t = 100`); po kalibracji
+(`pi_adj` 0,984 / 0,9895) GLEE jest dla `t ≥ 45` nawet o 2–6% ostrożniejszy. W raporcie
+z 30.11.2026 (8 zbiorów, 80 przebiegów) zgodność w `delta` i odsetek drzew różniły się
+o 0,1–2 punkty procentowe (`pi = 0,98`: 0,989 / 28,9% wobec 0,990 / 30,0%); na
+`check/regression` liczba drzew na próbkę obu metod miała korelację 0,998. Ta sama reguła
+jest dostępna jako `own_reg` z `nu0 = 0` (w agreement configu: `OWNREG_nu0`).
+
 ## Testy biblioteki
 
 **Nowy zestaw testów tylko dla biblioteki (2026-12-02).** Poprzednie testy (164 przypadki)

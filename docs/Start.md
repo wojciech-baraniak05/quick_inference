@@ -31,7 +31,7 @@ Dokumentacja ma trzy poziomy:
 | [[Metoda GLEE]] | `glee` | przedział ufności dla odsetka głosów lidera |
 | [[Metoda MARGIN]] | `margin`, `margin_pi`, `margin_wc` | stała liczba najlepszych drzew z rankingu (warianty własne: `margin_pi` — liczba dobrana pod zgodność `pi`, `margin_wc` — z pesymistycznego marginesu) |
 | [[Metoda własna OWN]] | `own` | HYPER zmieszany z IB, opcjonalnie + GLEE |
-| [[Metody regresyjne]] | `ib_reg`, `glee_reg`, `own_reg` | średnia pełnego lasu w tolerancji `delta` |
+| [[Metody regresyjne]] | `glee_reg`, `own_reg` (`ib_reg` w archiwum) | średnia pełnego lasu w tolerancji `delta` |
 | [[Opcje wspólne]] | — | `order`, `multiclass`, `calib` |
 
 ## Praca z projektem
@@ -73,6 +73,7 @@ Dokumentacja ma trzy poziomy:
 | [[regression]] | `regression.py` | regresja: odniesienia, mnożniki i wczesny stop |
 | [[calibration]] | `calibration.py` | regresja: kalibracja poziomu `pi_adj` (symulacja ścieżek) |
 | [[own_regression]] | `own_regression.py` | metoda własna dla regresji: `OwnRegression` |
+| [[archive]] | `archive.py` | metody wycofane z benchmarku (`IBRegression`) |
 | [[oob]] | `oob.py` | predykcje out-of-bag (kalibracja) |
 | [[validation]] | `validation.py` | predykcje na zbiorze walidacyjnym (kalibracja) |
 

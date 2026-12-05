@@ -15,6 +15,10 @@ tym, jak szeroki jest przedział: t-Studenta (`ib_reg`), normalny z poprawką na
 skończoną (`glee_reg`) albo t-Studenta z a priori wariancji z danych (`own_reg`).
 Odniesieniem jest `full_averaging`.
 
+> **`ib_reg` jest wycofana** (2026-12-05): po kalibracji praktycznie nie różni się od
+> `glee_reg`. Kod jest w [[archive]] (nie ma jej w rejestrze ani w configach); tę samą
+> regułę daje `own_reg` z `nu0 = 0`. Powody: [[Decyzje projektowe#Metody wycofane]].
+
 ## Jak działa
 
 **Intuicja.** Po `t` drzewach znamy średnią `y_t` i rozrzut `s_t` ich wyjść. Jeśli rozrzut
@@ -28,7 +32,7 @@ c[t] · σ_t ≤ delta
 
 | Metoda     | mnożnik `c[t]`                                   | rozrzut `σ_t`                                            | Skąd                                                                               |
 | ---------- | ------------------------------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `ib_reg`   | `t_{t−1,(1+pi)/2} · sqrt((T − t) / (T · t))`     | `s_t`                                                    | przedział predykcyjny t-Studenta dla średniej pozostałych `T − t` wyjść (wzór (2)) |
+| `ib_reg` (archiwum) | `t_{t−1,(1+pi)/2} · sqrt((T − t) / (T · t))`     | `s_t`                                                    | przedział predykcyjny t-Studenta dla średniej pozostałych `T − t` wyjść (wzór (2)) |
 | `glee_reg` | `z_{(1+pi)/2} · ρ_t / sqrt(t)`                   | `s_t`                                                    | przedział normalny z poprawką na populację skończoną `ρ_t` (wzór (6))              |
 | `own_reg`  | `t_{nu0+t−1,(1+pi)/2} · sqrt((T − t) / (T · t))` | `sqrt((nu0 · sigma0² + (t − 1) · s_t²) / (nu0 + t − 1))` | metoda własna (wzory (10)–(11))                                                    |
 
@@ -81,7 +85,7 @@ out_file = "results/regression.parquet"
 type = "full_averaging"
 
 [[methods]]
-type = "ib_reg"            # albo "glee_reg", "own_reg"
+type = "glee_reg"          # albo "own_reg"
 pi = 0.98
 delta_std = 0.05           # albo delta = ... w jednostkach celu
 ```
@@ -118,7 +122,8 @@ projektu. Poniżej to, co kod robi inaczej albo dopowiada.
 ## W kodzie
 
 - [[regression]] — `SequentialRegression`, `student_multiplier`, `normal_multiplier`,
-  `sum_sq_threshold`, `IBRegression`, `GleeRegression`, `FullAveraging`
+  `sum_sq_threshold`, `GleeRegression`, `FullAveraging`
+- [[archive]] — `IBRegression` (wycofana)
 - [[calibration]] — `oob_paths`, `calib_paths`, `stop_error_rate`, `calibrated_level`
 - [[own_regression]] — `OwnRegression`, `fit_variance_prior`
 - [[oob#oob_variance_stats]] — wariancje wyjść OOB
