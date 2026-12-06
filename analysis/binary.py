@@ -24,7 +24,7 @@ import pandas as pd
 import seaborn as sns
 from analysis import stat_tests as st
 from analysis.metrics import REF_FULL, REF_RF, compute_metrics
-from benchmark import read_results, run_columns
+from benchmark.storage import read_results, run_columns
 from benchmark.paths import RESULTS_DIR
 
 try:

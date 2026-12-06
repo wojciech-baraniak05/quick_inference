@@ -27,9 +27,8 @@ import pandas as pd
 import pyarrow.parquet as pq
 from analysis.metrics import REF_FULL, REF_FULL_REG, REF_RF
 from analysis.tradeoff import families
-from benchmark import (ARRAY_COLS, INDEX_COLS, PROBA_COLS, iter_runs, proba_matrix,
-                       read_identity, read_results, run_columns)
-from benchmark.storage import LEGACY_NAMES, is_run_column
+from benchmark.storage import (ARRAY_COLS, INDEX_COLS, LEGACY_NAMES, PROBA_COLS, is_run_column,
+                               iter_runs, proba_matrix, read_identity, read_results, run_columns)
 from benchmark.paths import ROOT
 
 REFS = (REF_RF, REF_FULL, REF_FULL_REG)
