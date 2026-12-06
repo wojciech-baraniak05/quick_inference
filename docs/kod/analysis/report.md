@@ -80,7 +80,7 @@ zbioru wynika z `task` i `l`. Starsze pliki (podział train/test, bez `fold`) te
 | `metrics_<grupa>_by_dataset.csv` | każda metryka per (scenariusz, zbiór, metoda): mediana, IQR, std, min, max po przebiegach |
 | `by_dataset_*.csv` | wybrane metryki w układzie metoda × zbiór |
 | `metrics_runs.csv` | metryki każdego przebiegu (zbiór, seed, fold, scenariusz, metoda) |
-| `overhead.csv` | NF-03: czas pełnego zespołu / `rf_sklearn` per przebieg (mediana, min, max, ile > 1,2×); od 2026-12-02 `rf_sklearn` to soft voting na `FastTree` ([[voting#SklearnRF]]) |
+| `overhead.csv` | NF-03: czas pełnego zespołu / `rf_sklearn` per przebieg (mediana, min, max, ile > 1,2×); od 2026-12-02 `rf_sklearn` to soft voting na `FastTree` ([[reference#SklearnRF]]) |
 | `calibration_<zadanie>.csv` | kalibracja: udział przebiegów z osiągniętą zgodnością, wybierane progi |
 | `mcnemar_<zadanie>.csv` | McNemar per (metoda, zbiór, seed) |
 | `pi_guarantee_<zadanie>.csv`, `pi_guarantee_<zadanie>_passes.csv` | test gwarancji `pi` per metoda i per przejście |

@@ -188,8 +188,8 @@ Hyper(pi=0.99, n_prior=20000, smooth=5, name=None, order="fixed", seed=None,
       multiclass="full", calib="oob", smooth_mode="mean", prior_balance="none",
       rivals="anonymous")
 ```
-Waliduje `pi ∈ (0, 1]` ([[base#check_pi]]), `multiclass` ([[base#check_multiclass]]),
-`rivals`, `calib`, `smooth_mode` i `prior_balance` ([[base#check_choice]]);
+Waliduje `pi ∈ (0, 1]` ([[params#check_pi]]), `multiclass` ([[params#check_multiclass]]),
+`rivals`, `calib`, `smooth_mode` i `prior_balance` ([[params#check_choice]]);
 `rivals="identified"` przy `multiclass="full"` → `ValueError`. Nazwa dostaje `_bal` przy
 `prior_balance="balanced"`. `n_prior` — ile próbek użyć do szacowania a priori.
 
@@ -200,15 +200,15 @@ a priori z jednostajnym); regułę GLEE sprawdza osobno w `_stop_batch` / `_stop
 ### Hyper.fit
 1. `super().fit(rf)`.
 2. Sprawdza dostępność danych: `calib="val"` wymaga `X_val`, `calib="oob"` — `X_train`.
-3. `self.k` = `l` (`full`) albo `min(k, l)` ([[base#top_k]]); `(T+1)^(k-1) > MAX_CELLS` →
+3. `self.k` = `l` (`full`) albo `min(k, l)` ([[params#top_k]]); `(T+1)^(k-1) > MAX_CELLS` →
    `ValueError` z podpowiedzią „mniejsze `multiclass`”.
 4. Głosy: [[validation#val_votes]] albo [[oob#oob_votes]] (`n_prior` próbek).
 5. Według `_mode` (`full` / `anonymous` / `identified`):
    `prior = _adjust_prior(…)` z [[#prior_from_votes]] / [[#topk_prior]] /
    [[#subset_priors]] (ten ustawia też `subsets` i `keys`), potem
    `threshold` z [[#hyper_table]] / [[#topk_table]] / [[#subset_tables]].
-   Tablica jest liczona raz na las ([[base#forest_memo]], klucz: rodzaj, `pi`, `T`, `k`
-   i [[base#array_key]] a priori), więc warianty o tym samym a priori (np. [[own#Own]]
+   Tablica jest liczona raz na las ([[memo#forest_memo]], klucz: rodzaj, `pi`, `T`, `k`
+   i [[memo#array_key]] a priori), więc warianty o tym samym a priori (np. [[own#Own]]
    z `glee` i bez) dzielą jedną tablicę (tylko do odczytu).
 
 ### Hyper._stop_batch / _stop_one

@@ -23,7 +23,7 @@ Zamrożona `dataclass` z polami:
 |---|---|---|
 | `path` | — | ścieżka bezwzględna wczytanego pliku |
 | `seed` | `seed` | seed zbiorów syntetycznych |
-| `task` | `[benchmark] task` | domyślnie `"classification"`; inne niż `TASKS` ([[data]]) → błąd ([[base#check_choice]]) |
+| `task` | `[benchmark] task` | domyślnie `"classification"`; inne niż `TASKS` ([[data]]) → błąd ([[params#check_choice]]) |
 | `datasets` | `datasets` | ścieżki względem `data/` |
 | `drop_columns` | `drop_columns` | kolumny niebędące cechami |
 | `out_file` | `out_file` | stary klucz `out_dir` → `ValueError` z podpowiedzią |
@@ -32,7 +32,7 @@ Zamrożona `dataclass` z polami:
 | `folds` | `folds` (domyślnie `0`) | przez [[#_folds]]; `K >= 2` = K-fold na seed ([[Konfiguracja#Podział danych: seeds i folds]]) |
 | `test_size` | `test_size` | **faktyczny** udział testu: `1 / folds` przy walidacji krzyżowej (klucz `test_size` jest wtedy ignorowany i niewymagany), inaczej `test_size`; musi być w (0, 1) |
 | `val_size` | `val_size` (domyślnie `0`) | część całego zbioru na zbiór walidacyjny; musi być w [0, 1 − `test_size`) |
-| `val_forest` | `val_forest` | `"separate"` / `"shared"`, inne → błąd ([[base#check_choice]]) |
+| `val_forest` | `val_forest` | `"separate"` / `"shared"`, inne → błąd ([[params#check_choice]]) |
 | `n_online`, `n_repeats` | `n_online`, `n_repeats` | |
 | `sklearn_soft_voting` | `sklearn_soft_voting` | włącza `rf_sklearn` |
 | `save_proba` | `save_proba` (domyślnie `true`) | zapis rozkładu głosów (`y_proba`) w klasyfikacji, scenariusze `batch` i `online`; tylko do metryk, liczony poza pomiarem czasu |
@@ -118,7 +118,7 @@ Walidacja `folds`: `0` (jeden podział train/test na seed) albo liczba całkowit
 
 ### _class_weight
 `"none"` → `None`, `"balanced"` / `"balanced_subsample"` bez zmian (jak w
-`RandomForestClassifier`), inne → `ValueError` (`CLASS_WEIGHTS`, [[base#check_choice]]).
+`RandomForestClassifier`), inne → `ValueError` (`CLASS_WEIGHTS`, [[params#check_choice]]).
 
 ### _forest_values
 Wartości klucza lasu jako krotka: skalar → jedna wartość przez parser klucza

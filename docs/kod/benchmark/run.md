@@ -131,7 +131,7 @@ Nowe instancje metod dla lasu: [[methods#build_methods]], z nich te, które
 [[#plan_forests]] przypisał temu lasowi. **Nowe instancje dla każdego lasu** — `fit` dopasowuje
 tablice do `T` i `l`, a kalibracja zależy od lasu. Wyniki pośrednie wspólne dla metod
 jednego lasu (predykcje out-of-bag i walidacyjne, ranking MARGIN, tablice HYPER,
-kalibracja regresji) liczone są raz na las ([[base#forest_memo]]).
+kalibracja regresji) liczone są raz na las ([[memo#forest_memo]]).
 
 **Wznawianie** (`--resume`, `skip_existing`): tożsamością przebiegu są metadane
 z [[#run_metadata]] (złożone przed treningiem), a [[storage#StoredRuns]] mówi, które pary (metoda, scenariusz) już są w pliku;

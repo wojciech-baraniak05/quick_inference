@@ -1,5 +1,6 @@
-"""Wczesny stop w regresji: metody odniesienia, mnożniki c[t], wspólna pętla oraz regresyjny
-wariant GLEE (regresyjny IB pruning: archive.py). Kalibracja poziomu pi_adj: calibration.py.
+"""Wczesny stop w regresji: mnożniki c[t] i wspólna pętla SequentialRegression (metody:
+glee_regression.py, own_regression.py; wycofany regresyjny IB pruning: archive.py; metody
+odniesienia: reference.py). Kalibracja poziomu pi_adj: calibration.py.
 Opis: docs/metody/Metody regresyjne.md, kod: docs/kod/methods/regression.md."""
 import warnings
 from functools import lru_cache
@@ -10,65 +11,13 @@ from numpy.typing import ArrayLike
 from scipy.special import ndtri, stdtrit
 from sklearn.ensemble import RandomForestRegressor
 
-from .base import (FastRegTree, Features, FloatArray, InferenceMethod, Order, Prediction, Task,
-                   TreeOrder, array_key, check_at_least, check_pi, fast_reg_trees, forest_memo,
-                   pi_tag)
-from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths,
-                          check_calibrate, oob_paths, scale_grid, worst_case_on_paths)
-from .glee import alpha_from_pi, default_min_votes
+from .base import RegressionMethod, TreeOrder
+from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths, check_calibrate,
+                          oob_paths, scale_grid, worst_case_on_paths)
+from .memo import array_key, forest_memo
 from .oob import oob_outputs
-
-
-class RegressionMethod(InferenceMethod):
-    """Bazowa klasa metod dla lasu regresyjnego: predykcją jest średnia wyjść drzew."""
-
-    task: Task = "regression"
-    rf: RandomForestRegressor
-    trees: list[FastRegTree]
-
-    def fit(self, rf: RandomForestRegressor, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        if not isinstance(rf, RandomForestRegressor):
-            raise ValueError(f"{self.name}: regression method, "
-                             f"but the forest is {type(rf).__name__}")
-        self.rf = rf
-        self.trees = fast_reg_trees(rf)
-        self.classes = np.empty(0)
-        self.T = len(self.trees)
-        self.l = 0
-        self.n_features = rf.n_features_in_
-        return self
-
-
-class FullAveraging(RegressionMethod):
-    """Średnia wyjść wszystkich drzew, liczona drzewo po drzewie."""
-
-    name = "full_averaging"
-
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        X = self._X32(X)
-        total = np.zeros(len(X))
-        for tree in self.trees:
-            total += tree.predict(X)
-        return total / self.T, np.full(len(X), self.T)
-
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        x = self._X32(x)
-        total = 0.0
-        for tree in self.trees:
-            total += tree.predict(x)[0]
-        return total / self.T, self.T
-
-
-class SklearnRFReg(FullAveraging):
-    """Predykcja lasu regresyjnego ze scikit-learn (rf.predict): średnia wyjść wszystkich drzew,
-    czyli to samo co FullAveraging (suma w kolejności rf.estimators_, potem podział przez T).
-    Liczona na FastRegTree, a nie przez rf.predict: wynik jest ten sam, ale bez walidacji
-    wejścia i joblib, które w scenariuszu online kosztują wielokrotnie więcej niż samo
-    uśrednianie (jak SklearnRF w voting.py)."""
-
-    name = "rf_sklearn"
+from .params import check_at_least, check_pi, pi_tag
+from .types import Features, FloatArray, Order, Prediction
 
 
 def fpc_correction(T: int) -> FloatArray:
@@ -303,30 +252,3 @@ class SequentialRegression(TreeOrder, RegressionMethod):
             if S <= threshold[t]:
                 break
         return mean, t
-
-
-class GleeRegression(SequentialRegression):
-    """Regresyjny GLEE: dwustronny przedział normalny dla średniej pełnego lasu,
-    c[t] = z_{(1+pi)/2} * rho[t] / sqrt(t), rho to poprawka na populację skończoną.
-    t_min=None: jak min_votes w klasyfikacyjnym GLEE (15, 30 albo 45), bo przybliżenie
-    normalne jest słabe dla małych t."""
-
-    PREFIX = "GLEEREG"
-
-    def __init__(self, pi: float = 0.99, delta: float | None = None,
-                 delta_std: float | None = None, t_min: int | None = None, fpc: bool = True,
-                 name: str | None = None, order: Order = "fixed",
-                 seed: int | None = None, calibrate: CalibMode | bool = "oob",
-                 n_calib: int | None = CALIB_ROWS) -> None:
-        self.fpc = fpc
-        super().__init__(pi=pi, delta=delta, delta_std=delta_std, t_min=t_min, name=name,
-                         order=order, seed=seed, calibrate=calibrate, n_calib=n_calib)
-
-    def _default_t_min(self, pi: float) -> int:
-        return default_min_votes(alpha_from_pi(pi))
-
-    def _multiplier(self, p: float) -> FloatArray:
-        return normal_multiplier(self.T, p, self.t_min, self.fpc)
-
-    def _calibrated_pi(self) -> float:
-        return self._worst_case_pi("normal", self.fpc)

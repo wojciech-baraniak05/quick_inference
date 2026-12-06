@@ -123,12 +123,12 @@ Przykład z `binary_check` / `hard_nonlinear` (501 drzew, `max_depth = 5`, `pi =
   jest aktywna; zysk bierze się z tego, że kolejne drzewa dostają coraz mniej próbek.
   Narzut wywołań i rzadkie trudne próbki (`trees_max = 501`) ograniczają przyspieszenie.
 
-Liczby w tabeli są sprzed `FastTree` ([[base#FastTree]]): wtedy każde `tree.predict`
+Liczby w tabeli są sprzed `FastTree` ([[trees#FastTree]]): wtedy każde `tree.predict`
 płaciło ok. 0,07–0,1 ms za walidację wejścia. Proporcje `speedup_vs_full` są podobne, ale
 `speedup_vs_rf` jest teraz wyraźnie wyższe — `rf.predict` dla jednej próbki kosztuje
 kilkanaście ms (walidacja + joblib), wielokrotnie więcej niż własna pętla po drzewach.
 Dlatego przyspieszenie podajemy względem obu odniesień. Od 2026-12-02 `rf_sklearn` liczy
-ten sam soft voting na `FastTree` ([[voting#SklearnRF]]), więc w nowych wynikach
+ten sam soft voting na `FastTree` ([[reference#SklearnRF]]), więc w nowych wynikach
 `speedup_vs_rf` nie zawiera już narzutu wywołania scikit-learn.
 
 ## Analiza interaktywna

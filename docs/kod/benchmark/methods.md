@@ -25,8 +25,8 @@ były w `registry.py` biblioteki; to reguły benchmarku, więc zostały poza ni�
 def build_methods(specs, sklearn_soft_voting=True, task="classification") -> list[InferenceMethod]
 ```
 Nowe, **niedopasowane** metody dla zadania `task`:
-1. Jeśli `sklearn_soft_voting` — na początek listy [[voting#SklearnRF]] (albo
-   [[regression#SklearnRFReg]] w regresji).
+1. Jeśli `sklearn_soft_voting` — na początek listy [[reference#SklearnRF]] (albo
+   [[reference#SklearnRFReg]] w regresji).
 2. Dla każdego bloku: zadanie metody bierze z atrybutu `task` klasy; bloki innego zadania
    i `enabled = false` są pomijane (nawet nie tworzone).
 3. Duplikaty nazw → `ValueError` (trzeba dać różne `name`).

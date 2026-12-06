@@ -15,7 +15,8 @@ from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestRegressor
 
 from quick_inference import InferenceMethod, method_type
-from quick_inference.base import FloatArray, Forest, IntArray, Labels, Task, TreeOrder, params_json
+from quick_inference.base import TreeOrder, params_json
+from quick_inference.types import FloatArray, Forest, IntArray, Labels, Task
 
 from .modes import Mode, check_modes
 

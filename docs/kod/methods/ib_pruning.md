@@ -23,7 +23,7 @@ instalacja biblioteki zawiera je razem z kodem.
 ```python
 def table_path(T, l, pi, table_dir=None) -> Path
 ```
-`table_dir / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"` (patrz [[base#pi_tag]]); domyślnie
+`table_dir / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"` (patrz [[params#pi_tag]]); domyślnie
 `table_dir = TABLE_DIR`, odczytywane przy wywołaniu (test podmienia `TABLE_DIR`).
 
 ### table_shape
@@ -118,7 +118,7 @@ Trzy źródła tablicy (przynajmniej jedno wymagane):
 
 ### IBPruning.fit
 1. `super().fit(rf)`.
-2. `l` tablicy = `self.k` = `min(k, l)` dla `multiclass = k` ([[base#top_k]], `"pair"` = 2),
+2. `l` tablicy = `self.k` = `min(k, l)` dla `multiclass = k` ([[params#top_k]], `"pair"` = 2),
    inaczej `self.l`.
 3. Bez gotowej tablicy: [[#load_table]]`(table_path(T, l, pi))`; błąd podpowiada
    `generate_table(...)` i ewentualnie mniejsze `multiclass`.

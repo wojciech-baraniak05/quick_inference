@@ -9,9 +9,11 @@ import numpy as np
 from numpy.typing import ArrayLike
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (CALIBS, Calib, FixedVoting, FloatArray, IntArray, array_key, check_choice,
-                   check_pi, forest_memo, pi_tag)
+from .base import FixedVoting
+from .memo import array_key, forest_memo
 from .oob import oob_predictions, sample_rows
+from .params import check_choice, check_pi, pi_tag
+from .types import CALIBS, Calib, FloatArray, IntArray
 from .validation import val_predictions
 
 Ranking = Literal["mean_d_m", "accuracy", "none"]

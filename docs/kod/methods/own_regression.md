@@ -72,8 +72,8 @@ danych — staje każda próbka albo żadna.
 `nu0 = 0` → [[regression#_worst_case_pi]] jak w `IBRegression` (metoda jest wtedy
 identyczna z archiwalnym `ib_reg`), inaczej [[#own_level]] na ścieżkach trybu `calibrate`
 ([[#scaled_normal_paths]] albo [[regression#_oob_paths]]). Wynik jest liczony raz na las
-([[base#forest_memo]], klucz: `calibrate`, `pi`, `t_min`, `nu0`, `sigma0_2`, `delta`
-i [[base#array_key]] danych kalibracji), więc wariant `_rand` dzieli go z wariantem o stałej
+([[memo#forest_memo]], klucz: `calibrate`, `pi`, `t_min`, `nu0`, `sigma0_2`, `delta`
+i [[memo#array_key]] danych kalibracji), więc wariant `_rand` dzieli go z wariantem o stałej
 kolejności.
 
 ## Szczegóły implementacji

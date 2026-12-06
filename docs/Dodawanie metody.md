@@ -56,7 +56,7 @@ czasu; jego argmax musi być równy predykcji (inaczej `RuntimeError`,
 [[measure#ForestMethods.run]]). Bez tych metod `InferenceMethod` zgłasza `NotImplementedError`,
 więc podklasa `InferenceMethod` musi je dopisać albo przebieg ustawić `save_proba = false`;
 `FixedVoting` i `SequentialPruning` mają je gotowe. `fit(rf, X_train=None, y_train=None, X_val=None,
-y_val=None)` z klasy bazowej ustawia `self.trees` (lista [[base#FastTree]] — **nie**
+y_val=None)` z klasy bazowej ustawia `self.trees` (lista [[trees#FastTree]] — **nie**
 estymatory scikit-learn; `tree.predict` zwraca indeksy klas), `self.classes`, `self.T`,
 `self.l`. Nadpisz `fit` (wołając `super().fit(rf)`), jeśli metoda potrzebuje
 przygotowania pod konkretny las; benchmark przekazuje dane uczące i zbiór walidacyjny

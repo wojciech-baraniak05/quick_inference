@@ -8,11 +8,13 @@ from numpy.typing import ArrayLike
 from scipy import optimize, stats
 from sklearn.ensemble import RandomForestRegressor
 
-from .base import FloatArray, Order, array_key, forest_memo, pi_tag
 from .calibration import (CALIB_ROWS, CALIB_SEED, CalibMode, Multiplier, calib_paths,
                           calibrated_level, half_widths, spread, stop_error_rate)
+from .memo import array_key, forest_memo
 from .oob import oob_variance_stats
+from .params import pi_tag
 from .regression import SequentialRegression, student_multiplier
+from .types import FloatArray, Order
 
 NU0_MAX = 1000.0                # górna granica nu0 z danych (wariancje prawie równe)
 Nu0 = float | Literal["auto"]

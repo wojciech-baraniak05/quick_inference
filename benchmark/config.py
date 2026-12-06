@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast, get_args
 
-from quick_inference.base import Task, check_choice
+from quick_inference.params import check_choice
+from quick_inference.types import Task
 
 from .data import TASKS
 from .modes import Mode, check_modes

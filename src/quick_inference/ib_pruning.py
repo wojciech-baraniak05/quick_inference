@@ -12,8 +12,9 @@ import numpy as np
 from numpy.typing import ArrayLike
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (BoolArray, IntArray, Multiclass, Order, SequentialPruning, check_multiclass,
-                   pi_tag, stop_top, stop_top_one, top_k)
+from .base import SequentialPruning, stop_top, stop_top_one
+from .params import check_multiclass, pi_tag, top_k
+from .types import BoolArray, IntArray, Multiclass, Order
 
 Votes = tuple[int, ...]         # liczba głosów na każdą klasę
 # tablice progów dostarczane z pakietem (T{T}_L{l}_pi{pi}.npz)

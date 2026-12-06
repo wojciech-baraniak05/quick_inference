@@ -5,13 +5,13 @@ from typing import Any
 
 from .base import InferenceMethod
 from .glee import Glee
+from .glee_regression import GleeRegression
 from .hyper import Hyper
 from .ib_pruning import IBPruning
 from .margin import MarginEarlyStop, MarginPi, MarginWorstCase
 from .own import Own
 from .own_regression import OwnRegression
-from .regression import FullAveraging, GleeRegression, SklearnRFReg
-from .voting import FullVoting, SklearnRF
+from .reference import FullAveraging, FullVoting, SklearnRF, SklearnRFReg
 
 MethodSpec = Mapping[str, Any]      # np. {"type": "ib_pruning", "pi": 0.98, "enabled": True}
 

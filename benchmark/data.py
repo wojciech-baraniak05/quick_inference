@@ -10,7 +10,7 @@ from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
 
-from quick_inference.base import FloatArray, Forest, Task
+from quick_inference.types import FloatArray, Forest, Task
 
 from .paths import DATA_DIR
 

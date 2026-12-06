@@ -9,10 +9,11 @@ from numpy.typing import ArrayLike
 from scipy.ndimage import uniform_filter
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (CALIBS, BoolArray, Calib, FloatArray, IntArray, Multiclass, Order,
-                   SequentialPruning, array_key, check_choice, check_multiclass, check_pi,
-                   forest_memo, pi_tag, top_k, top_votes)
+from .base import SequentialPruning, top_votes
+from .memo import array_key, forest_memo
 from .oob import oob_votes
+from .params import check_choice, check_multiclass, check_pi, pi_tag, top_k
+from .types import CALIBS, BoolArray, Calib, FloatArray, IntArray, Multiclass, Order
 from .validation import val_votes
 
 # największa dopuszczalna liczba komórek (T+1)^(l-1) rozkładu a priori

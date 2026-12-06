@@ -38,7 +38,7 @@ def default_min_votes(alpha, interval="wald") -> int
 Minimalna liczba odpytanych drzew przed stopem. `"wald"`: wartość z artykułu (rozdz. II-C,
 dobrana tam symulacją) — `15` dla `alpha ≥ 1e-2`, `30` dla `≥ 1e-3`, inaczej `45` (dla
 pośrednich wartości — ostrzejsza). `"exact"`: `1`. Używana też przez
-[[regression#GleeRegression]] (`t_min`).
+[[glee_regression#GleeRegression]] (`t_min`).
 
 ## glee_table
 ```python
@@ -64,7 +64,7 @@ Tablica ma tylko `T//2 + 1` wierszy — druga klasa nie może mieć więcej niż
 
 Wynik jest w cache po argumentach (`lru_cache(maxsize=64)`): wszystkie metody GLEE i OWN
 z regułą GLEE o tych samych `T`, `alpha` i opcjach dostają **tę samą** tablicę, oznaczoną
-[[base#readonly]] (zapis → `ValueError`), więc żadna nie może jej zmienić pozostałym.
+[[memo#readonly]] (zapis → `ValueError`), więc żadna nie może jej zmienić pozostałym.
 
 ## soft_stop
 ```python
@@ -105,7 +105,7 @@ Tylko `voting="hard"`.
 
 ### Glee._votes_batch / _votes_one
 `voting="hard"`: kod z [[base#SequentialPruning]] (`super()`). `voting="soft"`: ta sama pętla
-wczesnego stopu, ale drzewa zwracają [[base#FastTree.predict_proba]] (przy `order="random"`
+wczesnego stopu, ale drzewa zwracają [[trees#FastTree.predict_proba]] (przy `order="random"`
 przez [[base#_ask_trees]] z `proba=True`), a metoda zbiera `S1` i `S2` i woła [[#soft_stop]].
 Zwraca `S1` jako „głosy”: `predict_batch` z `SequentialPruning` bierze argmax średnich
 prawdopodobieństw (przybliżenie `rf.predict`, więc właściwa miara to `agree_rf`),

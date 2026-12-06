@@ -120,7 +120,7 @@ Things that aren't obvious from a single file:
 - Calibration (HYPER, OWN, MARGIN*) uses out-of-bag data (`oob.py`, which reads the
   private sklearn attributes `rf._get_estimators_indices()` and `rf._n_samples`) or a
   validation set (`validation.py`, `calib = "val"`, needs `val_size > 0`). Results shared
-  by the methods of one forest are computed once through `base.forest_memo` and are
+  by the methods of one forest are computed once through `memo.forest_memo` and are
   read-only (writing to them raises `ValueError`).
 - IB threshold tables are precomputed `.npz` files in `src/quick_inference/tables/` (`T{trees}_L{classes}_pi{pi}`).
   The table/recursion size grows like `C(T+l, l)`, so at `T=501` only `l <= 3` is

@@ -8,8 +8,9 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
-from .base import (Features, FloatArray, Forest, IntArray, array_key, fast_reg_trees,
-                   fast_trees, forest_memo, to_float32)
+from .memo import array_key, forest_memo
+from .trees import fast_reg_trees, fast_trees, to_float32
+from .types import Features, FloatArray, Forest, IntArray
 
 
 def sample_rows(rf: Forest, X_train: ArrayLike, n_max: int | None = None,

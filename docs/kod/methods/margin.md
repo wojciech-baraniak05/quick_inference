@@ -125,7 +125,7 @@ Podklasa [[base#FixedVoting]], baza `MarginEarlyStop`, `MarginPi` i `MarginWorst
 - `_calibrate(X_train, y_train, X_val, y_val) -> (pred, y)`: zbiór kalibracyjny
   ([[validation#val_predictions]] przy `calib="val"`, inaczej
   [[#calibration_predictions]]) i `ranking_order = rank_trees(...)`. Ranking jest liczony
-  raz na las ([[base#forest_memo]], klucz: `ranking`, `l` i [[base#array_key]] zbioru
+  raz na las ([[memo#forest_memo]], klucz: `ranking`, `l` i [[memo#array_key]] zbioru
   kalibracyjnego), więc MARGIN, MARGINPI i MARGINWC jednego lasu na tych samych danych
   dzielą jedną tablicę (tylko do odczytu); warianty `_val` mają inny zbiór, więc osobny wpis.
 - `_set_voters()`: `voters` = pierwsze `n_star` drzew rankingu.

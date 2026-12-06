@@ -31,7 +31,7 @@ w OOB, `X_val` nie musi pochodzić z danych lasu, więc trzeba to sprawdzić).
 def _tree_predictions(rf, X) -> ndarray (T, n), int16
 ```
 `pred[i, n]` = indeks klasy drzewa `i` dla próbki `n`. Liczone **raz na las i cechy**
-([[base#forest_memo]], klucz: [[base#array_key]] cech), więc HYPER_val, MARGIN*_val i OWN
+([[memo#forest_memo]], klucz: [[memo#array_key]] cech), więc HYPER_val, MARGIN*_val i OWN
 z `calib = "val"` jednego lasu przechodzą drzewami przez zbiór walidacyjny raz (tablica
 tylko do odczytu).
 

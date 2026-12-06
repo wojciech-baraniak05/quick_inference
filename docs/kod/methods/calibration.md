@@ -82,7 +82,7 @@ drzewach także naprawdę (liść z tą samą próbką uczącą). Rozrzut jest w
 przy `t_min = 2` próbka staje po dwóch drzewach niezależnie od `p` i kalibracja daje
 `pi_adj = 1` (pełny las, ostrzeżenie w [[regression#SequentialRegression]]). Dlatego
 [[archive#IBRegression]] ma domyślnie `t_min = 10`.
-- `standardize=True` ([[archive#IBRegression]], [[regression#GleeRegression]]): wyjścia każdej próbki
+- `standardize=True` ([[archive#IBRegression]], [[glee_regression#GleeRegression]]): wyjścia każdej próbki
   sprowadzone do średniej 0 i odchylenia 1, próbki o stałych wyjściach pominięte — zostaje
   sam kształt rozkładu,
 - `False` ([[own_regression#OwnRegression]]): w jednostkach celu.

@@ -1,213 +1,18 @@
 """Wspólny interfejs metod inferencji dla lasu losowego (opis: docs/kod/methods/base.md)."""
-import hashlib
 import inspect
 import json
-from collections.abc import Callable, Hashable, Iterator
+from collections.abc import Iterator
 from pathlib import PurePath
-from typing import Any, Literal, Self, get_args
-from weakref import WeakKeyDictionary
+from typing import Any, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
-Features = NDArray[np.float32]          # cechy w formacie drzew: float32, kształt (n, n_cech)
-IntArray = NDArray[np.integer[Any]]     # głosy (n, l), indeksy klas, liczby drzew, progi
-FloatArray = NDArray[np.float64]
-BoolArray = NDArray[np.bool_]
-Labels = NDArray[Any]                   # etykiety klas w typie rf.classes_
-Prediction = tuple[Labels, IntArray]    # (y_pred, n_used) dla macierzy próbek
-Order = Literal["fixed", "shuffled", "random"]
-# tablica dla wszystkich klas | k najsilniejszych klas: lider i k - 1 rywali ("pair" = 2)
-Multiclass = Literal["full", "pair"] | int
-Calib = Literal["oob", "val"]           # dane kalibracji: uczące out-of-bag | zbiór walidacyjny
-Task = Literal["classification", "regression"]
-Forest = RandomForestClassifier | RandomForestRegressor
-
-# przyrostki domyślnych nazw metod: parametr -> {wartość: przyrostek}; wartość domyślna nic
-# nie dodaje. Kolejność przyrostków w nazwie wybiera metoda (InferenceMethod._suffix);
-# multiclass ma dowolne k, więc przyrostek daje mu funkcja multiclass_suffix
-NAME_SUFFIX: dict[str, dict[str, str]] = {
-    "rivals": {"anonymous": "", "identified": "_id"},
-    "smooth_mode": {"mean": "", "mass": "_mass"},
-    "prior_balance": {"none": "", "balanced": "_bal"},
-    "interval": {"wald": "", "exact": "_cp"},
-    "voting": {"hard": "", "soft": "_soft"},
-    "calib": {"oob": "", "val": "_val"},
-    "ranking": {"mean_d_m": "", "accuracy": "_acc", "none": "_norank"},
-    "rule": {"quantile": "", "normal": "_norm"},
-    "order": {"fixed": "", "shuffled": "_shuf", "random": "_rand"},
-    "calibrate": {"oob": "", "normal": "_ncal", "none": "_nocal"},
-}
-ORDERS: tuple[Order, ...] = get_args(Order)
-CALIBS: tuple[Calib, ...] = get_args(Calib)
-
-
-# --- walidacja parametrów konstruktorów; owner to nazwa klasy w komunikacie -----------------
-
-def check_choice(owner: str, param: str, value: object, allowed: tuple[Any, ...]) -> None:
-    if value not in allowed:
-        raise ValueError(f"{owner}: {param} must be one of {allowed}, got {value!r}")
-
-
-def check_pi(owner: str, pi: float, lower: float = 0.0, param: str = "pi") -> None:
-    """Poziom ufności z przedziału (lower, 1]."""
-    if not lower < pi <= 1:
-        raise ValueError(f"{owner}: {param} must be in ({lower:g}, 1], got {pi}")
-
-
-def check_at_least(owner: str, param: str, value: float, minimum: float) -> None:
-    if value < minimum:
-        raise ValueError(f"{owner}: {param} must be >= {minimum}, got {value}")
-
-
-def check_multiclass(owner: str, value: object) -> None:
-    """multiclass: "full", "pair" albo liczba klas k >= 2 (lider i k - 1 rywali)."""
-    if value in ("full", "pair"):
-        return
-    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 2:
-        raise ValueError(f'{owner}: multiclass must be "full", "pair" or an integer k >= 2, '
-                         f"got {value!r}")
-
-
-def multiclass_k(multiclass: Multiclass) -> int | None:
-    """k z ustawienia multiclass ("pair" = 2); None dla "full"."""
-    if multiclass == "full":
-        return None
-    return 2 if multiclass == "pair" else int(multiclass)
-
-
-def top_k(multiclass: Multiclass, l: int) -> int | None:
-    """Liczba klas tablicy progów dla lasu o l klasach: None dla "full", inaczej min(k, l)."""
-    k = multiclass_k(multiclass)
-    return None if k is None else min(k, l)
-
-
-def multiclass_suffix(multiclass: Multiclass) -> str:
-    """Przyrostek nazwy: "full" nic, ustalone k (także "pair" = 2) -> _top{k}. Nie zależy od
-    liczby klas zbioru, więc metoda ma tę samą nazwę na wszystkich zbiorach."""
-    k = multiclass_k(multiclass)
-    return "" if k is None else f"_top{k}"
-
-
-def pi_tag(pi: float) -> str:
-    """Poziom ufności w procentach do nazw plików i metod: 0.98 -> '98', 0.995 -> '99.5'."""
-    return f"{round(pi * 100, 6):g}"
-
-
-def to_float32(X: ArrayLike) -> Features:
-    return np.ascontiguousarray(X, dtype=np.float32)
-
-
-class FastTree:
-    """Jedno drzewo lasu bez narzutu walidacji tree.predict."""
-
-    __slots__ = ("apply", "leaf_class", "leaf_proba")
-    apply: Callable[[Features], IntArray]       # próbki -> indeksy liści
-    leaf_class: IntArray                        # indeks liścia -> indeks klasy
-    leaf_proba: FloatArray                      # indeks liścia -> rozkład klas (n_węzłów, l)
-
-    def __init__(self, estimator: DecisionTreeClassifier) -> None:
-        tree = estimator.tree_
-        if tree.value.shape[1] != 1:
-            raise ValueError("FastTree supports only single-output trees (n_outputs=1)")
-        self.apply = tree.apply
-        value = tree.value[:, 0, :]
-        self.leaf_class = value.argmax(axis=1)
-        # jak DecisionTreeClassifier.predict_proba: wiersz liścia znormalizowany do sumy 1
-        self.leaf_proba = np.ascontiguousarray(value / value.sum(axis=1, keepdims=True))
-
-    def predict(self, X: Features) -> IntArray:
-        return self.leaf_class[self.apply(X)]
-
-    def predict_proba(self, X: Features) -> FloatArray:
-        """Prawdopodobieństwa klas drzewa (soft voting), kształt (n, l)."""
-        return self.leaf_proba[self.apply(X)]
-
-
-class FastRegTree:
-    """Jedno drzewo lasu regresyjnego: jak FastTree, ale liść daje wartość, a nie klasę."""
-
-    __slots__ = ("apply", "leaf_value")
-    apply: Callable[[Features], IntArray]       # próbki -> indeksy liści
-    leaf_value: FloatArray                      # indeks liścia -> wyjście drzewa
-
-    def __init__(self, estimator: DecisionTreeRegressor) -> None:
-        tree = estimator.tree_
-        if tree.value.shape[1] != 1:
-            raise ValueError("FastRegTree supports only single-output trees (n_outputs=1)")
-        self.apply = tree.apply
-        self.leaf_value = np.ascontiguousarray(tree.value[:, 0, 0])
-
-    def predict(self, X: Features) -> FloatArray:
-        return self.leaf_value[self.apply(X)]
-
-
-_FAST_TREES: WeakKeyDictionary[Forest, tuple[list[Any], list[Any]]] = WeakKeyDictionary()
-
-
-def _fast_trees(rf: Forest, tree_cls: type[FastTree] | type[FastRegTree]) -> list[Any]:
-    cached = _FAST_TREES.get(rf)
-    if cached is None or cached[0] is not rf.estimators_:   # nowy las albo uczony ponownie
-        cached = (rf.estimators_, [tree_cls(e) for e in rf.estimators_])
-        _FAST_TREES[rf] = cached
-    return cached[1]
-
-
-def fast_trees(rf: RandomForestClassifier) -> list[FastTree]:
-    """Lista FastTree w kolejności rf.estimators_, wspólna dla metod tego samego lasu."""
-    return _fast_trees(rf, FastTree)
-
-
-def fast_reg_trees(rf: RandomForestRegressor) -> list[FastRegTree]:
-    """Lista FastRegTree w kolejności rf.estimators_, wspólna dla metod tego samego lasu."""
-    return _fast_trees(rf, FastRegTree)
-
-
-# --- wyniki pośrednie wspólne dla metod tego samego lasu (opis: docs/kod/methods/base.md) ----
-# Kilka metod jednego lasu kalibruje się na tych samych danych: predykcje out-of-bag (HYPER,
-# OWN, MARGIN*, metody regresyjne), predykcje na zbiorze walidacyjnym, ranking drzew MARGIN,
-# tablice progów. forest_memo liczy każdą taką wielkość raz na las; wpis znika razem z lasem
-# (albo po ponownym uczeniu, gdy zmienia się rf.estimators_). Klucz musi zawierać wszystko,
-# od czego zależy wynik poza samym lasem (dane: array_key).
-
-_FOREST_MEMO: WeakKeyDictionary[Forest, tuple[list[Any], dict[Hashable, Any]]] = \
-    WeakKeyDictionary()
-
-
-def readonly[V](value: V) -> V:
-    """Tablice numpy w value (także w krotkach i listach) tylko do odczytu: wynik wspólny dla
-    kilku metod nie może zostać zmieniony przez jedną z nich."""
-    if isinstance(value, np.ndarray):
-        value.flags.writeable = False
-    elif isinstance(value, (tuple, list)):
-        for v in value:
-            readonly(v)
-    return value
-
-
-def array_key(*arrays: ArrayLike) -> tuple[Any, ...]:
-    """Odcisk zawartości tablic do klucza forest_memo: kształt, typ i skrót bajtów."""
-    key: list[Any] = []
-    for a in arrays:
-        a = np.ascontiguousarray(a)
-        key += [a.shape, a.dtype.str, hashlib.blake2b(a.view(np.uint8).ravel(),
-                                                       digest_size=16).hexdigest()]
-    return tuple(key)
-
-
-def forest_memo[V](rf: Forest, key: Hashable, compute: Callable[[], V]) -> V:
-    """compute() raz na las i klucz; wynik (tylko do odczytu, readonly) jest wspólny dla
-    wszystkich wywołań z tym samym lasem i kluczem."""
-    entry = _FOREST_MEMO.get(rf)
-    if entry is None or entry[0] is not rf.estimators_:     # nowy las albo uczony ponownie
-        entry = (rf.estimators_, {})
-        _FOREST_MEMO[rf] = entry
-    memo = entry[1]
-    if key not in memo:
-        memo[key] = readonly(compute())
-    return memo[key]
+from .params import NAME_SUFFIX, check_choice, multiclass_suffix
+from .trees import FastRegTree, FastTree, fast_reg_trees, fast_trees, to_float32
+from .types import (ORDERS, BoolArray, Features, FloatArray, IntArray, Labels, Order, Prediction,
+                    Task)
 
 
 def top_votes(votes: IntArray, k: int) -> IntArray:
@@ -346,6 +151,28 @@ class InferenceMethod:
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(name={self.name!r})"
+
+
+class RegressionMethod(InferenceMethod):
+    """Bazowa klasa metod dla lasu regresyjnego: predykcją jest średnia wyjść drzew."""
+
+    task: Task = "regression"
+    rf: RandomForestRegressor
+    trees: list[FastRegTree]
+
+    def fit(self, rf: RandomForestRegressor, X_train: ArrayLike | None = None,
+            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
+            y_val: ArrayLike | None = None) -> Self:
+        if not isinstance(rf, RandomForestRegressor):
+            raise ValueError(f"{self.name}: regression method, "
+                             f"but the forest is {type(rf).__name__}")
+        self.rf = rf
+        self.trees = fast_reg_trees(rf)
+        self.classes = np.empty(0)
+        self.T = len(self.trees)
+        self.l = 0
+        self.n_features = rf.n_features_in_
+        return self
 
 
 def _json_value(value: Any) -> Any:

@@ -1,11 +1,13 @@
-"""Metody odniesienia: pełny las bez przyspieszania."""
+"""Metody odniesienia: pełny las bez przyspieszania, dla klasyfikacji i regresji
+(opis: docs/kod/methods/reference.md)."""
 from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .base import (FastTree, Features, FixedVoting, FloatArray, InferenceMethod, IntArray,
-                   Labels, Prediction)
+from .base import FixedVoting, InferenceMethod, RegressionMethod
+from .trees import FastTree
+from .types import Features, FloatArray, IntArray, Labels, Prediction
 
 
 def mean_proba(trees: list[FastTree], X: Features) -> FloatArray:
@@ -54,3 +56,33 @@ class FullVoting(FixedVoting):
     """Hard voting wszystkich drzew: każde drzewo oddaje jeden głos."""
 
     name = "full_voting"
+
+
+class FullAveraging(RegressionMethod):
+    """Średnia wyjść wszystkich drzew, liczona drzewo po drzewie."""
+
+    name = "full_averaging"
+
+    def predict_batch(self, X: ArrayLike) -> Prediction:
+        X = self._X32(X)
+        total = np.zeros(len(X))
+        for tree in self.trees:
+            total += tree.predict(X)
+        return total / self.T, np.full(len(X), self.T)
+
+    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
+        x = self._X32(x)
+        total = 0.0
+        for tree in self.trees:
+            total += tree.predict(x)[0]
+        return total / self.T, self.T
+
+
+class SklearnRFReg(FullAveraging):
+    """Predykcja lasu regresyjnego ze scikit-learn (rf.predict): średnia wyjść wszystkich drzew,
+    czyli to samo co FullAveraging (suma w kolejności rf.estimators_, potem podział przez T).
+    Liczona na FastRegTree, a nie przez rf.predict: wynik jest ten sam, ale bez walidacji
+    wejścia i joblib, które w scenariuszu online kosztują wielokrotnie więcej niż samo
+    uśrednianie (jak SklearnRF)."""
+
+    name = "rf_sklearn"

@@ -13,13 +13,13 @@ końcu `self.classes[votes.argmax()]` zamienia indeks na etykietę. Remis rozstr
 **`FastTree` zamiast `tree.predict`.** `tree.predict` ze scikit-learn przy każdym wywołaniu
 waliduje wejście i zamienia je na `float32` — dla jednej próbki ok. 65 µs z 68 µs całego
 wywołania. Metody z wczesnym stopem wołają drzewa pojedynczo, więc bez tego benchmark
-mierzyłby głównie walidację. [[base#FastTree]] liczy klasę każdego liścia raz i robi samo
+mierzyłby głównie walidację. [[trees#FastTree]] liczy klasę każdego liścia raz i robi samo
 zejście po drzewie (`tree_.apply`) + odczyt z tablicy; wyniki są identyczne
 z `tree.predict`. `X` jest zamieniane na `float32` raz na predykcję. Z `FastTree` korzysta
 też `rf_sklearn` (od 2026-12-02): soft voting z prawdopodobieństw liści daje ten sam wynik
 co `rf.predict`, a `rf.predict` dla jednej próbki kosztował ok. 10× więcej przez walidację
 i joblib, więc `speedup_vs_rf` w scenariuszu `online` mierzył głównie narzut wywołania
-scikit-learn, a nie regułę głosowania ([[voting#SklearnRF]]).
+scikit-learn, a nie regułę głosowania ([[reference#SklearnRF]]).
 
 **Własne głosowanie zamiast `rf.predict`.** `rf.predict` zawsze odpytuje wszystkie drzewa
 i uśrednia prawdopodobieństwa. Żeby przerwać w połowie, trzeba iterować po drzewach samemu.
@@ -163,6 +163,16 @@ a [[storage]] wszystko o pliku wyników, także `BenchmarkSuite`. Scenariusze s�
 module [[modes]], żeby [[config]] nie importował warstwy pomiaru. Dane lasu i podziału
 chodzą jako `TrainData` / `Split` ([[run#TrainData / Split]]) zamiast krotek rozpakowywanych
 po pozycji.
+
+**Moduły biblioteki według roli (2026-12-06).** `base.py` łączył aliasy typów, walidację
+parametrów, `FastTree`, `forest_memo` i klasy bazowe, a `regression.py` bazę regresji, metody
+odniesienia, mnożniki, pętlę i `GleeRegression`, choć docstring pakietu obiecuje „każda
+metoda w osobnym module”. Teraz: [[types]] (aliasy, bez importów z pakietu, więc nie ma
+cykli), [[params]] (walidacja, przyrostki nazw), [[trees]], [[memo]], [[base]] (klasy
+bazowe obu zadań), [[reference]] (wszystkie metody odniesienia; dawne `voting.py`),
+[[regression]] (pętla i mnożniki) i [[glee_regression]]. Importy z najwyższego poziomu
+(`from quick_inference import Hyper`) się nie zmieniły; głębokie importy idą z modułu, który
+definiuje nazwę, bez reeksportów (jak w `benchmark/`).
 
 ### Wersja formatu pliku wyników
 

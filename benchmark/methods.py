@@ -5,8 +5,8 @@ from typing import Literal
 
 from quick_inference import (METHOD_TYPES, FullAveraging, FullVoting, InferenceMethod, SklearnRF,
                              SklearnRFReg, build_method)
-from quick_inference.base import Task
 from quick_inference.registry import MethodSpec
+from quick_inference.types import Task
 
 # na jakich danych uczono las (kolumna train_set): "train" - cała część ucząca (metody out-of-bag i bez kalibracji),
 # "train_no_val" - część ucząca bez zbioru walidacyjnego (metody z calib = "val")

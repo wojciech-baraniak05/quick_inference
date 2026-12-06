@@ -11,9 +11,10 @@ from scipy.special import ndtri
 from scipy.stats import binom
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import (BoolArray, Features, FloatArray, IntArray, Order, SequentialPruning,
-                   check_at_least, check_choice, check_pi, pi_tag, readonly, stop_top,
-                   stop_top_one)
+from .base import SequentialPruning, stop_top, stop_top_one
+from .memo import readonly
+from .params import check_at_least, check_choice, check_pi, pi_tag
+from .types import BoolArray, Features, FloatArray, IntArray, Order
 
 # przedział dla odsetka głosów lidera: "wald" jak w artykule | "exact" Clopper-Pearson,
 # sugestia własna (przy jednomyślnych głosach Wald ma szerokość 0 i decyduje samo min_votes)

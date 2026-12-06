@@ -8,99 +8,12 @@ aliases: [base.py]
 
 > Opis: [[Opcje wspólne]] (kolejność drzew, reguła pary), [[Dodawanie metody]]
 
-Wspólny interfejs metod inferencji: aliasy typów (patrz [[Słownik#Typy]]),
-szybkie drzewa, klasy bazowe i pętle wczesnego stopu. Wszystkie metody klasyfikacyjne
-dziedziczą stąd, regresyjne przez [[regression#RegressionMethod]].
-
-## Stałe
-
-| Nazwa | Wartość / rola |
-|---|---|
-| `NAME_SUFFIX` | przyrostki domyślnych nazw metod: parametr → {wartość: przyrostek}, np. `order`: `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}`; też `rivals` (`_id`), `smooth_mode` (`_mass`), `prior_balance` (`_bal`), `interval` (`_cp`), `voting` (`_soft`), `calib` (`_val`), `ranking` (`_acc`, `_norank`), `rule` (`_norm`), `calibrate` (`_ncal`, `_nocal`) |
-| `ORDERS` | `("fixed", "shuffled", "random")` |
-| `CALIBS` | `("oob", "val")` |
-| (multiclass) | przyrostek nie jest w `NAME_SUFFIX`, bo `k` jest dowolne: daje go [[#multiclass_suffix]] |
-| `_FAST_TREES` | `WeakKeyDictionary` las → `(estimators_, lista FastTree)`; cache [[#_fast_trees]] |
-
-## Walidacja parametrów
-
-Wspólne sprawdzenia w konstruktorach metod. `owner` to nazwa klasy na początku komunikatu
-(`type(self).__name__`).
-
-### check_choice
-```python
-def check_choice(owner, param, value, allowed) -> None
-```
-`ValueError` „`{owner}: {param} must be one of {allowed}, got {value!r}`”. Używana dla
-`order`, `multiclass`, `calib`, `smooth_mode`, `prior_balance`, `interval`, `voting`, `ranking`, `rule`.
-
-### check_pi
-```python
-def check_pi(owner, pi, lower=0.0, param="pi") -> None
-```
-Poziom ufności z przedziału `(lower, 1]`: `lower = 0` w HYPER, MARGINPI, MARGINWC
-i regresji, `0.5` w GLEE
-(i dla `pi_glee` w [[own#Own]]).
-
-### check_at_least
-```python
-def check_at_least(owner, param, value, minimum) -> None
-```
-`value >= minimum`, np. `min_votes ≥ 1`, `t_min ≥ 1`.
+Wspólny interfejs metod inferencji: klasy bazowe (`InferenceMethod`, `RegressionMethod`,
+`FixedVoting`, `SequentialPruning`), kolejność drzew (`TreeOrder`) i reguła stopu lidera
+z rywalami (`stop_top`). Aliasy typów są w [[types]], walidacja parametrów w [[params]],
+szybkie drzewa w [[trees]], wyniki wspólne dla lasu w [[memo]].
 
 ## Funkcje pomocnicze
-
-### pi_tag
-```python
-def pi_tag(pi: float) -> str
-```
-Poziom ufności w procentach do nazw: `0.98 → "98"`, `0.995 → "99.5"`. Zaokrąglenie do
-6 miejsc usuwa szum zmiennoprzecinkowy, format `:g` obcina zera. Używane w nazwach metod
-(`IB_pi98`) i plików tablic ([[ib_pruning#table_path]]).
-
-### to_float32
-```python
-def to_float32(X) -> Features
-```
-`np.ascontiguousarray(X, dtype=float32)` — format, którego oczekuje `tree_.apply`
-w sklearn (bez kopiowania, jeśli już jest w tym formacie).
-
-### _fast_trees
-```python
-def _fast_trees(rf, tree_cls) -> list
-```
-Cache list szybkich drzew per las. Jeśli las jest nowy **albo** `rf.estimators_` to już
-inny obiekt (las uczony ponownie), buduje `[tree_cls(e) for e in rf.estimators_]`
-i zapamiętuje. Dzięki temu wszystkie metody jednego lasu dzielą te same obiekty drzew,
-a `WeakKeyDictionary` nie trzyma lasu w pamięci.
-
-### fast_trees
-```python
-def fast_trees(rf: RandomForestClassifier) -> list[FastTree]
-```
-[[#_fast_trees]] z `FastTree` — lista w kolejności `rf.estimators_`.
-
-### fast_reg_trees
-```python
-def fast_reg_trees(rf: RandomForestRegressor) -> list[FastRegTree]
-```
-To samo dla lasu regresyjnego.
-
-### forest_memo
-```python
-def forest_memo(rf, key, compute) -> V
-```
-Wynik `compute()` liczony **raz na las i klucz**, wspólny dla wszystkich metod tego lasu.
-Słownik per las w `WeakKeyDictionary` (jak [[#_fast_trees]]): wpis znika razem z lasem,
-a po ponownym uczeniu (nowe `rf.estimators_`) liczony jest od nowa. Klucz musi zawierać
-wszystko, od czego wynik zależy poza samym lasem — dane przez [[#array_key]]. Wynik jest
-oznaczany [[#readonly]], więc metoda nie może po cichu zmienić go innym metodom (próba
-zapisu kończy się `ValueError`).
-
-Korzystają z niej: predykcje out-of-bag ([[oob#oob_predictions]]) i na zbiorze
-walidacyjnym ([[validation]]), ranking drzew MARGIN ([[margin#RankedVoting]]), tablice
-progów HYPER / OWN ([[hyper#Hyper]]), ścieżki i poziom `pi_adj` metod regresyjnych
-([[regression#SequentialRegression]], [[own_regression]]).
 
 ### method_params / params_json
 ```python
@@ -111,29 +24,6 @@ def params_json(method) -> str
 krotki → listy, tablice, np. `IBPruning(threshold=...)`, → `None`) oraz ten słownik jako
 JSON z posortowanymi kluczami: te same parametry dają zawsze ten sam napis. Kolumna `params`
 pliku wyników ([[storage]]).
-
-### array_key
-```python
-def array_key(*arrays) -> tuple
-```
-Odcisk tablic do klucza [[#forest_memo]]: dla każdej kształt, typ i skrót `blake2b`
-(16 bajtów) jej bajtów. Dwie tablice o tej samej zawartości dają ten sam klucz, więc
-klucz nie zależy od tożsamości obiektu.
-
-### readonly
-```python
-def readonly(value) -> value
-```
-Ustawia `writeable = False` dla tablic numpy w `value` (także w krotkach i listach).
-
-### check_multiclass / multiclass_k / top_k / multiclass_suffix
-- `check_multiclass(owner, value)`: `"full"`, `"pair"` albo liczba całkowita `k >= 2`
-  (`bool`, `0`, `1`, inne napisy → `ValueError`),
-- `multiclass_k(multiclass)`: `k` z ustawienia (`"pair"` → 2, `"full"` → `None`),
-- `top_k(multiclass, l)`: liczba klas tablicy dla lasu o `l` klasach: `None` dla `"full"`,
-  inaczej `min(k, l)`,
-- `multiclass_suffix(multiclass)`: `""` dla `"full"`, inaczej `_top{k}` z ustawionym `k`
-  (także `"pair"` → `_top2`); nie zależy od `l`, więc metoda ma tę samą nazwę na każdym zbiorze.
 
 ### top_votes
 `top_votes(votes, k)`: `k` największych liczb głosów każdego wiersza, malejąco `(n, k)`;
@@ -152,28 +42,6 @@ Używana przez [[ib_pruning#IBPruning]].
 [[#stop_top]] dla jednej próbki `(l,)` — przez `np.sort`, szybsze dla małych wektorów.
 
 ## Klasy
-
-### FastTree
-Jedno drzewo klasyfikacyjne bez narzutu walidacji `tree.predict` (`__slots__`).
-
-#### FastTree — konstruktor
-Bierze `estimator.tree_`, odrzuca drzewa wielowyjściowe. Zapamiętuje:
-- `apply` — metoda `tree_.apply` (próbki → indeksy liści),
-- `leaf_class = tree_.value[:, 0, :].argmax(axis=1)` — klasa większościowa każdego węzła,
-- `leaf_proba` — wiersze `tree_.value[:, 0, :]` znormalizowane do sumy 1 (rozkład klas węzła,
-  jak w `DecisionTreeClassifier.predict_proba`).
-
-#### FastTree.predict
-`leaf_class[apply(X)]` — **indeksy** klas (pozycje w `rf.classes_`), nie etykiety.
-Wejście musi być już `float32` o dobrym kształcie (sprawdza to [[#_X32]]).
-
-#### FastTree.predict_proba
-`leaf_proba[apply(X)]`, kształt `(n, l)`: prawdopodobieństwa klas drzewa (soft voting).
-Używa jej [[glee#Glee]] z `voting="soft"`.
-
-### FastRegTree
-Jak [[#FastTree]], ale `leaf_value = tree_.value[:, 0, 0]` (wartość liścia),
-`predict` zwraca `float64`.
 
 ### InferenceMethod
 Klasa bazowa. Atrybuty klasy: `name`, `task = "classification"`, `pi = None`,
@@ -203,12 +71,12 @@ w tej kolejności, np. `self._suffix("multiclass", "order")`.
 ```python
 fit(rf, X_train=None, y_train=None, X_val=None, y_val=None) -> Self
 ```
-Sprawdza, że las ma `classes_` (czyli jest klasyfikacyjny), pobiera [[#fast_trees]],
+Sprawdza, że las ma `classes_` (czyli jest klasyfikacyjny), pobiera [[trees#fast_trees]],
 ustawia `classes`, `T`, `l`, `n_features`. Dane uczące / walidacyjne ignoruje — biorą je
 podklasy, które się kalibrują.
 
 #### _X32
-Konwersja [[#to_float32]] + sprawdzenie `X.ndim == 2` i `X.shape[1] == n_features`.
+Konwersja [[trees#to_float32]] + sprawdzenie `X.ndim == 2` i `X.shape[1] == n_features`.
 Robione raz na wywołanie predykcji, bo `FastTree` niczego nie waliduje.
 
 #### predict_batch / predict_one
@@ -219,7 +87,7 @@ Abstrakcyjne (`NotImplementedError`). Kontrakt: `predict_batch(X) -> (y_pred, n_
 Klasyfikacja: `predict_votes_batch(X) -> (y_pred, n_used, votes)` i
 `predict_votes_one(x) -> (etykieta, n_used, votes (l,))` — predykcje razem z głosami
 odpytanych drzew `(n, l)`, z których metoda je wzięła (soft voting: sumy prawdopodobieństw
-w [[glee#Glee]] z `voting="soft"`, średnie prawdopodobieństw w [[voting#SklearnRF]]). To ten sam
+w [[glee#Glee]] z `voting="soft"`, średnie prawdopodobieństw w [[reference#SklearnRF]]). To ten sam
 przebieg co `predict_*` (one tylko odrzucają głosy), więc [[measure#ForestMethods.run]] mierzy
 czas tego wywołania, a rozkład głosów liczy z jego wyniku poza pomiarem
 ([[#proba_from_votes]]) — bez drugiego przebiegu. `FixedVoting` i `SequentialPruning`
@@ -228,14 +96,14 @@ implementują je na wspólnych pętlach `_votes_batch` / `_votes_one`. Regresja 
 #### proba_from_votes
 `proba_from_votes(votes, n_used)`: rozkład głosów z wyniku `predict_votes_*` —
 `votes / n_used` (wiersze `(n, l)` z `n_used (n,)` albo jedna próbka `(l,)` z liczbą).
-[[voting#SklearnRF]] zwraca `votes` bez zmian (średnia prawdopodobieństw to już rozkład).
+[[reference#SklearnRF]] zwraca `votes` bez zmian (średnia prawdopodobieństw to już rozkład).
 
 #### predict_proba_batch
 `predict_proba_batch(X) -> (n, l)`: rozkład głosów drzew odpytanych dla każdej próbki
 (kolumny w kolejności `classes`, argmax = `predict_batch`): `proba_from_votes(votes,
 n_used)` z wyniku `predict_votes_batch(X)`. **Tylko do metryk** opartych na
 prawdopodobieństwach. `FixedVoting`: głosy / `len(voters)`; `SequentialPruning`: głosy /
-`n_used`; [[voting#SklearnRF]]: średnia prawdopodobieństw drzew (= `rf.predict_proba`).
+`n_used`; [[reference#SklearnRF]]: średnia prawdopodobieństw drzew (= `rf.predict_proba`).
 Regresja jej nie ma.
 
 #### predict_proba_one
@@ -248,9 +116,16 @@ z mierzonego `predict_votes_one`.
 #### `__repr__`
 `NazwaKlasy(name='…')`.
 
+### RegressionMethod
+Baza metod regresyjnych (`task = "regression"`).
+
+#### RegressionMethod.fit
+Odrzuca las inny niż `RandomForestRegressor`; ustawia `trees` z
+[[trees#fast_reg_trees]], `classes = []`, `l = 0`, `T`, `n_features`.
+
 ### FixedVoting
 Hard voting **stałej** listy drzew `self.voters` (ta sama dla każdej próbki).
-Baza dla [[voting#FullVoting]] i [[margin#RankedVoting]] (MARGIN, MARGINPI, MARGINWC).
+Baza dla [[reference#FullVoting]] i [[margin#RankedVoting]] (MARGIN, MARGINPI, MARGINWC).
 
 #### FixedVoting.fit
 `super().fit(rf)`, `voters = trees` (wszystkie drzewa).
@@ -272,7 +147,7 @@ i [[regression#SequentialRegression]] (mixin bez własnego `__init__`):
 - `random` — osobna losowa kolejność dla każdej próbki.
 
 #### _set_order
-Wołana w konstruktorze: waliduje `order` ([[#check_choice]]), zapisuje `order` i `seed`.
+Wołana w konstruktorze: waliduje `order` ([[params#check_choice]]), zapisuje `order` i `seed`.
 
 #### _init_order
 Wołana w `fit` po ustawieniu `trees` i `T`: tworzy `rng = default_rng(seed)`; dla
@@ -340,28 +215,7 @@ głosie. Zwraca `(classes[argmax], k + 1)`.
 
 Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 
-### Typy i kontrakt metody
-
-Aliasy typów zdefiniowane na górze `base.py` i używane w całym kodzie:
-
-| Alias | Co oznacza |
-|---|---|
-| `Features` | cechy w formacie drzew scikit-learn: `float32`, kształt `(n, n_cech)` |
-| `IntArray` | tablica liczb całkowitych: głosy `(n, l)`, indeksy klas, liczby drzew, progi |
-| `FloatArray` | tablica `float64` (a priori, marginesy, czasy) |
-| `BoolArray` | maska logiczna |
-| `Labels` | etykiety klas w typie `rf.classes_` (dowolny dtype) |
-| `Prediction` | `(y_pred, n_used)`: etykiety i liczba odpytanych drzew dla każdej próbki |
-| `Order` | `"fixed"`, `"shuffled"` albo `"random"` ([[#Pętle wczesnego stopu (SequentialPruning)|Pętle wczesnego stopu (SequentialPruning)]]) |
-| `Multiclass` | `"full"`, `"pair"` albo liczba `k >= 2`: tablica dla wszystkich klas albo dla lidera i `k − 1` najsilniejszych rywali (`"pair"` = 2) |
-| `Calib` | `"oob"` albo `"val"`: na czym kalibrują się HYPER, metody własne i MARGIN ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]) |
-| `Task` | `"classification"` albo `"regression"` |
-| `Forest` | `RandomForestClassifier` albo `RandomForestRegressor` |
-
-Inne aliasy są przy kodzie, który ich używa: `Ranking`, `Rule` (`margin.py`),
-`SmoothMode`, `PriorBalance` (`hyper.py`), `Interval` (`glee.py`), `CalibMode`
-(`calibration.py`), `MethodSpec` (`registry.py`), `Votes` (`ib_pruning.py`);
-w benchmarku `Mode` ([[modes]]) i `ModeResult` ([[measure]]).
+### Kontrakt metody
 
 **Kontrakt `InferenceMethod`:**
 
@@ -401,39 +255,6 @@ predict_one(x)   -> (y, n_used)          x: (1, n_cech), jedna próbka
 
 Żeby metodę dało się wybrać w `config.toml`, trzeba ją dopisać do `METHOD_TYPES`
 w `src/quick_inference/registry.py` ([[registry#Szczegóły implementacji|registry: Szczegóły implementacji]]).
-
-### FastTree — drzewo bez narzutu scikit-learn
-
-`tree.predict` ze scikit-learn przy każdym wywołaniu waliduje wejście i zamienia je na
-`float32`. Dla jednej próbki to ok. 65 µs z 68 µs całego wywołania, a metody z wczesnym
-stopem wołają drzewa pojedynczo, więc bez `FastTree` benchmark mierzył głównie tę
-walidację.
-
-`FastTree(estimator)`:
-
-- `leaf_class[liść]` to klasa liścia, liczona raz jako `argmax` wartości liścia
-  (`tree_.value`). To ten sam `argmax` co w `tree.predict`, więc remisy w liściu
-  rozstrzygają się identycznie (niższy indeks klasy),
-- `predict(X)` to `leaf_class[tree_.apply(X)]`: zejście po drzewie i odczyt z tablicy.
-
-Skutki dla reszty kodu:
-
-- `X` trzeba raz zamienić na `float32` (`to_float32`). `tree_.apply` odrzuca inne typy.
-- `FastTree` nie sprawdza kształtu. Robi to `InferenceMethod._X32(X)`, wołane raz na
-  początku `predict_batch` i `predict_one`.
-- `fast_trees(rf)` pamięta listę `FastTree` dla lasu (słownik ze słabymi referencjami,
-  więc nie przedłuża życia lasu). Wszystkie metody dopasowane do tego samego lasu dzielą
-  jedną listę. Wpis zawiera też `rf.estimators_`: gdy las zostanie nauczony ponownie,
-  lista jest budowana od nowa.
-- Obsługiwane są tylko drzewa z jednym wyjściem (`n_outputs = 1`).
-
-`SklearnRF` (`rf_sklearn`) też liczy na `FastTree` (od 2026-12-02): soft voting z
-`leaf_proba`, identyczny z `rf.predict_proba`, ale bez narzutu wywołania scikit-learn
-([[voting#SklearnRF]]).
-
-`FastRegTree` to to samo dla drzewa regresyjnego: `leaf_value[liść]` jest wyjściem drzewa
-(`tree_.value[:, 0, 0]`), a `predict(X)` zwraca wartości `float64`. `fast_reg_trees(rf)`
-korzysta z tego samego słownika co `fast_trees(rf)`.
 
 ### Pętle wczesnego stopu (SequentialPruning)
 

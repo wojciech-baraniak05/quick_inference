@@ -12,6 +12,14 @@ votes and probabilities are bit-identical to the previous code.
 - **Removed dead code.** `stop_ib` (was exported), `stop_ib_one`, `stop_pair`,
   `stop_pair_one` (use `stop_top(votes, threshold, k)`), `Hyper.expected_trees` and the
   never-overridden `Hyper._adjust_threshold` hook.
+- **Module layout.** `base.py` is split: type aliases in `types.py`, parameter validation
+  and name suffixes in `params.py`, `FastTree`/`FastRegTree` in `trees.py`, `forest_memo`
+  in `memo.py`. `RegressionMethod` moved to `base.py`; all reference methods
+  (`FullVoting`, `SklearnRF`, `FullAveraging`, `SklearnRFReg`) live in `reference.py`
+  (was `voting.py`); `GleeRegression` has its own `glee_regression.py`. Top-level imports
+  are unchanged; deep imports changed (e.g. `quick_inference.types.Task`,
+  `quick_inference.trees.fast_trees`). Docs: new notes `types`, `params`, `trees`, `memo`,
+  `reference` (was `voting`), `glee_regression`.
 - **Registry.** `method_type` looks the exact class up in one dict instead of looping over
   `METHOD_TYPES` with a `SklearnRF` special case.
 

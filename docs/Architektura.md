@@ -74,7 +74,7 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
    3. [[data#train_forest]] — trening równoległy, potem `n_jobs=None` (predykcja w jednym wątku).
    4. [[measure#add_method]] → `method.fit(rf, X_train, y_train, X_val, y_val)`.
       Kalibracja: [[oob]] albo [[validation]]; wyniki wspólne dla metod lasu liczone raz
-      ([[base#forest_memo]]).
+      ([[memo#forest_memo]]).
    5. [[measure#measure_forest]] → [[measure#ForestMethods.run]] dla każdego scenariusza z [[modes#Scenariusze]].
    6. [[storage#add]] (wiersze z kolumnami przebiegu z kroku 1) → plik części `<out_file>.parts/`.
    (Z `--resume` przed treningiem: metody już zapisane w pliku są pomijane, a las bez
@@ -223,5 +223,5 @@ classDiagram
   SequentialRegression <|-- OwnRegression
 ```
 
-Notatki: [[base]], [[voting]], [[ib_pruning]], [[hyper]], [[glee]], [[margin]], [[own]],
+Notatki: [[base]], [[reference]], [[ib_pruning]], [[hyper]], [[glee]], [[margin]], [[own]],
 [[regression]], [[calibration]], [[own_regression]], [[archive]] (metody wycofane).
