@@ -350,6 +350,9 @@ w `src/quick_inference/registry.py` ([[registry#Szczegóły implementacji|regist
 
 ### Pętle wczesnego stopu (SequentialPruning)
 
+Obie kolejności niżej (i pętle soft votingu GLEE oraz regresji) realizuje jedna pętla
+[[#ActiveSet]]; stan pętli jest w niej kompaktowany razem z `active`.
+
 #### Batch, kolejność fixed
 
 ```
