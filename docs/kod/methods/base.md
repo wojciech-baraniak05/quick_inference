@@ -230,13 +230,46 @@ Drzewa dla jednej próbki w `predict_one`: dla `random` nowa permutacja, inaczej
 `perm[i, k]` = drzewo, które próbka `i` pyta w kroku `k` (`rng.permuted` wierszami, typ
 `min_scalar_type(T)` oszczędza pamięć).
 
-#### _ask_trees
+### ActiveSet
+Próbki jeszcze niezdecydowane w pętli wczesnego stopu wsadowego: **jedna pętla** dla
+[[#SequentialPruning._votes_batch]], soft votingu [[glee#Glee._votes_batch / _votes_one|Glee]]
+i [[regression#SequentialRegression._mean_batch]], dla każdej kolejności drzew (wcześniej
+sześć kopii: osobno `fixed` i `random` w każdej rodzinie). Wzorzec:
+
 ```python
-def _ask_trees(self, X, samples, tree_ids, proba=False) -> Iterator[(grupa, predykcje)]
+out = np.empty(...)                          # wynik dla wszystkich próbek
+state = np.zeros(...)                        # wiersz na próbkę aktywną
+active = ActiveSet(method, X)                # proba=True: predict_proba
+for k in range(method.T):
+    pred = active.predict(k)                 # wiersz na próbkę aktywną
+    ...                                      # dopisz pred do state
+    stop = ...                               # reguła stopu na state
+    if stop.any():                           # zwykle nikt: bez kopiowania
+        out[active.idx[stop]] = state[stop]
+        state, = active.drop(stop, k, state)
+        if not active:
+            break
+out[active.idx] = state                      # próbki, które nie stanęły
+return out, active.n_used
 ```
-Próbka `samples[i]` pyta drzewo `tree_ids[i]`. Próbki są sortowane po numerze drzewa
-i dzielone na grupy — każde drzewo dostaje **jedno** wywołanie `predict` dla swojej grupy
-(`proba=True`: `predict_proba`, macierz `(grupa, l)`).
+
+- `idx` — indeksy (w `X`) próbek aktywnych, rosnąco; `n_used` — `(n,)`, `T` dla tych,
+  które nie stanęły; `len(active)` — ile aktywnych.
+- `predict(k)` — predykcje kroku `k`, wiersz na próbkę aktywną. Kolejność wspólna
+  (`fixed`, `shuffled`): wprost `trees[k]` na cechach próbek aktywnych. `random`:
+  permutacje z [[#_random_orders]] (losowane w konstruktorze, w tym samym miejscu strumienia
+  `rng` co wcześniej), próbki sortowane po numerze drzewa — każde drzewo dostaje **jedno**
+  wywołanie `predict` dla swojej grupy — a wyniki wracają na swoje pozycje.
+- `drop(stop, k, *state)` — próbki `stop` dostają `n_used = k + 1` i wypadają z `idx`;
+  zwraca tablice `state` bez ich wierszy. Przy kolejności wspólnej kompaktuje też cechy.
+
+Stan pętli (głosy, `S1`/`S2`, średnia i `S`) jest **kompaktowany** przy każdym stopie, a nie
+czytany przez `state[idx]` w każdym kroku: odczyt kopiowałby go co krok (dla `S2` soft
+votingu `l²` liczb na próbkę). Permutacje `(n, T)` i cechy przy `random` zostają w pełnym
+rozmiarze (indeksowane przez `idx`), bo kompaktowanie macierzy `(n, T)` przy każdym stopie
+kosztowałoby więcej niż odczyt kolumny. Pomiar na małym configu (51 drzew, zbiory
+`sanity`, 4 przebiegi na przemian ze starym kodem): regresja `fixed` bez zmian (0,99–1,02),
+klasyfikacja wsadowo szybsza o 9–13%, GLEE soft o 31–44%; wyniki bit w bit te same.
 
 ### SequentialPruning
 Wczesny stop: drzewa głosują po kolei, aż reguła stopu podklasy (`_stop_batch`) uzna wynik
@@ -256,19 +289,10 @@ Abstrakcyjna: maska `(n,)` próbek, które mogą przestać głosować, dla głos
 Domyślnie `_stop_batch(votes[None, :])[0]`; podklasy podają szybszą wersję skalarną.
 
 #### SequentialPruning._votes_batch
-Hak [[#_votes_batch / _votes_one|_votes_batch]]. Dla `random` → [[#_votes_batch_random]]. Inaczej:
-1. `votes (n, l)` zera, `n_used = T`, `active` = wszystkie próbki, `X_active = X`.
-2. Dla kolejnych drzew `k`: głos tylko dla aktywnych próbek, potem `_stop_batch` na ich
-   głosach.
-3. Próbki z `stop` dostają `n_used = k + 1` i wypadają z `active`. Cechy `X_active`
-   są kopiowane **tylko wtedy, gdy ktoś odpadł**.
-4. Koniec, gdy nie ma aktywnych albo skończyły się drzewa. Wynik: `(votes, n_used)`.
-
-#### _votes_batch_random
-Kolejność losowa per próbka:
-1. `perm` z [[#_random_orders]].
-2. W kroku `k` aktywne próbki pytają drzewa `perm[active, k]` przez [[#_ask_trees]].
-3. Dalej jak w wersji `fixed`: `_stop_batch`, aktualizacja `n_used` i `active`.
+Hak [[#_votes_batch / _votes_one|_votes_batch]], pętla [[#ActiveSet]] dla każdej kolejności:
+w kroku `k` głos dla próbek aktywnych (`votes[arange, active.predict(k)] += 1`), potem
+`_stop_batch` na ich głosach; głosy próbek, które stanęły, idą do wyniku. Wynik:
+`(votes (n, l), n_used)`.
 
 #### SequentialPruning._votes_one
 Głosy `(l,)`, drzewa z [[#_trees_for_one]]. Pętla po drzewach z `_stop_one` po każdym

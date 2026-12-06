@@ -58,6 +58,15 @@ votes and probabilities are bit-identical to the previous code.
   `multiclass`, `rivals`, `smooth_mode`, `prior_balance`, `calib`, and so on), and `_suffix`
   looks a parameter up along the MRO. `CALIB_SUFFIX` (in `types.py`) is shared by HYPER/OWN
   and MARGIN*. Default names are byte-identical.
+- **One early-stop batch loop.** `ActiveSet` (`base.py`) replaces the six copies of the
+  active-sample loop (`SequentialPruning` fixed and random, GLEE soft voting, and
+  `SequentialRegression` fixed and random): `predict(k)` returns one prediction per active
+  sample for any tree order, and `drop(stop, k, *state)` records `n_used` and compacts the
+  loop state. `TreeOrder._ask_trees`, `_votes_batch_random` and `_predict_batch_random` are
+  gone. Predictions are bit-identical. Batch timing changes: on a 51-tree scratch run the
+  fixed-order regression path is unchanged, classification batch is 9-13% faster and GLEE
+  soft voting 31-44% faster (loop state is compacted on stop instead of gathered every
+  step), so batch times of GLEE soft from before this change are not comparable.
 - **Registry.** `method_type` looks the exact class up in one dict instead of looping over
   `METHOD_TYPES` with a `SklearnRF` special case.
 

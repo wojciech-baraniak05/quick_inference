@@ -1,7 +1,6 @@
 """Wspólny interfejs metod inferencji dla lasu losowego (opis: docs/kod/methods/base.md)."""
 import inspect
 import json
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any, ClassVar, Self
@@ -390,17 +389,77 @@ class TreeOrder:
         perm = np.tile(np.arange(self.T, dtype=np.min_scalar_type(self.T)), (n, 1))
         return self.rng.permuted(perm, axis=1)
 
-    def _ask_trees(self, X: Features, samples: IntArray, tree_ids: IntArray,
-                   proba: bool = False) -> Iterator[tuple[IntArray, NDArray[Any]]]:
-        """Próbka samples[i] pyta drzewo tree_ids[i]: (grupa próbek, predykcje jej drzewa)
-        dla każdego drzewa z tree_ids. Próbki tego samego drzewa idą do niego jednym
-        wywołaniem predict (proba=True: predict_proba, soft voting)."""
-        idx = np.argsort(tree_ids, kind="stable")
-        samples, tree_ids = samples[idx], tree_ids[idx]
+
+class ActiveSet:
+    """Próbki jeszcze niezdecydowane w pętli wczesnego stopu wsadowego; jedna pętla dla
+    klasyfikacji i regresji i dla każdej kolejności drzew. Stan pętli (głosy, średnie) ma
+    wiersz na próbkę aktywną; drop go kompaktuje, a wynik próbek, które stanęły, wołający
+    zapisuje przed drop:
+
+        active = ActiveSet(method, X)
+        for k in range(method.T):
+            pred = active.predict(k)                # wiersz na próbkę aktywną
+            <dopisz pred do stanu>
+            stop = <reguła stopu na stanie>
+            if stop.any():                          # zwykle nikt: bez kopiowania
+                wynik[active.idx[stop]] = stan[stop]
+                stan, = active.drop(stop, k, stan)
+                if not active:
+                    break
+        wynik[active.idx] = stan                    # próbki, które nie stanęły
+
+    Kolejność wspólna (fixed, shuffled): krok k to jedno drzewo trees[k] dla cech próbek
+    aktywnych, kopiowanych tylko, gdy ktoś odpadł. order="random": każda próbka pyta drzewo
+    ze swojej permutacji, losowanej tu, w tym samym miejscu strumienia rng co wcześniej;
+    próbki tego samego drzewa idą do niego jednym wywołaniem predict. Permutacje i cechy
+    zostają wtedy w pełnym rozmiarze (indeksowane przez idx), bo kompaktowanie macierzy
+    (n, T) przy każdym stopie kosztowałoby więcej niż odczyt kolumny."""
+
+    idx: IntArray               # indeksy (w X) próbek aktywnych, rosnąco
+    n_used: IntArray            # (n,) liczba odpytanych drzew; T dla tych, które nie stanęły
+
+    def __init__(self, method: TreeOrder, X: Features, proba: bool = False) -> None:
+        n = len(X)
+        self._trees, self._proba = method.trees, proba
+        self.idx = np.arange(n)
+        self.n_used = np.full(n, method.T)
+        self._perm = method._random_orders(n) if method.order == "random" else None
+        self._X = X                 # kolejność wspólna: X[idx]; random: całe X
+
+    def __len__(self) -> int:
+        return len(self.idx)
+
+    def _predict(self, tree: Any, X: Features) -> NDArray[Any]:
+        return tree.predict_proba(X) if self._proba else tree.predict(X)
+
+    def predict(self, k: int) -> NDArray[Any]:
+        """Predykcje kroku k, wiersz na próbkę aktywną (proba=True: predict_proba, soft
+        voting). Kolejność wspólna: wprost z drzewa trees[k]; random: próbki tego samego
+        drzewa idą do niego jednym wywołaniem, a wyniki wracają na swoje pozycje."""
+        if self._perm is None:
+            return self._predict(self._trees[k], self._X)
+        tree_ids = self._perm[self.idx, k]
+        pos = np.argsort(tree_ids, kind="stable")
+        tree_ids = tree_ids[pos]
         bounds = np.flatnonzero(np.diff(tree_ids)) + 1
-        for group, j in zip(np.split(samples, bounds), tree_ids[np.r_[0, bounds]]):
-            tree = self.trees[j]
-            yield group, tree.predict_proba(X[group]) if proba else tree.predict(X[group])
+        pred: NDArray[Any] | None = None
+        for group, j in zip(np.split(pos, bounds), tree_ids[np.r_[0, bounds]]):
+            p = self._predict(self._trees[j], self._X[self.idx[group]])
+            if pred is None:
+                pred = np.empty((len(pos), *p.shape[1:]), dtype=p.dtype)
+            pred[group] = p
+        assert pred is not None
+        return pred
+
+    def drop(self, stop: BoolArray, k: int, *state: NDArray[Any]) -> tuple[NDArray[Any], ...]:
+        """Próbki stop (maska (len,)) kończą po k + 1 drzewach i wypadają z idx; zwraca
+        state (tablice z wierszem na próbkę aktywną) bez ich wierszy."""
+        keep = ~stop
+        self.n_used[self.idx[stop]] = k + 1
+        self.idx = self.idx[keep]
+        if self._perm is None:
+            self._X = self._X[keep]
+        return tuple(a[keep] for a in state)
 
 
 class SequentialPruning(TreeOrder, ClassificationMethod):
@@ -426,38 +485,19 @@ class SequentialPruning(TreeOrder, ClassificationMethod):
 
     def _votes_batch(self, X: Features) -> tuple[IntArray, IntArray]:
         """(głosy (n, l), liczba odpytanych drzew (n,)); suma głosów w wierszu = n_used."""
-        if self.order == "random":
-            return self._votes_batch_random(X)
-        votes = np.zeros((len(X), self.l), dtype=int)
-        n_used = np.full(len(X), self.T)
-        active = np.arange(len(X))                  # próbki jeszcze niezdecydowane
-        X_active = X                                # ich cechy, czyli X[active]
-        for k, tree in enumerate(self.trees):
-            votes[active, tree.predict(X_active)] += 1
-            stop = self._stop_batch(votes[active])
-            if stop.any():                          # cechy kopiujemy tylko, gdy ktoś odpadł
-                n_used[active[stop]] = k + 1
-                active = active[~stop]
-                if len(active) == 0:
-                    break
-                X_active = X_active[~stop]
-        return votes, n_used
-
-    def _votes_batch_random(self, X: Features) -> tuple[IntArray, IntArray]:
-        n = len(X)
-        votes = np.zeros((n, self.l), dtype=int)
-        n_used = np.full(n, self.T)
-        perm = self._random_orders(n)
-        active = np.arange(n)
+        out = np.empty((len(X), self.l), dtype=int)
+        votes = np.zeros((len(X), self.l), dtype=int)   # głosy próbek aktywnych
+        active = ActiveSet(self, X)
         for k in range(self.T):
-            for group, pred in self._ask_trees(X, active, perm[active, k]):
-                votes[group, pred] += 1
-            stop = self._stop_batch(votes[active])
-            n_used[active[stop]] = k + 1
-            active = active[~stop]
-            if len(active) == 0:
-                break
-        return votes, n_used
+            votes[np.arange(len(active)), active.predict(k)] += 1
+            stop = self._stop_batch(votes)
+            if stop.any():
+                out[active.idx[stop]] = votes[stop]
+                votes, = active.drop(stop, k, votes)
+                if not active:
+                    break
+        out[active.idx] = votes
+        return out, active.n_used
 
     def _votes_one(self, x: Features) -> tuple[IntArray, int]:
         """(głosy (l,), liczba odpytanych drzew) dla jednej próbki."""

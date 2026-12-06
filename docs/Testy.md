@@ -122,7 +122,7 @@ Odniesienie: wzory `c[t]` i `σ_t` z [[Metody regresyjne]], odchylenia liczone p
 ## Znany błąd bez testu
 
 Metody z `order="random"` (GLEE domyślnie, IB / HYPER / OWN / regresja z `_rand`) przy
-pustej macierzy próbek kończą się `IndexError` w `TreeOrder._ask_trees` (`base.py`, indeks
+pustej macierzy próbek kończą się `IndexError` w `ActiveSet.predict` (`base.py`, indeks
 `tree_ids[0]` pustej tablicy). Błąd nie jest naprawiony; do 2.12.2026 pilnował go test
 `test_empty_input` z `xfail(strict=True)`, usunięty przy odchudzeniu zestawu.
 

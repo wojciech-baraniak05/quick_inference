@@ -131,13 +131,11 @@ a `own_reg` (`standardize=False`) ma osobny wpis.
    `threshold_S = sum_sq_threshold(...)`, kopia jako lista dla szybkiej wersji skalarnej.
 
 ### SequentialRegression._mean_batch
-Hak [[base#_mean_batch / _mean_one|_mean_batch]]. Jak [[base#SequentialPruning]], ale zamiast głosów aktualizuje średnią i `S` (Welford):
-`d = y - mean; mean += d/(k+1); S += d*(y - mean)`; stop, gdy `S <= threshold_S[k+1]`.
-Zatrzymane próbki zapisują `mean` jako predykcję.
-
-### SequentialRegression._predict_batch_random
-Kolejność losowa per próbka: [[base#_random_orders]] i [[base#_ask_trees]], jak
-w [[base#_votes_batch_random]].
+Hak [[base#_mean_batch / _mean_one|_mean_batch]]. Pętla [[base#ActiveSet]] dla każdej
+kolejności drzew, jak [[base#SequentialPruning._votes_batch]], ale zamiast głosów aktualizuje
+średnią i `S` (Welford) próbek aktywnych: `y = active.predict(k)`, `d = y - mean;
+mean += d/(k+1); S += d*(y - mean)`; stop, gdy `S <= threshold_S[k+1]`. Zatrzymane próbki
+zapisują `mean` jako predykcję.
 
 ### SequentialRegression._mean_one
 Pętla skalarna na floatach Pythona i liście progów (bez narzutu numpy na pojedyncze
@@ -252,8 +250,8 @@ bez pierwiastka i dzielenia. Konwencje tablicy:
   predykcję i `n_used <= T`,
 - ujemny próg przy `nu0 > 0` oznacza, że samo a priori wyklucza stop po tylu drzewach.
 
-Pętle `_mean_batch` (kolejność `fixed` i `shuffled`), `_predict_batch_random`
-i `_mean_one` mają tę samą budowę co w `SequentialPruning` ([[base#Pętle wczesnego stopu (SequentialPruning)|base: Pętle wczesnego stopu (SequentialPruning)]]), ze stanem
+Pętla `_mean_batch` (wspólna [[base#ActiveSet]] dla każdej kolejności drzew) i `_mean_one`
+mają tę samą budowę co w `SequentialPruning` ([[base#Pętle wczesnego stopu (SequentialPruning)|base: Pętle wczesnego stopu (SequentialPruning)]]), ze stanem
 `(srednia, S)` zamiast macierzy głosów. Kolejność drzew obie klasy biorą ze wspólnego
 mixinu `TreeOrder` (`base.py`).
 

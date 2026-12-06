@@ -10,7 +10,7 @@ import numpy as np
 from scipy.special import ndtri
 from scipy.stats import binom
 
-from .base import FitData, SequentialPruning, stop_top, stop_top_one
+from .base import ActiveSet, FitData, SequentialPruning, stop_top, stop_top_one
 from .memo import readonly
 from .params import check_at_least, check_choice, check_pi, pi_tag
 from .types import BoolArray, Features, FloatArray, IntArray, Order, Suffix
@@ -180,30 +180,22 @@ class Glee(SequentialPruning):
     def _votes_batch(self, X: Features) -> tuple[FloatArray, IntArray]:
         if self.voting == "hard":
             return super()._votes_batch(X)
-        n = len(X)
-        S1 = np.zeros((n, self.l))
-        S2 = np.zeros((n, self.l, self.l))
-        n_used = np.full(n, self.T)
-        perm = self._random_orders(n) if self.order == "random" else None
-        active = np.arange(n)                       # próbki jeszcze niezdecydowane
-        X_active = X                                # ich cechy (przy kolejności wspólnej)
+        out = np.empty((len(X), self.l))
+        S1 = np.zeros((len(X), self.l))             # sumy próbek aktywnych
+        S2 = np.zeros((len(X), self.l, self.l))
+        active = ActiveSet(self, X, proba=True)
         for k in range(self.T):
-            if perm is None:
-                asked = [(active, self.trees[k].predict_proba(X_active))]
-            else:
-                asked = self._ask_trees(X, active, perm[active, k], proba=True)
-            for group, p in asked:
-                S1[group] += p
-                S2[group] += p[:, :, None] * p[:, None, :]
-            stop = self._soft_stop(S1[active], S2[active], k + 1)
+            p = active.predict(k)
+            S1 += p
+            S2 += p[:, :, None] * p[:, None, :]
+            stop = self._soft_stop(S1, S2, k + 1)
             if stop.any():
-                n_used[active[stop]] = k + 1
-                active = active[~stop]
-                if len(active) == 0:
+                out[active.idx[stop]] = S1[stop]
+                S1, S2 = active.drop(stop, k, S1, S2)
+                if not active:
                     break
-                if perm is None:
-                    X_active = X_active[~stop]
-        return S1, n_used
+        out[active.idx] = S1
+        return out, active.n_used
 
     def _votes_one(self, x: Features) -> tuple[FloatArray, int]:
         if self.voting == "hard":

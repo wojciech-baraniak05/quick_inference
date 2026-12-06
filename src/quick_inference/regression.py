@@ -9,7 +9,7 @@ from typing import ClassVar
 import numpy as np
 from scipy.special import ndtri, stdtrit
 
-from .base import FitData, RegressionMethod, TreeOrder
+from .base import ActiveSet, FitData, RegressionMethod, TreeOrder
 from .calib_data import oob_outputs
 from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths, check_calibrate,
                           oob_paths, scale_grid, worst_case_on_paths)
@@ -188,49 +188,23 @@ class SequentialRegression(TreeOrder, RegressionMethod):
         self._threshold_list: list[float] = self.threshold_S.tolist()
 
     def _mean_batch(self, X: Features) -> Prediction:
-        if self.order == "random":
-            return self._predict_batch_random(X)
-        y_pred = np.empty(len(X))
-        n_used = np.full(len(X), self.T)
-        active = np.arange(len(X))                  # próbki jeszcze niezdecydowane
-        X_active = X                                # ich cechy, średnie i sumy kwadratów
-        mean = np.zeros(len(X))
-        S = np.zeros(len(X))
-        for k, tree in enumerate(self.trees):
-            y = tree.predict(X_active)
+        out = np.empty(len(X))
+        mean = np.zeros(len(X))                     # średnia i suma kwadratów odchyleń
+        S = np.zeros(len(X))                        # (Welford) próbek aktywnych
+        active = ActiveSet(self, X)
+        for k in range(self.T):
+            y = active.predict(k)
             d = y - mean
             mean += d / (k + 1)
             S += d * (y - mean)
             stop = S <= self.threshold_S[k + 1]
             if stop.any():
-                y_pred[active[stop]] = mean[stop]
-                n_used[active[stop]] = k + 1
-                active = active[~stop]
-                if len(active) == 0:
+                out[active.idx[stop]] = mean[stop]
+                mean, S = active.drop(stop, k, mean, S)
+                if not active:
                     break
-                X_active, mean, S = X_active[~stop], mean[~stop], S[~stop]
-        return y_pred, n_used
-
-    def _predict_batch_random(self, X: Features) -> Prediction:
-        n = len(X)
-        n_used = np.full(n, self.T)
-        mean = np.zeros(n)
-        S = np.zeros(n)
-        y = np.empty(n)
-        perm = self._random_orders(n)
-        active = np.arange(n)
-        for k in range(self.T):
-            for group, pred in self._ask_trees(X, active, perm[active, k]):
-                y[group] = pred
-            d = y[active] - mean[active]
-            mean[active] += d / (k + 1)
-            S[active] += d * (y[active] - mean[active])
-            stop = S[active] <= self.threshold_S[k + 1]
-            n_used[active[stop]] = k + 1
-            active = active[~stop]
-            if len(active) == 0:
-                break
-        return mean, n_used
+        out[active.idx] = mean
+        return out, active.n_used
 
     def _mean_one(self, x: Features) -> tuple[float, int]:
         threshold = self._threshold_list
