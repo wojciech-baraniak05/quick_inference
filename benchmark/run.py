@@ -16,7 +16,7 @@ import numpy as np
 
 from quick_inference import InferenceMethod
 
-from .config import Config, load_config
+from .config import Config, ForestSpec, load_config
 from .data import (IntIndex, can_stratify, dataset_path, dropped_columns, find_datasets,
                    load_dataset, make_splits, train_forest, val_split)
 from .measure import ForestMethods, measure_forest
@@ -86,7 +86,7 @@ def iter_splits(cfg: Config, X: Any, y: Any, stratified: bool,
 
 
 def run_metadata(cfg: Config, dataset: Mapping[str, Any], split: Split, train_set: TrainSet,
-                 forest: Mapping[str, Any], git_rev: str | None) -> dict[str, Any]:
+                 forest: ForestSpec, git_rev: str | None) -> dict[str, Any]:
     """Wszystkie kolumny przebiegu i pochodzenia pliku wyników (storage.RUN_COLS,
     PROVENANCE_COLS) jednego lasu, złożone przed jego treningiem: według nich --resume pomija
     zapisane metody (StoredRuns). T i l wynikają z ustawień i y_train; run_forest sprawdza, że
@@ -96,13 +96,18 @@ def run_metadata(cfg: Config, dataset: Mapping[str, Any], split: Split, train_se
     n_test = len(split.test_idx)
     return {**dataset, "task": cfg.task, "seed": split.seed, "folds": cfg.folds,
             "fold": split.fold, "test_size": cfg.test_size, "val_size": cfg.val_size,
-            "train_set": train_set, "T": forest["n_trees"], "max_depth": forest["max_depth"],
+            "train_set": train_set, "T": forest.n_trees, "max_depth": forest.max_depth,
             # None = las bez wag (też w plikach sprzed tej kolumny, więc tożsamość się zgadza)
-            "class_weight": forest.get("class_weight"),
+            "class_weight": forest.class_weight,
             "l": 0 if cfg.task == "regression" else len(np.unique(data.y)),
             "n_train": len(data.X), "n_test": n_test, "n_online": min(cfg.n_online, n_test),
             "n_repeats": cfg.n_repeats, "sklearn_soft_voting": cfg.sklearn_soft_voting,
             "config": cfg.name, "git_rev": git_rev}
+
+
+def _show(values: tuple[Any, ...]) -> str:
+    """Wartości klucza lasu do logu: jedna bez nawiasów, warianty jako lista."""
+    return str(values[0]) if len(values) == 1 else str(list(values))
 
 
 def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
@@ -114,8 +119,8 @@ def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
     print(f"task={cfg.task} | {len(datasets)} datasets | seeds={cfg.seeds} | "
           f"modes={','.join(cfg.modes)}")
     print(f"split: {split} (stratified in classification) | val_size={cfg.val_size}")
-    print(f"forest: {cfg.n_trees} trees, max_depth={cfg.max_depth}"
-          + (f", class_weight={cfg.class_weight}" if cfg.class_weight is not None else "")
+    print(f"forest: {_show(cfg.n_trees)} trees, max_depth={_show(cfg.max_depth)}"
+          + (f", class_weight={_show(cfg.class_weight)}" if cfg.class_weight != (None,) else "")
           + " | "
           f"rf_sklearn={'on' if cfg.sklearn_soft_voting else 'off'} | "
           f"n_online={cfg.n_online}, n_repeats={cfg.n_repeats}")
@@ -127,7 +132,7 @@ def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
         # list datasets), ale literówka w nazwie byłaby niewidoczna
         note = "" if ds in stems else "  (not in datasets, ignored)"
         print(f"forest override {ds}: "
-              f"{', '.join(f'{k}={v}' for k, v in cfg.forest_params(ds).items())}{note}")
+              f"{', '.join(f'{k}={_show(v)}' for k, v in cfg.forest_params(ds).items())}{note}")
         variants = cfg.forest_variants(ds)
         if len(variants) > 1:
             print(f"  {len(variants)} forests per split (forest variants, paired by seed)")
@@ -207,22 +212,22 @@ class BenchmarkRun:
         self.n_resumed += len(methods) - len(todo)
         return todo
 
-    def run_forest(self, split: Split, train_set: TrainSet, forest: Mapping[str, Any],
+    def run_forest(self, split: Split, train_set: TrainSet, forest: ForestSpec,
                    metadata: Mapping[str, Any]) -> None:
         """Las jednego podziału: trening, fit metod, pomiar, zapis części."""
         cfg = self.cfg
         data = split.train[train_set]
         prefix = (f"{metadata['dataset']:<24} seed={split.seed:<2}"
                   + (f" fold={split.fold}" if cfg.folds else "") + f" {train_set:<12}"
-                  + (f" cw={forest['class_weight']}" if forest.get("class_weight") else ""))
+                  + (f" cw={forest.class_weight}" if forest.class_weight else ""))
         start = time.perf_counter()
         methods = self.todo_methods(train_set, metadata)
         if not methods:
             print(f"{prefix} already stored, skipped")
             return
 
-        rf = train_forest(data.X, data.y, forest["n_trees"], forest["max_depth"], split.seed,
-                          cfg.task, forest.get("class_weight"))
+        rf = train_forest(data.X, data.y, forest.n_trees, forest.max_depth, split.seed,
+                          cfg.task, forest.class_weight)
         t_train = time.perf_counter() - start
         fm = ForestMethods(rf, data.X, data.y, data.X_val, data.y_val)
         if (fm.T, fm.l) != (metadata["T"], metadata["l"]):
