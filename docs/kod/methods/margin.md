@@ -139,11 +139,11 @@ dodaje) + `_val`.
 MarginEarlyStop(k=0.0, ranking="mean_d_m", n_calib=20000, name=None, calib="oob")
 ```
 
-### MarginEarlyStop.fit
-1. `super().fit(rf)`.
-2. `RankedVoting._calibrate`: dane kalibracyjne ([[validation#val_predictions]] przy
-   `calib="val"`, wymaga `X_val`, `y_val`; inaczej [[#calibration_predictions]], wymaga
-   `X_train`, `y_train`) i `ranking_order = rank_trees(...)` (indeksy drzew od
+### MarginEarlyStop._fit
+1. `super()._fit(data)`.
+2. `RankedVoting._calibrate(data)`: dane kalibracyjne ([[validation#val_predictions]] przy
+   `calib="val"`, z `data.labelled_val`; inaczej [[#calibration_predictions]], z
+   `data.labelled_train`, [[base#FitData]]) i `ranking_order = rank_trees(...)` (indeksy drzew od
    najważniejszego; nazwa inna niż `order` metod z [[base#TreeOrder]], bo to tablica,
    a nie tryb kolejności).
 3. `mu, sigma = margin_stats(...)`.
@@ -167,7 +167,7 @@ Osobny przedrostek, żeby [[tradeoff#method_family]] nie łączył go w jedną r
 MarginPi(pi=0.98, ranking="mean_d_m", n_calib=20000, name=None, calib="oob")
 ```
 
-`fit`: `super().fit(rf)`, `RankedVoting._calibrate`, `agreement = agreement_curve(pred,
+`_fit`: `super()._fit(data)`, `RankedVoting._calibrate`, `agreement = agreement_curve(pred,
 ranking_order, l)`, [[#set_pi]].
 
 ### set_pi
@@ -186,11 +186,11 @@ Wariant własny (nie z artykułu). Nazwa: `MARGINWC_pi{pi}` albo `MARGINWC_k{k}_
 MarginWorstCase(rule="quantile", pi=None, k=None, ranking="mean_d_m", n_calib=20000,
                 name=None, calib="oob")
 ```
-- `rule="quantile"`: `pi` (domyślnie 0,98); `k` podane → `ValueError`. `fit`:
+- `rule="quantile"`: `pi` (domyślnie 0,98); `k` podane → `ValueError`. `_fit`:
   `need = sort(trees_needed(votes, T))`, `set_pi(pi)` → `n_trees_for_quantile`. Ma `pi`,
   więc podsumowanie sprawdza `agree_full ≥ pi`.
 - `rule="normal"`: `k` (domyślnie 2,0); `pi` podane → `ValueError`, `self.pi = None`.
-  `fit`: `mu, sigma = margin_stats(...)` jak w MARGIN, `set_k(k)` →
+  `_fit`: `mu, sigma = margin_stats(...)` jak w MARGIN, `set_k(k)` →
   `n_trees_from_margin(T, 1 − mu, sigma, k)` = `⌈T(1 − μ + kσ)⌉` w `[1, T]`.
 
 `set_pi` / `set_k` dla nie swojej reguły → `ValueError`.

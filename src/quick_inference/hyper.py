@@ -2,14 +2,13 @@
 (Soto, Suárez, Martínez-Muñoz, "An urn model for majority voting in classification
 ensembles", NIPS 2016). Opis: docs/metody/Metoda HYPER.md, kod: docs/kod/methods/hyper.md."""
 from itertools import permutations
-from typing import Literal, Self, get_args
+from typing import Literal, get_args
 
 import numpy as np
 from numpy.typing import ArrayLike
 from scipy.ndimage import uniform_filter
-from sklearn.ensemble import RandomForestClassifier
 
-from .base import SequentialPruning, top_votes
+from .base import FitData, SequentialPruning, top_votes
 from .memo import array_key, forest_memo
 from .oob import oob_votes
 from .params import check_choice, check_multiclass, check_pi, pi_tag, top_k
@@ -351,16 +350,10 @@ class Hyper(SequentialPruning):
         """A priori użyte do tablicy progów; podklasa może zmienić oszacowanie z głosów."""
         return prior
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
-        if self.calib == "val" and X_val is None:
-            raise ValueError(f"{self.name}: calib='val' needs a validation set in "
-                             f"fit(rf, X_train, y_train, X_val)")
-        if self.calib == "oob" and X_train is None:
-            raise ValueError(f"{self.name}: fit(rf, X_train) needs the forest's training data "
-                             f"(out-of-bag votes)")
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        X = (data.val(self.name, "calib='val'") if self.calib == "val"
+             else data.train(self.name, "the out-of-bag prior (calib='oob')"))
         k = top_k(self.multiclass, self.l)
         self.k = self.l if k is None else k
         if (self.T + 1) ** (self.k - 1) > MAX_CELLS:
@@ -369,9 +362,9 @@ class Hyper(SequentialPruning):
                              f"((T+1)^({what}-1) > {MAX_CELLS}); reduce n_trees or set a "
                              f"smaller multiclass (e.g. 2)")
         if self.calib == "val":
-            votes = val_votes(rf, X_val, self.n_prior)
+            votes = val_votes(self.rf, X, self.n_prior)
         else:
-            votes = oob_votes(rf, X_train, self.n_prior)
+            votes = oob_votes(self.rf, X, self.n_prior)
         args = (self.smooth, self.smooth_mode, self.prior_balance)
         mode = self._mode
         if mode == "full":
@@ -392,8 +385,7 @@ class Hyper(SequentialPruning):
         # tablica zależy tylko od rodzaju, a priori i pi: warianty o tym samym a priori (np. OWN
         # z glee i bez) dzielą jedną tablicę tego lasu
         key = ("hyper_table", mode, self.pi, self.T, self.k, *array_key(self.prior))
-        self.threshold = forest_memo(rf, key, table)
-        return self
+        self.threshold = forest_memo(self.rf, key, table)
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
         mode = self._mode

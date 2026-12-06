@@ -116,8 +116,8 @@ Trzy źródła tablicy (przynajmniej jedno wymagane):
 - `table` — plik `.npz` ([[#load_table]]), z niego też `pi` oraz `T`, `l` do sprawdzenia w `fit`,
 - `pi` — tablica dobierana w `fit` do `T` i `l` lasu.
 
-### IBPruning.fit
-1. `super().fit(rf)`.
+### IBPruning._fit
+1. `super()._fit(data)`.
 2. `l` tablicy = `self.k` = `min(k, l)` dla `multiclass = k` ([[params#top_k]], `"pair"` = 2),
    inaczej `self.l`.
 3. Bez gotowej tablicy: [[#load_table]]`(table_path(T, l, pi))`; błąd podpowiada

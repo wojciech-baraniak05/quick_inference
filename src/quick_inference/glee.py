@@ -3,15 +3,13 @@ Munson, Kolda, Dixon, Kegelmeyer, "COMET: A Recipe for Learning and Using Large 
 on Massive Data" (ICDM 2011, arXiv:1103.2068), rozdz. II-C. Opis: docs/metody/Metoda GLEE.md, kod:
 docs/kod/methods/glee.md."""
 from functools import lru_cache
-from typing import Literal, Self, get_args
+from typing import Literal, get_args
 
 import numpy as np
-from numpy.typing import ArrayLike
 from scipy.special import ndtri
 from scipy.stats import binom
-from sklearn.ensemble import RandomForestClassifier
 
-from .base import SequentialPruning, stop_top, stop_top_one
+from .base import FitData, SequentialPruning, stop_top, stop_top_one
 from .memo import readonly
 from .params import check_at_least, check_choice, check_pi, pi_tag
 from .types import BoolArray, Features, FloatArray, IntArray, Order
@@ -130,15 +128,12 @@ class Glee(SequentialPruning):
     def _default_name(self) -> str:
         return f"GLEE_pi{pi_tag(self.pi)}{self._suffix('interval', 'voting', 'order')}"
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
         self.n_min = (self.min_votes if self.min_votes is not None
                       else default_min_votes(self.alpha, self.interval))
         self.threshold = glee_table(self.T, self.alpha, 1, self.fpc, self.one_sided,
                                     self.interval)
-        return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
         stop = stop_top(votes, self.threshold, 2)

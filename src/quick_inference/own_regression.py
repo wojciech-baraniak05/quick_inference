@@ -1,13 +1,12 @@
 """Metoda własna dla regresji: IB pruning z informatywnym a priori wariancji wyjść drzew
 (empiryczny Bayes na wariancjach wyjść out-of-bag). Opis: docs/metody/Metody regresyjne.md, kod:
 docs/kod/methods/own_regression.md."""
-from typing import Literal, Self
+from typing import Literal
 
 import numpy as np
-from numpy.typing import ArrayLike
 from scipy import optimize, stats
-from sklearn.ensemble import RandomForestRegressor
 
+from .base import FitData
 from .calibration import (CALIB_ROWS, CALIB_SEED, CalibMode, Multiplier, calib_paths,
                           calibrated_level, half_widths, spread, stop_error_rate)
 from .memo import array_key, forest_memo
@@ -85,21 +84,18 @@ class OwnRegression(SequentialRegression):
         tag = "EB" if self.nu0_spec == "auto" else f"{self.nu0_spec:g}"
         return f"OWNREG_nu{tag}_pi{pi_tag(self.pi)}_{self._name_tail()}"
 
-    def fit(self, rf: RandomForestRegressor, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        if self.nu0_spec != 0 and isinstance(rf, RandomForestRegressor):  # inny las odrzuci super().fit
-            if X_train is None:
-                raise ValueError(f"{self.name}: fit(rf, X_train) needs the forest's training data "
-                                 f"(out-of-bag output variance)")
-            self.variances, self.dof = oob_variance_stats(rf, X_train, self.n_prior)
+    def _fit(self, data: FitData) -> None:
+        # a priori wariancji przed super()._fit: ten liczy pi_adj i progi z nu0, sigma0_2
+        if self.nu0_spec != 0:
+            X_train = data.train(self.name, "the out-of-bag output variance prior")
+            self.variances, self.dof = oob_variance_stats(self.rf, X_train, self.n_prior)
             if len(self.variances) == 0:
                 raise ValueError(f"{self.name}: no training sample has two out-of-bag trees")
             if self.nu0_spec == "auto":
                 self.nu0, self.sigma0_2 = fit_variance_prior(self.variances, self.dof)
             else:
                 self.sigma0_2 = float(np.median(self.variances))
-        return super().fit(rf, X_train, y_train)
+        super()._fit(data)
 
     def _multiplier(self, p: float) -> FloatArray:
         return student_multiplier(self.T, p, self.t_min, self.nu0)

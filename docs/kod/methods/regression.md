@@ -119,11 +119,11 @@ def _oob_paths(self, standardize) -> (S, D)
 nie zależą od `pi`, `delta` ani metody, więc np. `ib_reg` z różnymi `pi` liczy je raz,
 a `own_reg` (`standardize=False`) ma osobny wpis.
 
-### SequentialRegression.fit
-1. `super().fit(rf)`; dla `calibrate = "oob"`: `outputs` = [[oob#oob_outputs]] dla
-   `n_calib` próbek (brak `X_train` → `ValueError`).
-2. `delta` wprost albo `delta_std * std(y_train)` (brak `y_train` albo zerowe odchylenie →
-   `ValueError`).
+### SequentialRegression._fit
+1. `super()._fit(data)`; dla `calibrate = "oob"`: `outputs` = [[oob#oob_outputs]] dla
+   `n_calib` próbek (`data.train`, [[base#FitData]]; brak `X_train` → `ValueError`).
+2. `delta` wprost albo `delta_std * std(y_train)` (`data.train_target`; brak `y_train`
+   albo zerowe odchylenie → `ValueError`).
 3. [[base#_init_order]] (`rng`, permutacja drzew dla `shuffled`).
 4. `pi_adj = _calibrated_pi()` (albo `pi`); `RuntimeWarning`, gdy `pi_adj = 1 > pi`
    (metoda nie przerwie przed `T`: zwiększ `t_min` albo `delta`),

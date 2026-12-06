@@ -33,8 +33,8 @@ Nadpisuje hak z `Hyper`: miesza a priori z danych z [[hyper#uniform_prior]] w fo
 trybu: `full` (`uniform_prior(T, l)`), `anonymous` (`uniform_prior(T, l, k)`, osobno każda
 klasa) albo `identified` (`uniform_prior(T, k)` dla każdego podzbioru).
 
-### Own.fit
-`Hyper.fit`, a przy `glee=True` dodatkowo `glee_threshold` = [[glee#glee_table]] dla
+### Own._fit
+[[hyper#Hyper._fit]], a przy `glee=True` dodatkowo `glee_threshold` = [[glee#glee_table]] dla
 `pi_glee` z `min_votes = 1` i `glee_n_min` = `min_votes` albo [[glee#default_min_votes]].
 
 ### Own._stop_batch / _stop_one

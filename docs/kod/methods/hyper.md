@@ -197,9 +197,10 @@ Waliduje `pi ∈ (0, 1]` ([[params#check_pi]]), `multiclass` ([[params#check_mul
 Hak dla podklas: domyślnie zwraca a priori bez zmian. [[own#Own]] go nadpisuje (miesza
 a priori z jednostajnym); regułę GLEE sprawdza osobno w `_stop_batch` / `_stop_one`.
 
-### Hyper.fit
-1. `super().fit(rf)`.
-2. Sprawdza dostępność danych: `calib="val"` wymaga `X_val`, `calib="oob"` — `X_train`.
+### Hyper._fit
+1. `super()._fit(data)`.
+2. Dane kalibracji z [[base#FitData]]: `calib="val"` — `data.val`, `calib="oob"` —
+   `data.train` (brak → `ValueError`).
 3. `self.k` = `l` (`full`) albo `min(k, l)` ([[params#top_k]]); `(T+1)^(k-1) > MAX_CELLS` →
    `ValueError` z podpowiedzią „mniejsze `multiclass`”.
 4. Głosy: [[validation#val_votes]] albo [[oob#oob_votes]] (`n_prior` próbek).

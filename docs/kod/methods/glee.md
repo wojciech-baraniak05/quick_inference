@@ -94,8 +94,8 @@ Glee(pi=0.99, min_votes=None, fpc=True, one_sided=True, name=None, order="random
 `voting="soft"` z `interval="exact"` → `ValueError` (Clopper-Pearson potrzebuje liczby
 głosów). `seed=0` → powtarzalne wyniki przy kolejności losowej.
 
-### Glee.fit
-`super().fit(rf)`, `n_min = min_votes` (albo [[#default_min_votes]]) i
+### Glee._fit
+`super()._fit(data)`, `n_min = min_votes` (albo [[#default_min_votes]]) i
 `threshold = glee_table(T, alpha, 1, …)`. Nie potrzebuje danych — tylko liczby drzew.
 
 ### Glee._stop_batch / _stop_one

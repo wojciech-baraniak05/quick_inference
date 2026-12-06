@@ -4,14 +4,11 @@ odniesienia: reference.py). Kalibracja poziomu pi_adj: calibration.py.
 Opis: docs/metody/Metody regresyjne.md, kod: docs/kod/methods/regression.md."""
 import warnings
 from functools import lru_cache
-from typing import Self
 
 import numpy as np
-from numpy.typing import ArrayLike
 from scipy.special import ndtri, stdtrit
-from sklearn.ensemble import RandomForestRegressor
 
-from .base import RegressionMethod, TreeOrder
+from .base import FitData, RegressionMethod, TreeOrder
 from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths, check_calibrate,
                           oob_paths, scale_grid, worst_case_on_paths)
 from .memo import array_key, forest_memo
@@ -162,21 +159,16 @@ class SequentialRegression(TreeOrder, RegressionMethod):
         key = ("oob_paths", standardize, self.T, *array_key(self.outputs))
         return forest_memo(self.rf, key, lambda: oob_paths(self.outputs, self.T, standardize))
 
-    def fit(self, rf: RandomForestRegressor, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
         if self.calibrate == "oob":
-            if X_train is None:
-                raise ValueError(f"{self.name}: calibrate='oob' needs the forest's training data "
-                                 f"in fit(rf, X_train) (or use calibrate='normal')")
-            self.outputs = oob_outputs(rf, X_train, self.n_calib)
+            X_train = data.train(self.name, "calibrate='oob'",
+                                 " (or use calibrate='normal')")
+            self.outputs = oob_outputs(self.rf, X_train, self.n_calib)
         if self._delta is not None:
             self.delta = self._delta
         else:
-            if y_train is None:
-                raise ValueError(f"{self.name}: delta_std needs y_train "
-                                 f"in fit(rf, X_train, y_train)")
+            y_train = data.train_target(self.name, "delta_std")
             assert self.delta_std is not None
             self.delta = self.delta_std * float(np.std(np.asarray(y_train, dtype=float)))
             if self.delta <= 0:
@@ -187,11 +179,10 @@ class SequentialRegression(TreeOrder, RegressionMethod):
         if self.pi_adj >= 1 > self.pi:
             warnings.warn(f"{self.name}: calibration gives pi_adj = 1, so the method never "
                           f"stops before T = {self.T} trees (increase t_min or delta)",
-                          RuntimeWarning, stacklevel=2)
+                          RuntimeWarning, stacklevel=3)
         self.multiplier = self._multiplier(self.pi_adj)
         self.threshold_S = sum_sq_threshold(self.multiplier, self.delta, self.nu0, self.sigma0_2)
         self._threshold_list: list[float] = self.threshold_S.tolist()
-        return self
 
     def _mean_batch(self, X: Features) -> Prediction:
         if self.order == "random":

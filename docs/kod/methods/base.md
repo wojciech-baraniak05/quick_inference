@@ -43,6 +43,24 @@ Używana przez [[ib_pruning#IBPruning]].
 
 ## Klasy
 
+### FitData
+Zamrożony `dataclass` z danymi, które [[#InferenceMethod.fit]] przekazuje do [[#_fit]]:
+`X_train`, `y_train` (dane, na których uczono las) i `X_val`, `y_val` (zbiór walidacyjny,
+którego las nie widział; `None`, gdy go nie ma). Metoda bierze z niego tylko to, czego
+potrzebuje:
+
+| metoda | zwraca | brak → `ValueError` |
+|---|---|---|
+| `train(owner, purpose, hint="")` | `X_train` | `the forest's training data X_train` |
+| `labelled_train(owner, purpose)` | `(X_train, y_train)` | `the forest's labelled training data X_train, y_train` |
+| `train_target(owner, purpose)` | `y_train` | `y_train` |
+| `val(owner, purpose)` | `X_val` | `a validation set X_val` |
+| `labelled_val(owner, purpose)` | `(X_val, y_val)` | `a labelled validation set X_val, y_val` |
+
+Komunikat ma jedną postać dla wszystkich metod: `{owner}: {purpose} needs {czego brakuje}
+in fit(rf, X_train, y_train, X_val, y_val){hint}`, np. `HYPER_pi98_val: calib='val' needs
+a validation set X_val in fit(...)`. Wcześniej każda metoda pisała go po swojemu.
+
 ### InferenceMethod
 Część wspólna metod obu zadań. Atrybuty klasy: `name`, `pi = None`, `delta = None`; `task`
 ustawiają klasy zadań ([[#ClassificationMethod]], [[#RegressionMethod]]), z których
@@ -73,9 +91,18 @@ w tej kolejności, np. `self._suffix("multiclass", "order")`.
 ```python
 fit(rf, X_train=None, y_train=None, X_val=None, y_val=None) -> Self
 ```
-Abstrakcyjna; wiązanie z lasem robią [[#ClassificationMethod.fit]] i
-[[#RegressionMethod.fit]]. Dane uczące / walidacyjne biorą tylko podklasy, które się
-kalibrują.
+Metoda szablonowa, której podklasy nie nadpisują: [[#_bind_forest]] klasy zadania (sprawdza
+rodzaj lasu i wiąże z nim metodę), potem [[#_fit]] z [[#FitData]]`(X_train, y_train, X_val,
+y_val)`, na końcu `return self`.
+
+#### _bind_forest
+Hak klas zadań ([[#ClassificationMethod._bind_forest]], [[#RegressionMethod._bind_forest]]):
+las złego rodzaju → `ValueError`, inaczej [[#_bind]] z szybkimi drzewami.
+
+#### _fit
+`_fit(data: FitData) -> None`: przygotowanie pod związany las (kalibracja, tablice
+progów). Podklasa woła `super()._fit(data)` na początku, a dane bierze przez metody
+[[#FitData]]; domyślnie nic.
 
 #### _bind
 `_bind(rf, trees)`: ustawia `rf`, `trees`, `T = len(trees)` i `n_features`. Woła go `fit`
@@ -98,7 +125,7 @@ Metoda dla lasu klasyfikacyjnego (`task = "classification"`). Podklasa podaje **
 [[#_votes_batch / _votes_one]]; wszystkie publiczne metody predykcji są liczone z nich tutaj.
 Baza [[#FixedVoting]], [[#SequentialPruning]] i [[reference#SklearnRF]].
 
-#### ClassificationMethod.fit
+#### ClassificationMethod._bind_forest
 Sprawdza, że las ma `classes_` (czyli jest klasyfikacyjny), [[#_bind]] z
 [[trees#fast_trees]], ustawia `classes` i `l`.
 
@@ -144,7 +171,7 @@ Metoda dla lasu regresyjnego (`task = "regression"`): predykcją jest średnia w
 Nie ma `classes`, `l` ani metod głosów i rozkładu. Podklasa podaje tylko
 [[#_mean_batch / _mean_one]].
 
-#### RegressionMethod.fit
+#### RegressionMethod._bind_forest
 Odrzuca las inny niż `RandomForestRegressor`; [[#_bind]] z [[trees#fast_reg_trees]].
 
 #### _mean_batch / _mean_one
@@ -155,8 +182,8 @@ Haki podklasy, na cechach po [[#_X32]]: `_mean_batch(X) -> (średnie (n,), n_use
 Hard voting **stałej** listy drzew `self.voters` (ta sama dla każdej próbki).
 Baza dla [[reference#FullVoting]] i [[margin#RankedVoting]] (MARGIN, MARGINPI, MARGINWC).
 
-#### FixedVoting.fit
-`super().fit(rf)`, `voters = trees` (wszystkie drzewa).
+#### FixedVoting._fit
+`super()._fit(data)`, `voters = trees` (wszystkie drzewa).
 
 #### FixedVoting._votes_batch / _votes_one
 Macierz głosów `(n, l)`; każde drzewo z `voters` dodaje 1 w kolumnie swojej klasy
@@ -207,8 +234,8 @@ drzew: [[#TreeOrder]].
 #### SequentialPruning — konstruktor
 [[#_set_order]], potem nazwa ([[#InferenceMethod — konstruktor]]).
 
-#### SequentialPruning.fit
-`super().fit(rf)`, [[#_init_order]].
+#### SequentialPruning._fit
+`super()._fit(data)`, [[#_init_order]].
 
 #### _stop_batch
 Abstrakcyjna: maska `(n,)` próbek, które mogą przestać głosować, dla głosów `(n, l)`.

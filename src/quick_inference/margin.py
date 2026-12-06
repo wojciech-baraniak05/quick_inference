@@ -9,7 +9,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from sklearn.ensemble import RandomForestClassifier
 
-from .base import FixedVoting
+from .base import FitData, FixedVoting
 from .memo import array_key, forest_memo
 from .oob import oob_predictions, sample_rows
 from .params import check_choice, check_pi, pi_tag
@@ -159,7 +159,7 @@ def n_trees_for_quantile(need: IntArray, pi: float) -> int:
 class RankedVoting(FixedVoting):
     """Wspólna część MARGIN i MarginPi: zbiór kalibracyjny (out-of-bag albo walidacyjny)
     i ranking drzew; głosuje N* pierwszych drzew rankingu, tyle samo dla każdej próbki.
-    Podklasa w fit woła _calibrate, ustawia self.n_star i woła _set_voters."""
+    Podklasa w _fit woła _calibrate, ustawia self.n_star i woła _set_voters."""
 
     ranking_order: IntArray     # indeksy drzew od najważniejszego (rank_trees)
     n_star: int
@@ -171,18 +171,14 @@ class RankedVoting(FixedVoting):
         self.ranking, self.n_calib, self.calib = ranking, n_calib, calib
         super().__init__(name)
 
-    def _calibrate(self, X_train: ArrayLike | None, y_train: ArrayLike | None,
-                   X_val: ArrayLike | None, y_val: ArrayLike | None) -> tuple[IntArray, IntArray]:
-        """(pred, y) zbioru kalibracyjnego; ustawia ranking_order. Po super().fit(rf)."""
+    def _calibrate(self, data: FitData) -> tuple[IntArray, IntArray]:
+        """(pred, y) zbioru kalibracyjnego; ustawia ranking_order. Po super()._fit(data)."""
         if self.calib == "val":
-            if X_val is None or y_val is None:
-                raise ValueError(f"{self.name}: calib='val' needs a labelled validation set in "
-                                 f"fit(rf, X_train, y_train, X_val, y_val)")
+            X_val, y_val = data.labelled_val(self.name, "calib='val'")
             pred, y = val_predictions(self.rf, X_val, y_val, self.n_calib)
         else:
-            if X_train is None or y_train is None:
-                raise ValueError(f"{self.name}: fit(rf, X_train, y_train) needs the forest's "
-                                 f"labelled training data (margin calibration)")
+            X_train, y_train = data.labelled_train(self.name,
+                                                   "the margin calibration (calib='oob')")
             pred, y = calibration_predictions(self.rf, X_train, y_train, self.n_calib)
         # ranking zależy tylko od zbioru kalibracyjnego: wspólny dla metod MARGIN* tego lasu
         self.ranking_order = forest_memo(
@@ -210,13 +206,11 @@ class MarginEarlyStop(RankedVoting):
     def _default_name(self) -> str:
         return f"MARGIN_k{self.k:g}{self._suffix('ranking', 'calib')}"
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
-        pred, y = self._calibrate(X_train, y_train, X_val, y_val)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        pred, y = self._calibrate(data)
         self.mu, self.sigma = margin_stats(votes_from_predictions(pred, self.l), y)
-        return self.set_k(self.k)
+        self.set_k(self.k)
 
     def set_k(self, k: float) -> Self:
         """Zmienia k i liczbę głosujących drzew bez ponownej kalibracji (nazwa zostaje)."""
@@ -244,13 +238,11 @@ class MarginPi(RankedVoting):
     def _default_name(self) -> str:
         return f"MARGINPI_pi{pi_tag(self.pi)}{self._suffix('ranking', 'calib')}"
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
-        pred, _ = self._calibrate(X_train, y_train, X_val, y_val)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        pred, _ = self._calibrate(data)
         self.agreement = agreement_curve(pred, self.ranking_order, self.l)
-        return self.set_pi(self.pi)
+        self.set_pi(self.pi)
 
     def set_pi(self, pi: float) -> Self:
         """Zmienia pi i liczbę głosujących drzew bez ponownej kalibracji (nazwa zostaje)."""
@@ -296,17 +288,16 @@ class MarginWorstCase(RankedVoting):
         level = f"pi{pi_tag(self.pi)}" if self.rule == "quantile" else f"k{self.k:g}"
         return f"MARGINWC_{level}{self._suffix('rule', 'ranking', 'calib')}"
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
-        pred, y = self._calibrate(X_train, y_train, X_val, y_val)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        pred, y = self._calibrate(data)
         votes = votes_from_predictions(pred, self.l)
         if self.rule == "quantile":
             self.need = np.sort(trees_needed(votes, self.T))
-            return self.set_pi(self.pi)
-        self.mu, self.sigma = margin_stats(votes, y)
-        return self.set_k(self.k)
+            self.set_pi(self.pi)
+        else:
+            self.mu, self.sigma = margin_stats(votes, y)
+            self.set_k(self.k)
 
     def _check_rule(self, rule: Rule, method: str) -> None:
         if self.rule != rule:

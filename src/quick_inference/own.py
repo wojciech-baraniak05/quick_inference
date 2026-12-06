@@ -1,12 +1,9 @@
 """Metoda własna dla klasyfikacji: HYPER z a priori zmieszanym z rozkładem jednostajnym,
 opcjonalnie z regułą GLEE (regresja: own_regression.py). Opis: docs/metody/Metoda własna OWN.md,
 kod: docs/kod/methods/own.md."""
-from typing import Self
 
-from numpy.typing import ArrayLike
-from sklearn.ensemble import RandomForestClassifier
 
-from .base import stop_top, stop_top_one
+from .base import FitData, stop_top, stop_top_one
 from .glee import INTERVALS, Interval, alpha_from_pi, default_min_votes, glee_table
 from .hyper import Hyper, PriorBalance, Rivals, SmoothMode, uniform_prior
 from .params import check_at_least, check_choice, check_pi, pi_tag
@@ -58,16 +55,13 @@ class Own(Hyper):
             uniform = uniform_prior(self.T, self.k)
         return self.lam * prior + (1 - self.lam) * uniform
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf, X_train, y_train, X_val, y_val)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
         if self.glee:                               # jak Glee.fit: minimum osobno, na wszystkich
             alpha = alpha_from_pi(self.pi_glee)     # odpytanych drzewach
             self.glee_n_min = (self.min_votes if self.min_votes is not None
                                else default_min_votes(alpha, self.interval))
             self.glee_threshold = glee_table(self.T, alpha, 1, interval=self.interval)
-        return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
         stop = super()._stop_batch(votes)

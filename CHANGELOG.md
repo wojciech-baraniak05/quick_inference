@@ -28,6 +28,14 @@ votes and probabilities are bit-identical to the previous code.
   each. Regression methods implement `_mean_batch` / `_mean_one`, no longer carry
   `classes = []` and `l = 0`, and no longer have `predict_votes_*` / `predict_proba_*`
   (they raised `NotImplementedError`; now `AttributeError`).
+- **`fit` is a template method.** `InferenceMethod.fit` binds the forest (`_bind_forest` of
+  the task class) and calls `_fit(data)` with a `FitData(X_train, y_train, X_val, y_val)`;
+  subclasses override `_fit` only, instead of repeating the five-argument `fit` signature.
+  `FitData.train` / `labelled_train` / `train_target` / `val` / `labelled_val` raise one
+  uniformly worded `ValueError` when data is missing (`{method}: {purpose} needs {what} in
+  fit(rf, X_train, y_train, X_val, y_val)`); the seven hand-written messages are gone.
+  `OwnRegression` no longer needs an `isinstance` guard to compute its prior before the
+  forest is bound.
 - **Registry.** `method_type` looks the exact class up in one dict instead of looping over
   `METHOD_TYPES` with a `SklearnRF` special case.
 

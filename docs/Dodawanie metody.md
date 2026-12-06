@@ -49,9 +49,12 @@ kształt). Regresja analogicznie: [[base#RegressionMethod]] i haki `_mean_batch`
 
 `fit(rf, X_train=None, y_train=None, X_val=None, y_val=None)` z klasy bazowej ustawia
 `self.trees` (lista [[trees#FastTree]] — **nie** estymatory scikit-learn; `tree.predict`
-zwraca indeksy klas), `self.classes`, `self.T`, `self.l`. Nadpisz `fit` (wołając
-`super().fit(rf)`), jeśli metoda potrzebuje przygotowania pod konkretny las; benchmark
-przekazuje dane uczące i zbiór walidacyjny (`None` przy `val_size = 0`).
+zwraca indeksy klas), `self.classes`, `self.T`, `self.l`, a potem woła `_fit(data)`.
+`fit` się nie nadpisuje; jeśli metoda potrzebuje przygotowania pod konkretny las, nadpisz
+`_fit(data)` (wołając najpierw `super()._fit(data)`). Dane uczące i zbiór walidacyjny
+(`None` przy `val_size = 0`) bierz przez [[base#FitData]], np.
+`X_train = data.train(self.name, "my calibration")`: brak danych daje wtedy ten sam
+komunikat co w pozostałych metodach.
 
 **Skróty.**
 - Metoda z wczesnym stopem: dziedzicz po [[base#SequentialPruning]] i podaj tylko

@@ -2,6 +2,7 @@
 import inspect
 import json
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any, Self
 
@@ -37,6 +38,55 @@ def stop_top_one(votes: IntArray, threshold: IntArray, k: int) -> bool:
     """stop_top dla jednej próbki, votes ma kształt (l,)."""
     t = np.sort(votes)[::-1]
     return bool(t[0] >= threshold[tuple(t[1:k])])
+
+
+@dataclass(frozen=True)
+class FitData:
+    """Dane, które fit() przekazuje do _fit: X_train, y_train - dane, na których uczono las;
+    X_val, y_val - zbiór walidacyjny, którego las nie widział (calib="val"). Metoda bierze
+    z nich to, czego potrzebuje, przez metody poniżej: brak danych daje jeden, ten sam
+    komunikat dla wszystkich metod (kto, do czego, czego brakuje)."""
+
+    X_train: ArrayLike | None = None
+    y_train: ArrayLike | None = None
+    X_val: ArrayLike | None = None
+    y_val: ArrayLike | None = None
+
+    @staticmethod
+    def _missing(owner: str, purpose: str, what: str, hint: str = "") -> ValueError:
+        return ValueError(f"{owner}: {purpose} needs {what} "
+                          f"in fit(rf, X_train, y_train, X_val, y_val){hint}")
+
+    def train(self, owner: str, purpose: str, hint: str = "") -> ArrayLike:
+        """X_train (dane uczące lasu); hint: dopisek do komunikatu, np. alternatywa."""
+        if self.X_train is None:
+            raise self._missing(owner, purpose, "the forest's training data X_train", hint)
+        return self.X_train
+
+    def labelled_train(self, owner: str, purpose: str) -> tuple[ArrayLike, ArrayLike]:
+        """(X_train, y_train)."""
+        if self.X_train is None or self.y_train is None:
+            raise self._missing(owner, purpose,
+                                "the forest's labelled training data X_train, y_train")
+        return self.X_train, self.y_train
+
+    def train_target(self, owner: str, purpose: str) -> ArrayLike:
+        """y_train (np. skala celu w regresji)."""
+        if self.y_train is None:
+            raise self._missing(owner, purpose, "y_train")
+        return self.y_train
+
+    def val(self, owner: str, purpose: str) -> ArrayLike:
+        """X_val (zbiór walidacyjny)."""
+        if self.X_val is None:
+            raise self._missing(owner, purpose, "a validation set X_val")
+        return self.X_val
+
+    def labelled_val(self, owner: str, purpose: str) -> tuple[ArrayLike, ArrayLike]:
+        """(X_val, y_val)."""
+        if self.X_val is None or self.y_val is None:
+            raise self._missing(owner, purpose, "a labelled validation set X_val, y_val")
+        return self.X_val, self.y_val
 
 
 class InferenceMethod:
@@ -88,13 +138,24 @@ class InferenceMethod:
     def fit(self, rf: Forest, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
             y_val: ArrayLike | None = None) -> Self:
-        """X_train, y_train: dane, na których uczono las; X_val, y_val: zbiór walidacyjny,
-        którego las nie widział (dla metod z calib="val"). Metoda bierze z nich to, czego
-        potrzebuje, reszta jest ignorowana."""
+        """Wiąże metodę z lasem (_bind_forest klasy zadania: sprawdza rodzaj lasu) i woła
+        _fit podklasy. X_train, y_train: dane, na których uczono las; X_val, y_val: zbiór
+        walidacyjny, którego las nie widział (dla metod z calib="val"). Metoda bierze z nich
+        to, czego potrzebuje (FitData), reszta jest ignorowana."""
+        self._bind_forest(rf)
+        self._fit(FitData(X_train, y_train, X_val, y_val))
+        return self
+
+    def _bind_forest(self, rf: Forest) -> None:
+        """Sprawdza rodzaj lasu i wiąże z nim metodę (ClassificationMethod, RegressionMethod)."""
         raise NotImplementedError
 
+    def _fit(self, data: FitData) -> None:
+        """Przygotowanie pod związany las (kalibracja, tablice progów); podklasa woła
+        super()._fit(data) na początku. Domyślnie nic."""
+
     def _bind(self, rf: Forest, trees: list[Any]) -> None:
-        """Wiąże metodę z lasem i jego szybkimi drzewami (fit klas zadań)."""
+        """Wiąże metodę z lasem i jego szybkimi drzewami (_bind_forest klas zadań)."""
         self.rf = rf
         self.trees = trees
         self.T = len(trees)
@@ -132,16 +193,13 @@ class ClassificationMethod(InferenceMethod):
     classes: Labels
     l: int                      # liczba klas
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
+    def _bind_forest(self, rf: Forest) -> None:
         if not hasattr(rf, "classes_"):
             raise ValueError(f"{self.name}: classification method, "
                              f"but the forest is {type(rf).__name__}")
         self._bind(rf, fast_trees(rf))
         self.classes = rf.classes_
         self.l = len(self.classes)
-        return self
 
     def _votes_batch(self, X: Features) -> tuple[NDArray[Any], IntArray]:
         """(głosy (n, l), liczba odpytanych drzew (n,)) dla cech po _X32. Głosy to liczby
@@ -202,14 +260,11 @@ class RegressionMethod(InferenceMethod):
     rf: RandomForestRegressor
     trees: list[FastRegTree]
 
-    def fit(self, rf: RandomForestRegressor, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
+    def _bind_forest(self, rf: Forest) -> None:
         if not isinstance(rf, RandomForestRegressor):
             raise ValueError(f"{self.name}: regression method, "
                              f"but the forest is {type(rf).__name__}")
         self._bind(rf, fast_reg_trees(rf))
-        return self
 
     def _mean_batch(self, X: Features) -> Prediction:
         """(średnia wyjść odpytanych drzew (n,), ich liczba (n,)) dla cech po _X32."""
@@ -259,12 +314,9 @@ class FixedVoting(ClassificationMethod):
 
     voters: list[FastTree]
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
         self.voters = self.trees
-        return self
 
     def _votes_batch(self, X: Features) -> tuple[IntArray, IntArray]:
         votes = np.zeros((len(X), self.l), dtype=int)
@@ -346,12 +398,9 @@ class SequentialPruning(TreeOrder, ClassificationMethod):
         self._set_order(order, seed)
         super().__init__(name)
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
         self._init_order()
-        return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
         """Maska (n,) próbek, które mogą skończyć głosowanie; votes ma kształt (n, l)."""

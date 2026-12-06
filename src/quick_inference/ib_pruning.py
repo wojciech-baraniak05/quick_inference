@@ -6,13 +6,12 @@ import time
 from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
-from typing import NamedTuple, Self
+from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike
-from sklearn.ensemble import RandomForestClassifier
 
-from .base import SequentialPruning, stop_top, stop_top_one
+from .base import FitData, SequentialPruning, stop_top, stop_top_one
 from .params import check_multiclass, pi_tag, top_k
 from .types import BoolArray, IntArray, Multiclass, Order
 
@@ -156,10 +155,8 @@ class IBPruning(SequentialPruning):
         base = f"IB_pi{pi_tag(self.pi)}" if self.pi is not None else "ib_pruning"
         return base + self._suffix("multiclass", "order")
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
         k = top_k(self.multiclass, self.l)
         self.k = l = self.l if k is None else k     # liczba klas, dla której jest tablica
         # przy multiclass=k tablica jest dla min(k, l) klas
@@ -185,7 +182,6 @@ class IBPruning(SequentialPruning):
             self.threshold = fit_table(threshold, self.T, l)
         except ValueError as e:
             raise ValueError(f"{self.name}: {e}{need}") from None
-        return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
         return stop_top(votes, self.threshold, self.k)
