@@ -4,7 +4,7 @@
 from .config import Config, load_config
 from .data import (can_stratify, dataset_path, dropped_columns, find_datasets, load_dataset,
                    make_splits, train_forest, val_split)
-from .measure import Benchmark, ForestMethods, ModeResult, run_settings
+from .measure import ForestMethods, ModeResult, measure_forest
 from .methods import TRAIN_SETS, TrainSet, build_methods, methods_for_forest, uses_val
 from .modes import SUPPORTED_MODES, Mode, check_modes
 from .storage import (ARRAY_COLS, COLUMNS, FORMAT_VERSION, INDEX_COLS, METHOD_COLS, PROBA_COLS,

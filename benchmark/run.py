@@ -19,7 +19,7 @@ from quick_inference import InferenceMethod
 from .config import Config, load_config
 from .data import (IntIndex, can_stratify, dataset_path, dropped_columns, find_datasets,
                    load_dataset, make_splits, train_forest, val_split)
-from .measure import Benchmark, ForestMethods, run_settings
+from .measure import ForestMethods, measure_forest
 from .methods import TrainSet, build_methods, methods_for_forest, uses_val
 from .paths import DATA_DIR, ROOT
 from .storage import BenchmarkSuite, StoredRuns, code_version
@@ -78,17 +78,21 @@ def iter_splits(cfg: Config, X: Any, y: Any, stratified: bool) -> Iterator[Split
 
 def run_metadata(cfg: Config, dataset: Mapping[str, Any], split: Split, train_set: TrainSet,
                  forest: Mapping[str, Any], git_rev: str | None) -> dict[str, Any]:
-    """Metadane przebiegu: kolumny przebiegu i pochodzenia pliku wyników (storage.RUN_COLS,
-    PROVENANCE_COLS). Resztę kolumn przebiegu (task, T, l, n_test, ...) dopisuje Benchmark
-    (measure.run_settings). folds: 0 = podział train/test; test_size: udział testu (1/K przy
-    walidacji krzyżowej)."""
-    return {**dataset, "seed": split.seed, "folds": cfg.folds, "fold": split.fold,
-            "test_size": cfg.test_size, "val_size": cfg.val_size, "train_set": train_set,
-            "max_depth": forest["max_depth"],
+    """Wszystkie kolumny przebiegu i pochodzenia pliku wyników (storage.RUN_COLS,
+    PROVENANCE_COLS) jednego lasu, złożone przed jego treningiem: według nich --resume pomija
+    zapisane metody (StoredRuns). T i l wynikają z ustawień i y_train; run_forest sprawdza, że
+    wytrenowany las ma te same. folds: 0 = podział train/test; test_size: udział testu (1/K
+    przy walidacji krzyżowej); l = 0 w regresji; n_online: najwyżej n_test."""
+    data = split.train[train_set]
+    n_test = len(split.test_idx)
+    return {**dataset, "task": cfg.task, "seed": split.seed, "folds": cfg.folds,
+            "fold": split.fold, "test_size": cfg.test_size, "val_size": cfg.val_size,
+            "train_set": train_set, "T": forest["n_trees"], "max_depth": forest["max_depth"],
             # None = las bez wag (też w plikach sprzed tej kolumny, więc tożsamość się zgadza)
             "class_weight": forest.get("class_weight"),
-            "n_train": len(split.train[train_set].X),
-            "sklearn_soft_voting": cfg.sklearn_soft_voting,
+            "l": 0 if cfg.task == "regression" else len(np.unique(data.y)),
+            "n_train": len(data.X), "n_test": n_test, "n_online": min(cfg.n_online, n_test),
+            "n_repeats": cfg.n_repeats, "sklearn_soft_voting": cfg.sklearn_soft_voting,
             "config": cfg.name, "git_rev": git_rev}
 
 
@@ -182,8 +186,8 @@ class BenchmarkRun:
                                             self.git_rev)
                     self.run_forest(split, train_set, forest, metadata)
 
-    def todo_methods(self, train_set: TrainSet, metadata: Mapping[str, Any], n_trees: int,
-                     y_train: Any, n_test: int) -> list[InferenceMethod]:
+    def todo_methods(self, train_set: TrainSet,
+                     metadata: Mapping[str, Any]) -> list[InferenceMethod]:
         """Nowe instancje metod dla lasu (fit dobiera np. tablicę IB do T i l, a metody
         z kalibracją kalibrują się na tym lesie); przy resume bez tych, które są już w pliku."""
         cfg = self.cfg
@@ -192,12 +196,8 @@ class BenchmarkRun:
             methods = methods_for_forest(methods, train_set)
         if self.stored is None:
             return methods
-        # tożsamość przebiegu przed treningiem: T i l znane z ustawień i y_train
-        n_classes = 0 if cfg.task == "regression" else len(np.unique(y_train))
-        run = {**metadata, **run_settings(cfg.task, n_trees, n_classes, n_test, cfg.n_online,
-                                          cfg.n_repeats)}
         todo = [m for m in methods
-                if not all(self.stored.has(run, mode, m.name) for mode in cfg.modes)]
+                if not all(self.stored.has(metadata, mode, m.name) for mode in cfg.modes)]
         self.n_resumed += len(methods) - len(todo)
         return todo
 
@@ -210,8 +210,7 @@ class BenchmarkRun:
                   + (f" fold={split.fold}" if cfg.folds else "") + f" {train_set:<12}"
                   + (f" cw={forest['class_weight']}" if forest.get("class_weight") else ""))
         start = time.perf_counter()
-        methods = self.todo_methods(train_set, metadata, forest["n_trees"], data.y,
-                                    len(split.X_test))
+        methods = self.todo_methods(train_set, metadata)
         if not methods:
             print(f"{prefix} already stored, skipped")
             return
@@ -220,6 +219,9 @@ class BenchmarkRun:
                           cfg.task, forest.get("class_weight"))
         t_train = time.perf_counter() - start
         fm = ForestMethods(rf, data.X, data.y, data.X_val, data.y_val)
+        if (fm.T, fm.l) != (metadata["T"], metadata["l"]):
+            raise RuntimeError(f"forest has T={fm.T}, l={fm.l}, but the run identity used by "
+                               f"--resume says T={metadata['T']}, l={metadata['l']}")
         for method in methods:
             try:
                 fm.add_method(method)
@@ -231,13 +233,11 @@ class BenchmarkRun:
             print(f"  skip {metadata['dataset']} ({train_set}): no method fits this forest")
             return
 
-        b = Benchmark(fm, split.X_test, split.y_test, metadata=metadata, n_online=cfg.n_online,
-                      n_repeats=cfg.n_repeats, save_proba=cfg.save_proba,
-                      test_idx=split.test_idx)
         run_start = time.perf_counter()
-        b.run(modes=cfg.modes)
+        frame = measure_forest(fm, split.X_test, split.y_test, split.test_idx, cfg.modes,
+                               cfg.n_online, cfg.n_repeats, cfg.save_proba)
         t_run = time.perf_counter() - run_start
-        self.suite.add(b.to_frame())
+        self.suite.add(frame.assign(**metadata))
         # czas: trening lasu, fit metod (kalibracja), predykcje; reszta to głównie zapis
         t_fit = sum(fm.fit_times.values())
         slowest = sorted(fm.fit_times.items(), key=lambda kv: -kv[1])[:3]
