@@ -138,8 +138,10 @@ class BenchmarkRun:
         # dwa lasy: każdy dostaje tylko swoje metody (methods_for_forest)
         self.split_methods = cfg.val_size > 0 and cfg.val_forest == "separate"
         self.datasets = find_datasets(cfg.datasets)
-        # każdy przebieg trafia od razu do pliku części, save() scala je z out_file
+        # każdy przebieg trafia od razu do pliku części, save() scala je z out_file; części po
+        # przerwanym uruchomieniu są scalane przed odczytem StoredRuns, żeby resume je widział
         self.suite = BenchmarkSuite(self.out_file)
+        self.suite.recover()
         self.stored = StoredRuns(self.out_file) if self.resume else None
         self.skipped: set[tuple[str, str]] = set()  # (metoda, błąd) już zgłoszone
         self.n_resumed = 0                          # (przebieg, metoda) pominięte przy resume
@@ -235,7 +237,7 @@ class BenchmarkRun:
         run_start = time.perf_counter()
         b.run(modes=cfg.modes)
         t_run = time.perf_counter() - run_start
-        self.suite.add(b)
+        self.suite.add(b.to_frame())
         # czas: trening lasu, fit metod (kalibracja), predykcje; reszta to głównie zapis
         t_fit = sum(fm.fit_times.values())
         slowest = sorted(fm.fit_times.items(), key=lambda kv: -kv[1])[:3]
