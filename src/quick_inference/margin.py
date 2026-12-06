@@ -3,7 +3,7 @@ Early-Stopping Approach for Random Forest Classifiers" (DSN-W 2025), oraz warian
 MarginPi (N* dobierane pod poziom zgodności pi zamiast wzoru z marginesu) i MarginWorstCase
 (N* z pesymistycznego marginesu: tyle drzew, żeby decyzja przetrwała dowolny podzbiór).
 Opis: docs/metody/Metoda MARGIN.md, kod: docs/kod/methods/margin.md."""
-from typing import Literal, Self, get_args
+from typing import ClassVar, Literal, Self, get_args
 
 import numpy as np
 
@@ -11,7 +11,7 @@ from .base import FitData, FixedVoting
 from .calib_data import calibration_set, votes_from_predictions
 from .memo import array_key, forest_memo
 from .params import check_choice, check_pi, pi_tag
-from .types import CALIBS, Calib, FloatArray, IntArray
+from .types import CALIBS, CALIB_SUFFIX, Calib, FloatArray, IntArray, Suffix
 
 Ranking = Literal["mean_d_m", "accuracy", "none"]
 # reguła N* w MarginWorstCase: kwantyl potrzebnych liczb drzew | wzór T(1 - mu + k sigma)
@@ -141,6 +141,10 @@ class RankedVoting(FixedVoting):
     i ranking drzew; głosuje N* pierwszych drzew rankingu, tyle samo dla każdej próbki.
     Podklasa w _fit woła _calibrate, ustawia self.n_star i woła _set_voters."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {
+        "ranking": {"mean_d_m": "", "accuracy": "_acc", "none": "_norank"},
+        "calib": CALIB_SUFFIX,
+    }
     ranking_order: IntArray     # indeksy drzew od najważniejszego (rank_trees)
     n_star: int
 
@@ -236,6 +240,7 @@ class MarginWorstCase(RankedVoting):
     rule="normal"   - N* = T (1 - mu + k sigma), mu i sigma jak w MARGIN (margin_stats;
         bez pi)."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {"rule": {"quantile": "", "normal": "_norm"}}
     need: IntArray              # quantile: posortowane potrzebne liczby drzew próbek
     mu: float                   # normal
     sigma: float

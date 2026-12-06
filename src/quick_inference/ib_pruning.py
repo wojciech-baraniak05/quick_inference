@@ -6,14 +6,14 @@ import time
 from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike
 
 from .base import FitData, SequentialPruning, stop_top, stop_top_one
-from .params import check_multiclass, pi_tag, top_k
-from .types import BoolArray, IntArray, Multiclass, Order
+from .params import check_multiclass, multiclass_suffix, pi_tag, top_k
+from .types import BoolArray, IntArray, Multiclass, Order, Suffix
 
 Votes = tuple[int, ...]         # liczba głosów na każdą klasę
 # tablice progów dostarczane z pakietem (T{T}_L{l}_pi{pi}.npz)
@@ -132,6 +132,7 @@ class IBPruning(SequentialPruning):
     multiclass=k ("pair" = 2): tablica dla k klas, czytana dla lidera i k - 1 najsilniejszych
     rywali; pozostałe klasy są pomijane, więc liczba klas lasu nie jest ograniczona."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {"multiclass": multiclass_suffix}
     threshold: IntArray
     k: int                      # liczba klas tablicy (l dla multiclass="full")
 

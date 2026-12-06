@@ -1,4 +1,5 @@
 """Aliasy typów wspólne dla metod i benchmarku (opis: docs/kod/methods/types.md)."""
+from collections.abc import Callable, Mapping
 from typing import Any, Literal, get_args
 
 import numpy as np
@@ -16,7 +17,10 @@ Order = Literal["fixed", "shuffled", "random"]
 Multiclass = Literal["full", "pair"] | int
 Calib = Literal["oob", "val"]           # dane kalibracji: uczące out-of-bag | zbiór walidacyjny
 Task = Literal["classification", "regression"]
+# przyrostek nazwy dla wartości parametru: {wartość: przyrostek} albo funkcja (multiclass)
+Suffix = Mapping[Any, str] | Callable[[Any], str]
 Forest = RandomForestClassifier | RandomForestRegressor
 
 ORDERS: tuple[Order, ...] = get_args(Order)
 CALIBS: tuple[Calib, ...] = get_args(Calib)
+CALIB_SUFFIX: dict[Calib, str] = {"oob": "", "val": "_val"}    # Hyper, Own, metody MARGIN

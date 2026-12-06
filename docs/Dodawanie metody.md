@@ -64,6 +64,9 @@ komunikat co w pozostałych metodach.
   [[base#FixedVoting]] i w `fit` ustaw `self.voters`.
 - Metoda z poziomem ufności: ustaw atrybut `pi`, wtedy podsumowanie sprawdza
   `agree_full ≥ pi`.
+- Opcja, która ma zmieniać domyślną nazwę: dopisz ją do `SUFFIXES` klasy
+  (`{"opcja": {"domyślna": "", "inna": "_inna"}}`, [[base#SUFFIXES]]) i dołącz
+  `self._suffix("opcja")` w `_default_name`; `base.py` się nie zmienia.
 
 ## 2. Rejestracja
 

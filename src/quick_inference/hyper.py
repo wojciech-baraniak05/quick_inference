@@ -11,8 +11,9 @@ from scipy.ndimage import uniform_filter
 from .base import FitData, SequentialPruning, top_votes
 from .calib_data import calibration_votes
 from .memo import array_key, forest_memo
-from .params import check_choice, check_multiclass, check_pi, pi_tag, top_k
-from .types import CALIBS, BoolArray, Calib, FloatArray, IntArray, Multiclass, Order
+from .params import check_choice, check_multiclass, check_pi, multiclass_suffix, pi_tag, top_k
+from .types import (CALIBS, CALIB_SUFFIX, BoolArray, Calib, FloatArray, IntArray, Multiclass,
+                    Order, Suffix)
 
 # największa dopuszczalna liczba komórek (T+1)^(l-1) rozkładu a priori
 MAX_CELLS = 2_000_000
@@ -412,6 +413,13 @@ class Hyper(SequentialPruning):
     (subset_priors, liczy się długo). smooth_mode (smooth_valid) i prior_balance
     (leader_weights): warianty a priori."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {
+        "multiclass": multiclass_suffix,
+        "rivals": {"anonymous": "", "identified": "_id"},
+        "smooth_mode": {"mean": "", "mass": "_mass"},
+        "prior_balance": {"none": "", "balanced": "_bal"},
+        "calib": CALIB_SUFFIX,
+    }
     pi: float
     prior: FloatArray
     threshold: IntArray

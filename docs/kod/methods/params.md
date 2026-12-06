@@ -6,15 +6,9 @@ aliases: [params.py]
 
 # params — `src/quick_inference/params.py`
 
-Walidacja parametrów konstruktorów metod i składniki ich domyślnych nazw. Nazwy metod
-składa [[base#_suffix]] z tych przyrostków.
-
-## Stałe
-
-| Nazwa | Wartość / rola |
-|---|---|
-| `NAME_SUFFIX` | przyrostki domyślnych nazw metod: parametr → {wartość: przyrostek}, np. `order`: `{"fixed": "", "shuffled": "_shuf", "random": "_rand"}`; też `rivals` (`_id`), `smooth_mode` (`_mass`), `prior_balance` (`_bal`), `interval` (`_cp`), `voting` (`_soft`), `calib` (`_val`), `ranking` (`_acc`, `_norank`), `rule` (`_norm`), `calibrate` (`_ncal`, `_nocal`) |
-| (multiclass) | przyrostek nie jest w `NAME_SUFFIX`, bo `k` jest dowolne: daje go [[#multiclass_suffix]] |
+Walidacja parametrów konstruktorów metod i składniki ich domyślnych nazw (`pi_tag`,
+[[#multiclass_suffix]]). Przyrostki opcji podaje każda klasa w swoim `SUFFIXES`, a nazwę
+składa [[base#_suffix]] ([[base#SUFFIXES]]); globalna tablica `NAME_SUFFIX` stąd zniknęła.
 
 ## Walidacja parametrów
 

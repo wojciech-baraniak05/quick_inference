@@ -4,16 +4,16 @@ import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import PurePath
-from typing import Any, Self
+from typing import Any, ClassVar, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
-from .params import NAME_SUFFIX, check_choice, multiclass_suffix
+from .params import check_choice
 from .trees import FastRegTree, FastTree, fast_reg_trees, fast_trees, to_float32
 from .types import (ORDERS, BoolArray, Features, FloatArray, Forest, IntArray, Labels, Order,
-                    Prediction, Task)
+                    Prediction, Suffix, Task)
 
 
 def top_votes(votes: IntArray, k: int) -> IntArray:
@@ -96,6 +96,9 @@ class InferenceMethod:
 
     name: str = "method"
     task: Task
+    # przyrostki domyślnej nazwy: parametr -> Suffix (wartość domyślna nic nie dodaje). Każda
+    # klasa podaje tylko swoje parametry; _suffix szuka parametru wzdłuż MRO
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {}
     pi: float | None = None     # poziom ufności; None dla metod, które go nie mają
     delta: float | None = None  # tolerancja w regresji; None dla metod, które jej nie mają
     rf: Forest
@@ -131,9 +134,17 @@ class InferenceMethod:
         return type(self).name
 
     def _suffix(self, *params: str) -> str:
-        """Przyrostki nazwy dla podanych parametrów, w tej kolejności (NAME_SUFFIX)."""
-        return "".join(multiclass_suffix(getattr(self, p)) if p == "multiclass"
-                       else NAME_SUFFIX[p][getattr(self, p)] for p in params)
+        """Przyrostki nazwy dla podanych parametrów, w tej kolejności (SUFFIXES)."""
+        return "".join(self._suffix_of(p) for p in params)
+
+    def _suffix_of(self, param: str) -> str:
+        """Przyrostek wartości parametru z SUFFIXES najbliższej klasy w MRO, która go podaje."""
+        for cls in type(self).__mro__:
+            suffix = vars(cls).get("SUFFIXES", {}).get(param)
+            if suffix is not None:
+                value = getattr(self, param)
+                return suffix(value) if callable(suffix) else suffix[value]
+        raise KeyError(f"{type(self).__name__}: no name suffix for {param!r} in SUFFIXES")
 
     def fit(self, rf: Forest, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
@@ -341,6 +352,8 @@ class TreeOrder:
     self.trees i self.T."""
 
     ORDERS = ORDERS
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {
+        "order": {"fixed": "", "shuffled": "_shuf", "random": "_rand"}}
     order: Order
     seed: int | None
     rng: np.random.Generator

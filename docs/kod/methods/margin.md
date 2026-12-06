@@ -160,7 +160,7 @@ i `voters` jak w `set_k`. Nazwa się nie zmienia.
 
 ## MarginWorstCase
 Wariant własny (nie z artykułu). Nazwa: `MARGINWC_pi{pi}` albo `MARGINWC_k{k}_norm`
-+ przyrostek rankingu + `_val` (przyrostek reguły z `NAME_SUFFIX["rule"]`, więc
++ przyrostek rankingu + `_val` (przyrostek reguły z `MarginWorstCase.SUFFIXES`, więc
 [[tradeoff#method_family]] daje osobne rodziny `MARGINWC` i `MARGINWC_norm`).
 
 ```python

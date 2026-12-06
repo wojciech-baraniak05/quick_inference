@@ -4,7 +4,7 @@ on Massive Data" (ICDM 2011, arXiv:1103.2068), rozdz. II-C. Opis: docs/metody/Me
 docs/kod/methods/glee.md."""
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Literal, get_args
+from typing import ClassVar, Literal, get_args
 
 import numpy as np
 from scipy.special import ndtri
@@ -13,7 +13,7 @@ from scipy.stats import binom
 from .base import FitData, SequentialPruning, stop_top, stop_top_one
 from .memo import readonly
 from .params import check_at_least, check_choice, check_pi, pi_tag
-from .types import BoolArray, Features, FloatArray, IntArray, Order
+from .types import BoolArray, Features, FloatArray, IntArray, Order, Suffix
 
 # przedział dla odsetka głosów lidera: "wald" jak w artykule | "exact" Clopper-Pearson,
 # sugestia własna (przy jednomyślnych głosach Wald ma szerokość 0 i decyduje samo min_votes)
@@ -131,6 +131,10 @@ class Glee(SequentialPruning):
     voting="soft" (sugestia własna): odsetek lidera z prawdopodobieństw klas w liściach drzew
     (soft_stop), predykcja = argmax średnich prawdopodobieństw, czyli przybliżenie rf.predict."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {
+        "interval": {"wald": "", "exact": "_cp"},
+        "voting": {"hard": "", "soft": "_soft"},
+    }
     pi: float
     rule: GleeRule
 

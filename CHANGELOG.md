@@ -53,6 +53,11 @@ votes and probabilities are bit-identical to the previous code.
   `stop_one`) is used by `Glee` and by `Own(glee=True)`, which re-implemented it.
   `Glee.threshold` / `Glee.n_min` are now `Glee.rule.threshold` / `.n_min`;
   `Own.glee_threshold` / `glee_n_min` became `Own.glee_rule`.
+- **Name suffixes per class.** The global `NAME_SUFFIX` table in `params.py` is gone: each
+  class declares the suffixes of its own options in `SUFFIXES` (`TreeOrder`: `order`, `Hyper`:
+  `multiclass`, `rivals`, `smooth_mode`, `prior_balance`, `calib`, and so on), and `_suffix`
+  looks a parameter up along the MRO. `CALIB_SUFFIX` (in `types.py`) is shared by HYPER/OWN
+  and MARGIN*. Default names are byte-identical.
 - **Registry.** `method_type` looks the exact class up in one dict instead of looping over
   `METHOD_TYPES` with a `SklearnRF` special case.
 

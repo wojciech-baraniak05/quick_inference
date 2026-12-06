@@ -6,22 +6,6 @@ import numpy as np
 
 from .types import Multiclass
 
-# przyrostki domyślnych nazw metod: parametr -> {wartość: przyrostek}; wartość domyślna nic
-# nie dodaje. Kolejność przyrostków w nazwie wybiera metoda (InferenceMethod._suffix);
-# multiclass ma dowolne k, więc przyrostek daje mu funkcja multiclass_suffix
-NAME_SUFFIX: dict[str, dict[str, str]] = {
-    "rivals": {"anonymous": "", "identified": "_id"},
-    "smooth_mode": {"mean": "", "mass": "_mass"},
-    "prior_balance": {"none": "", "balanced": "_bal"},
-    "interval": {"wald": "", "exact": "_cp"},
-    "voting": {"hard": "", "soft": "_soft"},
-    "calib": {"oob": "", "val": "_val"},
-    "ranking": {"mean_d_m": "", "accuracy": "_acc", "none": "_norank"},
-    "rule": {"quantile": "", "normal": "_norm"},
-    "order": {"fixed": "", "shuffled": "_shuf", "random": "_rand"},
-    "calibrate": {"oob": "", "normal": "_ncal", "none": "_nocal"},
-}
-
 
 # --- walidacja parametrów konstruktorów; owner to nazwa klasy w komunikacie -----------------
 

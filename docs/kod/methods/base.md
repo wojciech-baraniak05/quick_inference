@@ -83,9 +83,21 @@ Domyślnie atrybut klasy `name` (np. `full_voting`). Metody z parametrami nadpis
 i składają nazwę z przedrostka, `pi_tag` i przyrostków [[#_suffix]], np. [[hyper#Hyper]]
 → `HYPER_pi99_top2_rand`.
 
+#### SUFFIXES
+`SUFFIXES: ClassVar[dict[str, Suffix]]` ([[types#Aliasy|Suffix]]): przyrostki domyślnej
+nazwy dla parametrów **tej** klasy, parametr → `{wartość: przyrostek}` albo funkcja wartości
+(`multiclass`: [[params#multiclass_suffix]]); wartość domyślna daje `""`. Każda klasa podaje
+tylko swoje opcje, np. `TreeOrder` — `order` (`_shuf`, `_rand`), [[hyper#Hyper]] —
+`multiclass`, `rivals`, `smooth_mode`, `prior_balance`, `calib`, [[margin#RankedVoting]] —
+`ranking`, `calib`; tablice wspólne dla kilku rodzin leżą przy typie opcji
+(`CALIB_SUFFIX` w [[types]]). Do 2026-12-06 była jedna globalna tablica `NAME_SUFFIX`
+w `params.py` z opcjami wszystkich metod.
+
 #### _suffix
-`_suffix(*params) -> str`: przyrostki z `NAME_SUFFIX` dla wartości podanych atrybutów,
-w tej kolejności, np. `self._suffix("multiclass", "order")`.
+`_suffix(*params) -> str`: przyrostki wartości podanych atrybutów, w tej kolejności, np.
+`self._suffix("multiclass", "order")`. Tablicę parametru bierze `_suffix_of` z `SUFFIXES`
+najbliższej klasy w MRO, która go podaje (podklasa może więc zmienić przyrostki rodzica);
+parametr bez tablicy → `KeyError`.
 
 #### InferenceMethod.fit
 ```python
@@ -375,7 +387,7 @@ Kolejność wybiera parametr `order` (z opcjonalnym `seed`) w IB, HYPER, GLEE, m
 własnych i metodach regresyjnych. Obsługę kolejności (walidacja, `rng`, permutacja dla
 `shuffled`, grupowanie próbek po drzewie dla `random`) daje mixin `TreeOrder` z `base.py`,
 wspólny dla `SequentialPruning` i `SequentialRegression`. Domyślne nazwy dostają
-przyrostek `_shuf` albo `_rand` (`NAME_SUFFIX`). Domyślnie jest to `fixed` z `seed = None`; wyjątkiem jest klasyfikacyjny
+przyrostek `_shuf` albo `_rand` (`TreeOrder.SUFFIXES`, [[#SUFFIXES]]). Domyślnie jest to `fixed` z `seed = None`; wyjątkiem jest klasyfikacyjny
 GLEE (`random`, `seed = 0`, [[glee#Reguła|glee: Reguła]]).
 
 #### Reguła dla lidera i k − 1 rywali

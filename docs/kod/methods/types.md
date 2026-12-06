@@ -15,6 +15,7 @@ importuje nic z pakietu, więc każdy inny moduł może go importować.
 |---|---|
 | `ORDERS` | `("fixed", "shuffled", "random")` |
 | `CALIBS` | `("oob", "val")` |
+| `CALIB_SUFFIX` | `{"oob": "", "val": "_val"}`: przyrostek nazwy dla `calib`, wspólny dla [[hyper#Hyper]], [[own#Own]] i metod MARGIN ([[base#SUFFIXES]]) |
 
 ## Aliasy
 
@@ -32,6 +33,7 @@ Aliasy zdefiniowane w `types.py` i używane w całym kodzie:
 | `Multiclass` | `"full"`, `"pair"` albo liczba `k >= 2`: tablica dla wszystkich klas albo dla lidera i `k − 1` najsilniejszych rywali (`"pair"` = 2) |
 | `Calib` | `"oob"` albo `"val"`: na czym kalibrują się HYPER, metody własne i MARGIN ([[calib_data#Szczegóły implementacji|calib_data: Szczegóły implementacji]]) |
 | `Task` | `"classification"` albo `"regression"` |
+| `Suffix` | przyrostek nazwy dla wartości parametru: `{wartość: przyrostek}` albo funkcja wartości ([[base#SUFFIXES]]) |
 | `Forest` | `RandomForestClassifier` albo `RandomForestRegressor` |
 
 Inne aliasy są przy kodzie, który ich używa: `Ranking`, `Rule` (`margin.py`),

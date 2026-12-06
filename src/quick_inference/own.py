@@ -1,11 +1,13 @@
 """Metoda własna dla klasyfikacji: HYPER z a priori zmieszanym z rozkładem jednostajnym,
 opcjonalnie z regułą GLEE (regresja: own_regression.py). Opis: docs/metody/Metoda własna OWN.md,
 kod: docs/kod/methods/own.md."""
+from typing import ClassVar
+
 from .base import FitData
-from .glee import INTERVALS, GleeRule, Interval
+from .glee import INTERVALS, Glee, GleeRule, Interval
 from .hyper import Hyper, PriorBalance, Rivals, SmoothMode
 from .params import check_at_least, check_choice, check_pi, pi_tag
-from .types import BoolArray, Calib, FloatArray, IntArray, Multiclass, Order
+from .types import BoolArray, Calib, FloatArray, IntArray, Multiclass, Order, Suffix
 
 
 class Own(Hyper):
@@ -14,6 +16,7 @@ class Own(Hyper):
     i interval jak w Glee). calib="val": P_OOB zastępuje a priori z głosów na zbiorze
     walidacyjnym. smooth_mode i prior_balance jak w Hyper."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {"interval": Glee.SUFFIXES["interval"]}
     glee_rule: GleeRule         # glee=True
 
     def __init__(self, pi: float = 0.99, lam: float = 0.5, glee: bool = False,

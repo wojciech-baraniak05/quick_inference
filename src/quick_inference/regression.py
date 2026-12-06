@@ -4,6 +4,7 @@ odniesienia: reference.py). Kalibracja poziomu pi_adj: calibration.py.
 Opis: docs/metody/Metody regresyjne.md, kod: docs/kod/methods/regression.md."""
 import warnings
 from functools import lru_cache
+from typing import ClassVar
 
 import numpy as np
 from scipy.special import ndtri, stdtrit
@@ -14,7 +15,7 @@ from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths, check_
                           oob_paths, scale_grid, worst_case_on_paths)
 from .memo import array_key, forest_memo
 from .params import check_at_least, check_pi, pi_tag
-from .types import Features, FloatArray, Order, Prediction
+from .types import Features, FloatArray, Order, Prediction, Suffix
 
 
 def fpc_correction(T: int) -> FloatArray:
@@ -87,6 +88,8 @@ class SequentialRegression(TreeOrder, RegressionMethod):
 
     PREFIX = "REG"
     DEFAULT_T_MIN = 2           # najmniej drzew przed stopem (s_t wymaga dwóch wyjść)
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {
+        "calibrate": {"oob": "", "normal": "_ncal", "none": "_nocal"}}
     pi: float
     pi_adj: float               # poziom użyty w mnożniku (= pi bez kalibracji)
     delta: float
