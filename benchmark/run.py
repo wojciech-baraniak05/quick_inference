@@ -7,7 +7,7 @@ nowe instancje metod -> pomiar -> zapis surowych wyników do out_file (.parquet)
 i podsumowanie: python -m analysis.summary."""
 import argparse
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -45,30 +45,39 @@ class Split:
     train: dict[TrainSet, TrainData]
 
 
-def plan_forests(cfg: Config, methods: Sequence[InferenceMethod]) -> list[TrainSet]:
-    """Lasy jednego podziału.
+ForestPlan = dict[TrainSet, frozenset[str]]     # las jednego podziału -> nazwy jego metod
+
+
+def plan_forests(cfg: Config, methods: Sequence[InferenceMethod]) -> ForestPlan:
+    """Lasy jednego podziału i metody każdego z nich: jedyne miejsce tej decyzji.
 
     Przy val_size > 0 i val_forest = "separate" metody out-of-bag i bez kalibracji dostają las
     uczony na całej części uczącej, a metody z calib = "val" las uczony na niej bez zbioru
-    walidacyjnego: obie strategie mają ten sam budżet danych i ten sam zbiór testowy. Bez metod
-    z calib = "val" drugi las nie powstaje."""
+    walidacyjnego: obie strategie mają ten sam budżet danych i ten sam zbiór testowy
+    (methods_for_forest; metody odniesienia idą do obu). Bez metod z calib = "val" drugi las
+    nie powstaje. val_forest = "shared": jeden las bez zbioru walidacyjnego dla wszystkich."""
+    names = frozenset(m.name for m in methods)
     if cfg.val_size == 0:
-        return ["train"]
+        return {"train": names}
     if cfg.val_forest == "shared":
-        return ["train_no_val"]
-    if any(uses_val(m) for m in methods):
-        return ["train", "train_no_val"]
-    return ["train"]
+        return {"train_no_val": names}
+    if not any(uses_val(m) for m in methods):
+        return {"train": names}
+    return {ts: frozenset(m.name for m in methods_for_forest(methods, ts))
+            for ts in ("train", "train_no_val")}
 
 
-def iter_splits(cfg: Config, X: Any, y: Any, stratified: bool) -> Iterator[Split]:
-    """Podziały zbioru dla każdego seeda. Przy walidacji krzyżowej każda próbka jest
-    w zbiorze testowym dokładnie raz na seed."""
+def iter_splits(cfg: Config, X: Any, y: Any, stratified: bool,
+                train_sets: Collection[TrainSet]) -> Iterator[Split]:
+    """Podziały zbioru dla każdego seeda, z danymi lasów train_sets. Przy walidacji
+    krzyżowej każda próbka jest w zbiorze testowym dokładnie raz na seed."""
     for seed in cfg.seeds:
         for fold, train_idx, test_idx in make_splits(y, seed, cfg.folds, cfg.test_size,
                                                      stratified):
-            train: dict[TrainSet, TrainData] = {"train": TrainData(X[train_idx], y[train_idx])}
-            if cfg.val_size > 0:
+            train: dict[TrainSet, TrainData] = {}
+            if "train" in train_sets:
+                train["train"] = TrainData(X[train_idx], y[train_idx])
+            if "train_no_val" in train_sets:
                 # zbiór walidacyjny odłożony z części uczącej przed treningiem lasu
                 fit_idx, val_idx = val_split(train_idx, y, cfg.val_size, cfg.test_size, seed,
                                              stratified)
@@ -139,8 +148,6 @@ class BenchmarkRun:
         methods = build_methods(cfg.methods, cfg.sklearn_soft_voting, cfg.task)
         self.names = [m.name for m in methods]
         self.forests = plan_forests(cfg, methods)
-        # dwa lasy: każdy dostaje tylko swoje metody (methods_for_forest)
-        self.split_methods = cfg.val_size > 0 and cfg.val_forest == "separate"
         self.datasets = find_datasets(cfg.datasets)
         # każdy przebieg trafia od razu do pliku części, save() scala je z out_file; części po
         # przerwanym uruchomieniu są scalane przed odczytem StoredRuns, żeby resume je widział
@@ -179,7 +186,7 @@ class BenchmarkRun:
                    "drop_columns": ",".join(dropped_columns(path, cfg.drop_columns))}
         # warianty lasu (np. class_weight = ["none", "balanced"]) na tym samym podziale
         variants = cfg.forest_variants(path.stem)
-        for split in iter_splits(cfg, X, y, stratified):
+        for split in iter_splits(cfg, X, y, stratified, self.forests):
             for forest in variants:
                 for train_set in self.forests:
                     metadata = run_metadata(cfg, dataset, split, train_set, forest,
@@ -191,9 +198,8 @@ class BenchmarkRun:
         """Nowe instancje metod dla lasu (fit dobiera np. tablicę IB do T i l, a metody
         z kalibracją kalibrują się na tym lesie); przy resume bez tych, które są już w pliku."""
         cfg = self.cfg
-        methods = build_methods(cfg.methods, cfg.sklearn_soft_voting, cfg.task)
-        if self.split_methods:
-            methods = methods_for_forest(methods, train_set)
+        methods = [m for m in build_methods(cfg.methods, cfg.sklearn_soft_voting, cfg.task)
+                   if m.name in self.forests[train_set]]
         if self.stored is None:
             return methods
         todo = [m for m in methods
