@@ -119,9 +119,10 @@ Things that aren't obvious from a single file:
 - `FastTree` exists because sklearn's per-call validation dominated single-sample timing.
   The forest trains with `n_jobs=-1`, then predicts single-threaded (`n_jobs=None`) for
   fair timing.
-- Calibration (HYPER, OWN, MARGIN*) uses out-of-bag data (`oob.py`, which reads the
-  private sklearn attributes `rf._get_estimators_indices()` and `rf._n_samples`) or a
-  validation set (`validation.py`, `calib = "val"`, needs `val_size > 0`). Results shared
+- Calibration (HYPER, OWN, MARGIN*) uses out-of-bag data or a validation set
+  (`calib = "val"`, needs `val_size > 0`), both in `calib_data.py` (`calibration_votes` /
+  `calibration_set` pick the source; the out-of-bag path reads the private sklearn
+  attributes `rf._get_estimators_indices()` and `rf._n_samples`). Results shared
   by the methods of one forest are computed once through `memo.forest_memo` and are
   read-only (writing to them raises `ValueError`).
 - IB threshold tables are precomputed `.npz` files in `src/quick_inference/tables/` (`T{trees}_L{classes}_pi{pi}`).

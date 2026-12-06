@@ -36,6 +36,14 @@ votes and probabilities are bit-identical to the previous code.
   fit(rf, X_train, y_train, X_val, y_val)`); the seven hand-written messages are gone.
   `OwnRegression` no longer needs an `isinstance` guard to compute its prior before the
   forest is bound.
+- **Calibration data in one module.** `oob.py`, `validation.py` and MARGIN's calibration-set
+  helpers are merged into `calib_data.py`. `calibration_votes` (HYPER, OWN) and
+  `calibration_set` (MARGIN*) pick the out-of-bag or validation source from `calib`, so
+  that dispatch and its missing-data errors exist once. Renamed:
+  `margin.calibration_predictions` → `calib_data.oob_calibration_set`,
+  `validation.val_predictions` → `calib_data.val_calibration_set`;
+  `votes_from_predictions` moved from `margin.py`. Docs: `oob` and `validation` notes merged
+  into `calib_data`.
 - **Registry.** `method_type` looks the exact class up in one dict instead of looping over
   `METHOD_TYPES` with a `SklearnRF` special case.
 

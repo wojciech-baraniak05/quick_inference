@@ -7,10 +7,10 @@ import numpy as np
 from scipy import optimize, stats
 
 from .base import FitData
+from .calib_data import oob_variance_stats
 from .calibration import (CALIB_ROWS, CALIB_SEED, CalibMode, Multiplier, calib_paths,
                           calibrated_level, half_widths, spread, stop_error_rate)
 from .memo import array_key, forest_memo
-from .oob import oob_variance_stats
 from .params import pi_tag
 from .regression import SequentialRegression, student_multiplier
 from .types import FloatArray, Order

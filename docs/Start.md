@@ -79,8 +79,7 @@ Dokumentacja ma trzy poziomy:
 | [[calibration]] | `calibration.py` | regresja: kalibracja poziomu `pi_adj` (symulacja ścieżek) |
 | [[own_regression]] | `own_regression.py` | metoda własna dla regresji: `OwnRegression` |
 | [[archive]] | `archive.py` | metody wycofane z benchmarku (`IBRegression`) |
-| [[oob]] | `oob.py` | predykcje out-of-bag (kalibracja) |
-| [[validation]] | `validation.py` | predykcje na zbiorze walidacyjnym (kalibracja) |
+| [[calib_data]] | `calib_data.py` | dane kalibracji: predykcje out-of-bag albo na zbiorze walidacyjnym |
 
 ### Benchmark (`benchmark/`)
 | Notatka | Plik | Rola |

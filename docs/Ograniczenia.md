@@ -57,7 +57,7 @@ aliases: [Pułapki]
 
 7. **Prywatne API scikit-learn.** Indeksy bootstrapu (`rf._get_estimators_indices()`)
    i liczba wierszy uczących (`rf._n_samples`) są czytane z prywatnych atrybutów
-   ([[oob]]). Po zmianie wersji scikit-learn mogą wymagać poprawki.
+   ([[calib_data]]). Po zmianie wersji scikit-learn mogą wymagać poprawki.
 
 8. **Dwa pliki z pakietami.** `requirements.txt` to pakiety benchmarku (numpy, pandas,
    pyarrow, scikit-learn, scipy), `requirements-dev.txt` dokłada ipykernel, matplotlib,

@@ -30,7 +30,7 @@ Aliasy zdefiniowane w `types.py` i używane w całym kodzie:
 | `Prediction` | `(y_pred, n_used)`: etykiety i liczba odpytanych drzew dla każdej próbki |
 | `Order` | `"fixed"`, `"shuffled"` albo `"random"` ([[base#Pętle wczesnego stopu (SequentialPruning)|base: Pętle wczesnego stopu]]) |
 | `Multiclass` | `"full"`, `"pair"` albo liczba `k >= 2`: tablica dla wszystkich klas albo dla lidera i `k − 1` najsilniejszych rywali (`"pair"` = 2) |
-| `Calib` | `"oob"` albo `"val"`: na czym kalibrują się HYPER, metody własne i MARGIN ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]) |
+| `Calib` | `"oob"` albo `"val"`: na czym kalibrują się HYPER, metody własne i MARGIN ([[calib_data#Szczegóły implementacji|calib_data: Szczegóły implementacji]]) |
 | `Task` | `"classification"` albo `"regression"` |
 | `Forest` | `RandomForestClassifier` albo `RandomForestRegressor` |
 

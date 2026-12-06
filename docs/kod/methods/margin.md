@@ -20,25 +20,6 @@ poziom zgodności `pi` z pełnym lasem ([[#agreement_curve]], [[#n_trees_for_agr
 [[#MarginWorstCase]] z pesymistycznego marginesu ([[#trees_needed]],
 [[#n_trees_for_quantile]]). Wspólna część klas: [[#RankedVoting]].
 
-## calibration_predictions
-```python
-def calibration_predictions(rf, X_train, y_train, n_calib=None, seed=0) -> (pred, y)
-```
-Zbiór kalibracyjny z OOB:
-- `pred[i, n]` — indeks klasy drzewa `i` dla próbki `n`, **`-1`** gdy drzewo widziało
-  próbkę,
-- `y[n]` — indeks klasy prawdziwej.
-
-Używa [[oob#sample_rows]] i [[oob#oob_predictions]]. Zostawia tylko próbki z ≥ 2
-głosującymi drzewami (margines bez jednego drzewa musi być określony). Odpowiednik dla
-`calib="val"`: [[validation#val_predictions]].
-
-## votes_from_predictions
-```python
-def votes_from_predictions(pred, l) -> IntArray
-```
-`votes[n, c]` = liczba drzew głosujących na `c` (wartości `-1` pomijane).
-
 ## vote_margin
 ```python
 def vote_margin(votes, y) -> FloatArray
@@ -123,8 +104,8 @@ Najmniejsze `n` z `need ≤ n` dla co najmniej części `pi` próbek (element o 
 Podklasa [[base#FixedVoting]], baza `MarginEarlyStop`, `MarginPi` i `MarginWorstCase`. Konstruktor:
 `ranking`, `n_calib`, `name`, `calib`.
 - `_calibrate(X_train, y_train, X_val, y_val) -> (pred, y)`: zbiór kalibracyjny
-  ([[validation#val_predictions]] przy `calib="val"`, inaczej
-  [[#calibration_predictions]]) i `ranking_order = rank_trees(...)`. Ranking jest liczony
+  ([[calib_data#val_calibration_set]] przy `calib="val"`, inaczej
+  [[calib_data#oob_calibration_set]]) i `ranking_order = rank_trees(...)`. Ranking jest liczony
   raz na las ([[memo#forest_memo]], klucz: `ranking`, `l` i [[memo#array_key]] zbioru
   kalibracyjnego), więc MARGIN, MARGINPI i MARGINWC jednego lasu na tych samych danych
   dzielą jedną tablicę (tylko do odczytu); warianty `_val` mają inny zbiór, więc osobny wpis.
@@ -141,8 +122,8 @@ MarginEarlyStop(k=0.0, ranking="mean_d_m", n_calib=20000, name=None, calib="oob"
 
 ### MarginEarlyStop._fit
 1. `super()._fit(data)`.
-2. `RankedVoting._calibrate(data)`: dane kalibracyjne ([[validation#val_predictions]] przy
-   `calib="val"`, z `data.labelled_val`; inaczej [[#calibration_predictions]], z
+2. `RankedVoting._calibrate(data)`: dane kalibracyjne ([[calib_data#val_calibration_set]] przy
+   `calib="val"`, z `data.labelled_val`; inaczej [[calib_data#oob_calibration_set]], z
    `data.labelled_train`, [[base#FitData]]) i `ranking_order = rank_trees(...)` (indeksy drzew od
    najważniejszego; nazwa inna niż `order` metod z [[base#TreeOrder]], bo to tablica,
    a nie tryb kolejności).
@@ -224,15 +205,15 @@ Faza po wdrożeniu (rozdz. III-B): każdą próbkę ocenia `N*` pierwszych drzew
 wynik to głosowanie większościowe tych drzew. Liczba drzew jest stała dla wszystkich
 próbek, dlatego klasa dziedziczy po `FixedVoting`, a nie po `SequentialPruning`.
 
-### Zbiór kalibracyjny — calibration_predictions
+### Zbiór kalibracyjny — calibration_set
 
 W artykule zbiór kalibracyjny to połowa zbioru testowego. Tutaj są to domyślnie próbki
-uczące oceniane out-of-bag ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]), więc cały zbiór testowy zostaje do pomiaru, tak
+uczące oceniane out-of-bag ([[calib_data#Szczegóły implementacji|calib_data: Szczegóły implementacji]]), więc cały zbiór testowy zostaje do pomiaru, tak
 jak dla pozostałych metod. Skutek: margines jest dzielony przez liczbę drzew, które na
 próbkę głosowały (ok. 37% lasu), a nie przez `N`.
 
 `MarginEarlyStop(calib="val")` kalibruje się zamiast tego na zbiorze walidacyjnym
-(`val_predictions`, [[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]), bliżej artykułu: głosują wszystkie drzewa, `pred` nie ma
+(`val_calibration_set`, [[calib_data#Szczegóły implementacji|calib_data: Szczegóły implementacji]]), bliżej artykułu: głosują wszystkie drzewa, `pred` nie ma
 wartości `-1`, a margines jest dzielony przez `T`. Zbiór testowy też zostaje cały, bo
 zbiór walidacyjny pochodzi z danych uczących ([[measure#ForestMethods — metody jednego lasu|measure: ForestMethods — metody jednego lasu]]). Nazwa: `MARGIN_k0_val`.
 

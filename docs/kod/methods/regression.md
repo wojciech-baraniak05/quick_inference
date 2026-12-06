@@ -120,7 +120,7 @@ nie zależą od `pi`, `delta` ani metody, więc np. `ib_reg` z różnymi `pi` li
 a `own_reg` (`standardize=False`) ma osobny wpis.
 
 ### SequentialRegression._fit
-1. `super()._fit(data)`; dla `calibrate = "oob"`: `outputs` = [[oob#oob_outputs]] dla
+1. `super()._fit(data)`; dla `calibrate = "oob"`: `outputs` = [[calib_data#oob_outputs]] dla
    `n_calib` próbek (`data.train`, [[base#FitData]]; brak `X_train` → `ValueError`).
 2. `delta` wprost albo `delta_std * std(y_train)` (`data.train_target`; brak `y_train`
    albo zerowe odchylenie → `ValueError`).

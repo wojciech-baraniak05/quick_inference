@@ -9,10 +9,10 @@ import numpy as np
 from scipy.special import ndtri, stdtrit
 
 from .base import FitData, RegressionMethod, TreeOrder
+from .calib_data import oob_outputs
 from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths, check_calibrate,
                           oob_paths, scale_grid, worst_case_on_paths)
 from .memo import array_key, forest_memo
-from .oob import oob_outputs
 from .params import check_at_least, check_pi, pi_tag
 from .types import Features, FloatArray, Order, Prediction
 

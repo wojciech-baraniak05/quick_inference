@@ -6,15 +6,12 @@ Opis: docs/metody/Metoda MARGIN.md, kod: docs/kod/methods/margin.md."""
 from typing import Literal, Self, get_args
 
 import numpy as np
-from numpy.typing import ArrayLike
-from sklearn.ensemble import RandomForestClassifier
 
 from .base import FitData, FixedVoting
+from .calib_data import calibration_set, votes_from_predictions
 from .memo import array_key, forest_memo
-from .oob import oob_predictions, sample_rows
 from .params import check_choice, check_pi, pi_tag
 from .types import CALIBS, Calib, FloatArray, IntArray
-from .validation import val_predictions
 
 Ranking = Literal["mean_d_m", "accuracy", "none"]
 # reguła N* w MarginWorstCase: kwantyl potrzebnych liczb drzew | wzór T(1 - mu + k sigma)
@@ -25,25 +22,8 @@ WC_DEFAULT_K = 2.0              # ok. 97,7% próbek przy normalnym rozkładzie m
 RANKINGS: tuple[Ranking, ...] = get_args(Ranking)
 
 
-def calibration_predictions(rf: RandomForestClassifier, X_train: ArrayLike, y_train: ArrayLike,
-                           n_calib: int | None = None, seed: int = 0) -> tuple[IntArray, IntArray]:
-    """Zbiór kalibracyjny z predykcji out-of-bag: (pred, y), gdzie pred[i, n] to indeks
-    klasy drzewa i dla próbki n (-1: drzewo widziało próbkę), a y[n] to klasa prawdziwa."""
-    X_train, y_train = np.asarray(X_train), np.asarray(y_train)
-    if len(y_train) != len(X_train):
-        raise ValueError(f"X_train has {len(X_train)} rows, y_train {len(y_train)}")
-    rows = sample_rows(rf, X_train, n_calib, seed)
-    y = np.searchsorted(rf.classes_, y_train[rows])
-    pred = np.full((len(rf.estimators_), len(rows)), -1, dtype=np.int16)
-    for i, (oob, p) in enumerate(oob_predictions(rf, X_train, rows)):
-        pred[i, oob] = p
-    ok = (pred >= 0).sum(axis=0) >= 2       # margines bez jednego drzewa musi być określony
-    return pred[:, ok], y[ok]
 
 
-def votes_from_predictions(pred: IntArray, l: int) -> IntArray:
-    """votes[n, c] = ile drzew głosuje na klasę c dla próbki n (-1 w pred pomijane)."""
-    return np.stack([(pred == c).sum(axis=0) for c in range(l)], axis=1)
 
 
 def vote_margin(votes: IntArray, y: IntArray) -> FloatArray:
@@ -173,13 +153,7 @@ class RankedVoting(FixedVoting):
 
     def _calibrate(self, data: FitData) -> tuple[IntArray, IntArray]:
         """(pred, y) zbioru kalibracyjnego; ustawia ranking_order. Po super()._fit(data)."""
-        if self.calib == "val":
-            X_val, y_val = data.labelled_val(self.name, "calib='val'")
-            pred, y = val_predictions(self.rf, X_val, y_val, self.n_calib)
-        else:
-            X_train, y_train = data.labelled_train(self.name,
-                                                   "the margin calibration (calib='oob')")
-            pred, y = calibration_predictions(self.rf, X_train, y_train, self.n_calib)
+        pred, y = calibration_set(self.rf, self.calib, data, self.n_calib, self.name)
         # ranking zależy tylko od zbioru kalibracyjnego: wspólny dla metod MARGIN* tego lasu
         self.ranking_order = forest_memo(
             self.rf, ("rank_trees", self.ranking, self.l, *array_key(pred, y)),

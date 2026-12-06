@@ -9,11 +9,10 @@ from numpy.typing import ArrayLike
 from scipy.ndimage import uniform_filter
 
 from .base import FitData, SequentialPruning, top_votes
+from .calib_data import calibration_votes
 from .memo import array_key, forest_memo
-from .oob import oob_votes
 from .params import check_choice, check_multiclass, check_pi, pi_tag, top_k
 from .types import CALIBS, BoolArray, Calib, FloatArray, IntArray, Multiclass, Order
-from .validation import val_votes
 
 # największa dopuszczalna liczba komórek (T+1)^(l-1) rozkładu a priori
 MAX_CELLS = 2_000_000
@@ -352,8 +351,6 @@ class Hyper(SequentialPruning):
 
     def _fit(self, data: FitData) -> None:
         super()._fit(data)
-        X = (data.val(self.name, "calib='val'") if self.calib == "val"
-             else data.train(self.name, "the out-of-bag prior (calib='oob')"))
         k = top_k(self.multiclass, self.l)
         self.k = self.l if k is None else k
         if (self.T + 1) ** (self.k - 1) > MAX_CELLS:
@@ -361,10 +358,7 @@ class Hyper(SequentialPruning):
             raise ValueError(f"{self.name}: T={self.T}, {what}={self.k} gives too many states "
                              f"((T+1)^({what}-1) > {MAX_CELLS}); reduce n_trees or set a "
                              f"smaller multiclass (e.g. 2)")
-        if self.calib == "val":
-            votes = val_votes(self.rf, X, self.n_prior)
-        else:
-            votes = oob_votes(self.rf, X, self.n_prior)
+        votes = calibration_votes(self.rf, self.calib, data, self.n_prior, self.name)
         args = (self.smooth, self.smooth_mode, self.prior_balance)
         mode = self._mode
         if mode == "full":

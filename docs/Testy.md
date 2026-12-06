@@ -172,8 +172,8 @@ walidacja parametrów i danych w `fit` (komunikaty błędów), nazwy metod, form
 pusta partia i zły kształt, oraz testy wariantów (`interval="exact"`, `voting="soft"`,
 `order="random"`, `calib="val"`, rankingi MARGIN, MarginWorstCase, kalibracja regresji
 symulacją, tablice IB z pakietu sprawdzane komórka po komórce). Koszt: część
-wstrzykniętych błędów nie jest już wykrywana (tabela wyżej), a `validation.py` jest prawie
-niepokryte.
+wstrzykniętych błędów nie jest już wykrywana (tabela wyżej), a ścieżka zbioru walidacyjnego
+w `calib_data.py` (funkcje `val_*`) jest prawie niepokryta.
 
 **Zakres: tylko biblioteka.** Testowana jest wyłącznie biblioteka `quick_inference`, czyli
 to, co instaluje `pip install`. Poza zakresem są `benchmark/` (pętla, zapis Parquet, config),

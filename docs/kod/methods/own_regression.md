@@ -61,7 +61,7 @@ danych — staje każda próbka albo żadna.
 Las jest już związany i sprawdzony ([[base#InferenceMethod.fit]]), więc a priori liczone jest
 przed `super()._fit(data)`, który z niego korzysta:
 1. Dla `nu0 != 0`: `variances`, `dof` =
-   [[oob#oob_variance_stats]] dla `n_prior` próbek; `nu0 = "auto"` → `nu0`, `sigma0_2` z
+   [[calib_data#oob_variance_stats]] dla `n_prior` próbek; `nu0 = "auto"` → `nu0`, `sigma0_2` z
    [[#fit_variance_prior]], liczba → `sigma0_2 = median(variances)`. Brak `X_train` albo
    próbek z dwoma drzewami OOB → `ValueError`.
 2. `super()._fit(data)` — wyjścia OOB do kalibracji, `delta`, `pi_adj`, mnożniki i próg

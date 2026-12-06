@@ -55,8 +55,8 @@ Zdefiniowane w [[base]].
   lidera, rywale bez tożsamości; `"identified"`: a priori dla każdego podzbioru `k` klas
   (przyrostek `_id`, liczy się długo).
 - **Kalibracja (`calib`)** — skąd metoda bierze dane do oszacowań:
-  - `oob` — głosy drzew, które nie widziały próbki uczącej ([[oob]]),
-  - `val` — osobny zbiór walidacyjny, którego las nie widział ([[validation]]); wymaga
+  - `oob` — głosy drzew, które nie widziały próbki uczącej ([[calib_data]]),
+  - `val` — osobny zbiór walidacyjny, którego las nie widział ([[calib_data#Zbiór walidacyjny]]); wymaga
     `val_size > 0`. Przyrostek nazwy `_val`.
 - **Out-of-bag (OOB)** — w bootstrapie każde drzewo nie widzi ok. 37% próbek uczących;
   ich predykcje są „uczciwe” jak na danych testowych.

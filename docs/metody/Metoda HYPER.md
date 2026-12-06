@@ -110,5 +110,5 @@ pi = 0.98
 
 - [[hyper]] — `prior_from_votes`, `smooth_valid`, `leader_weights`, `hyper_table`,
   `topk_prior`, `topk_table`, `subset_priors`, `subset_tables`, `Hyper`
-- [[oob]], [[validation]] — głosy kalibracyjne
+- [[calib_data]], [[calib_data#Zbiór walidacyjny]] — głosy kalibracyjne
 - [[own]] — podklasa `Own`

@@ -42,7 +42,7 @@ różnią się tylko regułą stopu. Analogicznie [[base#FixedVoting]] dla `full
 i MARGIN — ich czas różni się tylko liczbą drzew.
 
 **Dane kalibracyjne w osobnych modułach.** HYPER, OWN i MARGIN kalibrują się na danych,
-których drzewa nie widziały: [[oob]] (out-of-bag) albo [[validation]] (zbiór
+których drzewa nie widziały: [[calib_data]] (out-of-bag) albo [[calib_data#Zbiór walidacyjny]] (zbiór
 walidacyjny). Oba dają dane w tym samym formacie, więc reszta metody się nie zmienia.
 
 **Dwa tryby: `batch` i `online`.** Odpowiadają dwóm zastosowaniom (przetwarzanie wsadowe

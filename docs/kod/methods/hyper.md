@@ -10,8 +10,8 @@ aliases: [hyper.py]
 
 **HYPER** (Soto, Suárez, Martínez-Muñoz, NIPS 2016): instance-based pruning, w którym
 a priori składu „urny” (ile z `T` drzew głosuje na każdą klasę) jest **szacowane z danych**
-— z głosów OOB ([[oob#oob_votes]]) albo na zbiorze walidacyjnym
-([[validation#val_votes]]). Odpytywanie drzew to losowanie z urny **bez zwracania**
+— z głosów OOB ([[calib_data#oob_votes]]) albo na zbiorze walidacyjnym
+([[calib_data#val_votes]]). Odpytywanie drzew to losowanie z urny **bez zwracania**
 (model hipergeometryczny).
 
 Przy jednostajnym a priori HYPER daje tę samą tablicę co [[ib_pruning]].
@@ -203,7 +203,7 @@ a priori z jednostajnym); regułę GLEE sprawdza osobno w `_stop_batch` / `_stop
    `data.train` (brak → `ValueError`).
 3. `self.k` = `l` (`full`) albo `min(k, l)` ([[params#top_k]]); `(T+1)^(k-1) > MAX_CELLS` →
    `ValueError` z podpowiedzią „mniejsze `multiclass`”.
-4. Głosy: [[validation#val_votes]] albo [[oob#oob_votes]] (`n_prior` próbek).
+4. Głosy: [[calib_data#val_votes]] albo [[calib_data#oob_votes]] (`n_prior` próbek).
 5. Według `_mode` (`full` / `anonymous` / `identified`):
    `prior = _adjust_prior(…)` z [[#prior_from_votes]] / [[#topk_prior]] /
    [[#subset_priors]] (ten ustawia też `subsets` i `keys`), potem
@@ -237,7 +237,7 @@ P(T | t)  ~  C(T_1, t_1) * ... * C(T_l, t_l) * P(T)
 `P*(t, T)` (wzór (3)) to suma `P(T | t)` po składach, w których wygrywa ta sama klasa co
 w `t`. Głosowanie przerywamy, gdy `P*(t, T) >= pi`. IB pruning to ten sam model
 z jednostajnym `P(T)`. Tutaj `P(T)` jest szacowane z głosów out-of-bag (z `calib="val"`:
-z głosów na zbiorze walidacyjnym, [[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]), więc tablica progów zależy od danych i jest
+z głosów na zbiorze walidacyjnym, [[calib_data#Szczegóły implementacji|calib_data: Szczegóły implementacji]]), więc tablica progów zależy od danych i jest
 liczona w `fit()`, a nie czytana z pliku.
 
 ### prior_from_votes(votes, T, smooth) — a priori z głosów
@@ -363,7 +363,7 @@ niższym indeksem klasy, więc przy remisie w pełnym zespole reguła jest ostro
 - `Hyper(n_prior=...)`: ile losowych próbek uczących (z `calib="val"`: walidacyjnych)
   użyć do głosów (`None` = wszystkie).
 - `Hyper(calib="val")`: a priori z głosów na zbiorze walidacyjnym zamiast out-of-bag
-  ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]). Nazwa dostaje przyrostek `_val` przed przyrostkiem kolejności, np.
+  ([[calib_data#Szczegóły implementacji|calib_data: Szczegóły implementacji]]). Nazwa dostaje przyrostek `_val` przed przyrostkiem kolejności, np.
   `HYPER_pi98_top2_val_rand`.
 - `Hyper._adjust_prior(prior)` to miejsce, w którym podklasa zmienia a priori (metoda
   własna, [[own#Szczegóły implementacji|own: Szczegóły implementacji]]). W `Hyper` nic nie robi.

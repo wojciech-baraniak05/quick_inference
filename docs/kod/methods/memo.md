@@ -22,8 +22,8 @@ wszystko, od czego wynik zależy poza samym lasem — dane przez [[#array_key]].
 oznaczany [[#readonly]], więc metoda nie może po cichu zmienić go innym metodom (próba
 zapisu kończy się `ValueError`).
 
-Korzystają z niej: predykcje out-of-bag ([[oob#oob_predictions]]) i na zbiorze
-walidacyjnym ([[validation]]), ranking drzew MARGIN ([[margin#RankedVoting]]), tablice
+Korzystają z niej: predykcje out-of-bag ([[calib_data#oob_predictions]]) i na zbiorze
+walidacyjnym ([[calib_data#Zbiór walidacyjny]]), ranking drzew MARGIN ([[margin#RankedVoting]]), tablice
 progów HYPER / OWN ([[hyper#Hyper]]), ścieżki i poziom `pi_adj` metod regresyjnych
 ([[regression#SequentialRegression]], [[own_regression]]).
 

@@ -73,7 +73,7 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
    2. Nowe instancje metod tego lasu ([[run#todo_methods]]).
    3. [[data#train_forest]] — trening równoległy, potem `n_jobs=None` (predykcja w jednym wątku).
    4. [[measure#add_method]] → `method.fit(rf, X_train, y_train, X_val, y_val)`.
-      Kalibracja: [[oob]] albo [[validation]]; wyniki wspólne dla metod lasu liczone raz
+      Kalibracja: [[calib_data]] albo [[calib_data#Zbiór walidacyjny]]; wyniki wspólne dla metod lasu liczone raz
       ([[memo#forest_memo]]).
    5. [[measure#measure_forest]] → [[measure#ForestMethods.run]] dla każdego scenariusza z [[modes#Scenariusze]].
    6. [[storage#add]] (wiersze z kolumnami przebiegu z kroku 1) → plik części `<out_file>.parts/`.

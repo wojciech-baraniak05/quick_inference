@@ -64,7 +64,7 @@ def calib_paths(T, seed=CALIB_SEED) -> (S, D)
 def oob_paths(outputs, T, standardize, seed=CALIB_SEED) -> (S, D)
 ```
 [[#path_stats]] dla ścieżek `T` wyjść losowanych z wyjść out-of-bag (`outputs`
-z [[oob#oob_outputs]], `NaN` dla drzew, które widziały próbkę). Każda ścieżka to jedna
+z [[calib_data#oob_outputs]], `NaN` dla drzew, które widziały próbkę). Każda ścieżka to jedna
 losowa próbka ucząca z `m >= CALIB_MIN_OOB` wyjściami (ok. 37% z `T`) i `T` wyjść
 losowanych **ze zwracaniem** z jej `m` wyjść (bootstrap). Średnia `T` wyjść gra rolę
 predykcji pełnego lasu.
