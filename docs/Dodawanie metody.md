@@ -91,11 +91,11 @@ k = 25            # → FirstK(k=25)
 ## Bez configu
 
 ```python
-from benchmark import ForestMethods
-m = ForestMethods(rf)              # dodaje rf_sklearn i full_voting
-                                   # X_train=..., y_train=... dla metod, które ich potrzebują
-                                   # (hyper: X_train, margin: oba), X_val=..., y_val=... dla calib="val"
-m.add_method(FirstK())
+from benchmark.measure import ForestMethods, measure_forest
+m = ForestMethods(rf, X_train, y_train, None, None)   # X_val, y_val zamiast None dla calib="val"
+m.add_method(FirstK())                                # fit; odniesienia (FullVoting(), ...) dodaj sam
+rows = measure_forest(m, X_test, y_test, test_idx=range(len(y_test)), modes=["batch"],
+                      n_online=0, n_repeats=1, save_proba=False)
 ```
 
 ## 4. Dokumentacja

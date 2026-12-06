@@ -22,5 +22,5 @@ warstwy pomiaru ([[measure]]); do 2026-12-03 te definicje były w `runner.py`.
 def check_modes(modes: Sequence[str]) -> tuple[Mode, ...]
 ```
 Nieznane scenariusze albo pusta lista → `ValueError`. Zwraca krotkę z typem `Mode`.
-Wywoływana w [[config#load_config]] (klucz `modes`), [[measure#Benchmark.run]]
+Wywoływana w [[config#load_config]] (klucz `modes`), [[measure#measure_forest]]
 i [[measure#ForestMethods.run]].

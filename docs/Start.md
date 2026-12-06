@@ -82,7 +82,7 @@ Dokumentacja ma trzy poziomy:
 |---|---|---|
 | [[data]] | `data.py` | szukanie i wczytywanie zbiorów, trening lasu |
 | [[modes]] | `modes.py` | scenariusze `batch` / `online` (`Mode`, `check_modes`) |
-| [[measure]] | `measure.py` | metody jednego lasu i pomiar czasu (`ForestMethods`), jeden las × jeden zbiór testowy (`Benchmark`) |
+| [[measure]] | `measure.py` | metody jednego lasu i pomiar czasu (`ForestMethods`), jeden las × jeden zbiór testowy → wiersze wyników (`measure_forest`) |
 | [[storage]] | `storage.py` | format pliku wyników (kolumny, wersja), zapis części i strumieniowe scalanie (`BenchmarkSuite`, `store_runs`), odczyt (`read_results`, przebieg po przebiegu: `iter_runs`) |
 
 ### Analiza (`analysis/`)

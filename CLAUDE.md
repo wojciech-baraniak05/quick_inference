@@ -69,9 +69,12 @@ The layers are strictly separated:
 - **`benchmark`**: how to measure. The measuring part (`measure.py`, `storage.py`,
   `data.py`, `modes.py`) doesn't know about the config or metrics.
   `ForestMethods` (in `measure.py`) fits methods to one forest and `run()` returns a
-  stateless `ModeResult`; `Benchmark` runs the `batch`/`online` scenarios (`modes.py`) and
-  keeps the results. `storage.py` owns everything about the results file: the column
-  groups and order (`COLUMNS`), the format version (`qi_format` in the Parquet metadata;
+  stateless `ModeResult`; `measure_forest` runs the `batch`/`online` scenarios (`modes.py`)
+  and returns the result rows without run columns. `run.run_metadata` builds the whole run
+  identity once, before training (used by `--resume` and appended to the rows);
+  `run.plan_forests` alone decides which forests a split gets and which methods each runs.
+  `storage.py` imports nothing from `measure.py` and owns everything about the results
+  file: the column groups and order (`COLUMNS`), the format version (`qi_format` in the Parquet metadata;
   writing into a file of another format raises), `BenchmarkSuite` (part files in
   `<out_file>.parts/`, merged once in `save()`), `store_runs` (a streaming merge: identity
   columns only, then rows rewritten run by run, one Parquet row group per run), and the
@@ -81,6 +84,9 @@ The layers are strictly separated:
   that way, since a 5-seed agreement file is ~17 GB in pandas.
   `benchmark/methods.py` holds the config-dependent part of method building
   (`build_methods`, `rf_sklearn` via `sklearn_soft_voting`, `methods_for_forest`).
+  `benchmark/__init__.py` re-exports nothing: import from the module
+  (`from benchmark.storage import iter_runs`), so `benchmark.paths` and the storage readers
+  stay light.
 - **`analysis/`** (repo root, not installed; a package with absolute imports,
   `from analysis.metrics import ...`): computes all metrics from the results file,
   so a new metric also covers old runs. `stat_tests.py` holds every statistical test;

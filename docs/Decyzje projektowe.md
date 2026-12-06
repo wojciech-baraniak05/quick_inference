@@ -120,16 +120,45 @@ wiersza poleceń obsługuje zwykły `argparse` ([[run#main]]).
 
 **Pętla benchmarku jako funkcje.** `testing.py` był sekwencją komórek `# %%` bez funkcji.
 [[run]] dzieli ją na [[run#plan_forests]], [[run#iter_splits]] i metody klasy
-[[run#BenchmarkRun]]; las i benchmark są zmiennymi lokalnymi [[run#run_forest]], więc pamięć
+[[run#BenchmarkRun]]; las i wyniki są zmiennymi lokalnymi [[run#run_forest]], więc pamięć
 wraca po każdym lesie bez osobnego `Benchmark.release()`.
 
-**Wyniki tylko w `Benchmark`.** `ForestMethods.run` zwraca [[measure#ModeResult]] i niczego
+**Wyniki nie są stanem obiektu.** `ForestMethods.run` zwraca [[measure#ModeResult]] i niczego
 nie zapamiętuje; wcześniej wyniki i opis metod były trzymane w obu klasach i kopiowane.
 `forest_methods.py`, `benchmark.py` i `modes.py` były od 2026-12-02 jednym modułem `runner.py`.
 
+**`measure_forest` zamiast klasy `Benchmark` (2026-12-06).** `Benchmark` kopiował wejście,
+`run()` wypełniał `results` i `finished_at`, a `to_frame()` składał wiersze; `to_frame()`
+przed `run()` dawało pustą ramkę z `finished_at = None`, a domyślne argumenty
+(`metadata=None`, `n_online=500`, `test_idx=None`) nie miały żadnego wywołującego. To była
+jedna funkcja z ukrytą kolejnością wywołań: [[measure#measure_forest]] zwraca wiersze od razu.
+Kolumn przebiegu nie dopisuje: [[storage]] i [[measure]] nie zależą już od siebie
+(`BenchmarkSuite.add` dostaje ramkę), a pomiar nie wie, czym jest tożsamość przebiegu.
+
+**Tożsamość przebiegu składana raz (2026-12-06).** Kolumny przebiegu pochodziły z dwóch
+miejsc: [[run#run_metadata]] i `measure.run_settings` (`task, T, l, n_test, n_online,
+n_repeats`), łączonych w `Benchmark`, a `--resume` składał je drugi raz przed treningiem,
+zakładając, że `l = len(np.unique(y_train))` i `T = n_trees` zgadzają się z tym, co
+`ForestMethods` odczyta z lasu. Teraz `run_metadata` składa całość przed treningiem, te same
+metadane służą wznawianiu i zapisowi, a [[run#run_forest]] sprawdza `T` i `l` z wytrenowanym
+lasem (`RuntimeError` zamiast cichego rozjazdu `--resume`).
+
+**Jeden właściciel podziału metod między lasy (2026-12-06).** [[run#plan_forests]] decydował
+o lasach, osobna flaga `split_methods` (ten sam warunek zapisany drugi raz) o filtrowaniu,
+`iter_splits` budował zbiór walidacyjny niezależnie od planu, a `methods_for_forest`
+sprawdzał `train_set` jeszcze raz. Teraz `plan_forests` zwraca {las: nazwy metod}, a reszta
+tylko z tego czyta.
+
+**Bez reeksportów w `benchmark/__init__.py` (2026-12-06).** Pakiet reeksportował ~40 nazw ze
+wszystkich modułów, więc nawet `from benchmark.paths import ...` ([[generate]], `analysis2/`)
+ładował sklearn, pyarrow, bibliotekę i warstwę pomiaru, a każda nazwa miała dwie ścieżki
+importu, używane na zmianę. Importy idą teraz z modułu (`from benchmark.storage import
+iter_runs`).
+
 **Moduły benchmarku nazwane według roli (2026-12-03).** `run.py` (klasa `Runner`),
 `runner.py` i `suite.py` miały prawie te same nazwy i nie mówiły, co robią. Teraz [[run]]
-(klasa `BenchmarkRun`) to pętla, [[measure]] pomiar (`ForestMethods`, `Benchmark`),
+(klasa `BenchmarkRun`) to pętla, [[measure]] pomiar (`ForestMethods`, od 2026-12-06
+`measure_forest` zamiast klasy `Benchmark`),
 a [[storage]] wszystko o pliku wyników, także `BenchmarkSuite`. Scenariusze są w małym
 module [[modes]], żeby [[config]] nie importował warstwy pomiaru. Dane lasu i podziału
 chodzą jako `TrainData` / `Split` ([[run#TrainData / Split]]) zamiast krotek rozpakowywanych
@@ -143,7 +172,7 @@ a benchmark **odmawia** dopisania do pliku innego formatu. Wcześniej tylko ostr
 przebiegu, a w starszym pliku ich brakuje (np. `fold`), więc stary i nowy wiersz tego samego
 przebiegu liczyły się jako dwa przebiegi, a `--resume` liczył wszystko od nowa. Ostrzeżenie
 łatwo przeoczyć w długim logu, a skutek (podwójne wiersze, inne średnie) wychodzi dopiero
-w analizie. Błąd na starcie ([[storage#BenchmarkSuite]]) kosztuje tylko zmianę `out_file`.
+w analizie. Błąd na starcie ([[storage#recover]]) kosztuje tylko zmianę `out_file`.
 Analiza czyta każdy format ([[storage#read_results]]), więc stare pliki dalej się przydają.
 
 Format 2 (2026-12-03) to porządki przed przebiegami `*_main`, gdy nie było jeszcze żadnych

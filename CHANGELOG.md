@@ -1,3 +1,37 @@
+# Changes: `benchmark/` structural cleanup (2026-12-06)
+
+Behavior-preserving: on small check configs (binary with separate and shared validation
+forests, forest variants, CV, multiclass, regression) the results files are identical to
+the previous code in every column except timings and provenance, and `--resume` against
+files written by the previous code skips every stored run.
+
+- **Measurement.** The `Benchmark` class is replaced by `measure.measure_forest(...)`,
+  which returns the result rows without run columns. `run_settings` is gone:
+  `run.run_metadata` builds the whole run identity once, before training, and is used both
+  by `--resume` and for the stored rows; `run_forest` raises if the trained forest's `T`
+  or `l` differ from it. `ForestMethods`: required constructor arguments, no unused
+  `index()`, `add_method` returns `None`, one batch and one online branch in `_predict`,
+  explicit prediction dtype.
+- **Forests.** `run.plan_forests` returns `{train_set: method names}` and is the only
+  owner of that decision (the `split_methods` flag and `methods.TRAIN_SETS` are gone);
+  `iter_splits` builds only the planned train sets.
+- **Storage.** `BenchmarkSuite.add` takes a DataFrame, so `storage.py` no longer imports
+  `measure.py`; part files are written by `store_runs` (`_write_parquet` is gone); the
+  leftover-part merge moved from the constructor to `BenchmarkSuite.recover()`.
+  `is_run_column` maps format-1 names itself (`iter_runs`, `read_identity` and
+  `analysis/evaluation.py` no longer do it separately).
+- **Config.** Forest keys are always tuples; `forest_variants` returns `ForestSpec`
+  dataclasses instead of dicts. `task` is validated (a typo used to surface as "no methods
+  selected"); `task`, `val_forest` and `class_weight` use the library's `check_choice`.
+  The regression `class_weight` check runs on parsed values, so `class_weight = ["none"]`
+  is no longer rejected for regression.
+- **Package.** `benchmark/__init__.py` no longer re-exports names; `analysis/` imports
+  from `benchmark.storage` / `benchmark.config`. `import benchmark.paths` no longer loads
+  sklearn or the library.
+- **Docs.** `docs/kod/benchmark/{measure,run,storage,config,methods,modes}.md`,
+  `docs/Architektura.md`, `docs/Decyzje projektowe.md`, `docs/Dodawanie metody.md`,
+  `docs/Start.md`, `CLAUDE.md`.
+
 # Changes: independent binary analysis `analysis2/binary_analysis` (2026-12-05)
 
 - **Analysis.** New top-level package `analysis2/` (not installed, imports nothing from
