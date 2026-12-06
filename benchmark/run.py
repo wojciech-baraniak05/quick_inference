@@ -212,6 +212,18 @@ class BenchmarkRun:
         self.n_resumed += len(methods) - len(todo)
         return todo
 
+    def fit_methods(self, fm: ForestMethods, methods: Sequence[InferenceMethod],
+                    dataset: str) -> None:
+        """Dopasowuje metody do lasu fm; metodę, której fit się nie udał (np. brak tablicy IB
+        dla l >= 4), pomija z ostrzeżeniem wypisanym raz na (metoda, błąd)."""
+        for method in methods:
+            try:
+                fm.add_method(method)
+            except (ValueError, FileNotFoundError) as e:
+                if (method.name, str(e)) not in self.skipped:
+                    self.skipped.add((method.name, str(e)))
+                    print(f"  skip {method.name} on {dataset} (shown once): {e}")
+
     def run_forest(self, split: Split, train_set: TrainSet, forest: ForestSpec,
                    metadata: Mapping[str, Any]) -> None:
         """Las jednego podziału: trening, fit metod, pomiar, zapis części."""
@@ -233,13 +245,7 @@ class BenchmarkRun:
         if (fm.T, fm.l) != (metadata["T"], metadata["l"]):
             raise RuntimeError(f"forest has T={fm.T}, l={fm.l}, but the run identity used by "
                                f"--resume says T={metadata['T']}, l={metadata['l']}")
-        for method in methods:
-            try:
-                fm.add_method(method)
-            except (ValueError, FileNotFoundError) as e:   # np. brak tablicy IB dla l >= 4
-                if (method.name, str(e)) not in self.skipped:
-                    self.skipped.add((method.name, str(e)))
-                    print(f"  skip {method.name} on {metadata['dataset']} (shown once): {e}")
+        self.fit_methods(fm, methods, metadata["dataset"])
         if not fm.methods:
             print(f"  skip {metadata['dataset']} ({train_set}): no method fits this forest")
             return
