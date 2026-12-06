@@ -151,10 +151,6 @@ Używana przez [[ib_pruning#IBPruning]].
 ### stop_top_one
 [[#stop_top]] dla jednej próbki `(l,)` — przez `np.sort`, szybsze dla małych wektorów.
 
-### stop_pair / stop_pair_one
-[[#stop_top]] / [[#stop_top_one]] z `k = 2`: reguła „lider kontra druga klasa” dla
-[[glee#Glee]] i reguły GLEE w [[own#Own]].
-
 ## Klasy
 
 ### FastTree

@@ -6,10 +6,10 @@ import time
 from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, NamedTuple, Self
+from typing import NamedTuple, Self
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike
 from sklearn.ensemble import RandomForestClassifier
 
 from .base import (BoolArray, IntArray, Multiclass, Order, SequentialPruning, check_multiclass,
@@ -105,14 +105,7 @@ def generate_table(T: int, l: int, pi: float, out_dir: str | Path | None = None)
     path = table_path(T, l, pi, out)
     # klucz "prog" w pliku zostaje dla zgodności z tablicami w repozytorium
     np.savez_compressed(path, prog=threshold, T=T, l=l, pi=pi, time=elapsed)
-    print(f"saved {path}: shape {threshold.shape}, {elapsed:.2f} s")
     return path
-
-
-def stop_ib_one(votes: Iterable[int], threshold: NDArray[np.integer[Any]]) -> bool:
-    """Czy przy tych głosach (klasy w dowolnej kolejności) można przerwać głosowanie."""
-    t = sorted(map(int, votes), reverse=True)
-    return bool(t[0] >= threshold[tuple(t[1:])])
 
 
 @lru_cache(maxsize=None)
@@ -132,11 +125,6 @@ def load_table(table: str | Path, hint: str = "") -> IBTable:
                  if path.is_relative_to(TABLE_DIR.parent) else path)
         raise FileNotFoundError(f"threshold table not found: {shown}{hint}")
     return _load_npz(str(path))
-
-
-def stop_ib(votes: IntArray, threshold: IntArray) -> BoolArray:
-    t = -np.sort(-votes, axis=1)                    # głosy malejąco w każdym wierszu
-    return t[:, 0] >= threshold[tuple(t[:, 1:].T)]
 
 
 class IBPruning(SequentialPruning):
@@ -181,7 +169,7 @@ class IBPruning(SequentialPruning):
             loaded = load_table(
                 table_path(self.T, l, self.pi),
                 f"; create it with generate_table(T={self.T}, l={l}, pi={self.pi}) "
-                f"from methods.ib_pruning{hint}")
+                f"(from quick_inference import generate_table){hint}")
             threshold, table_Tl = loaded.threshold, (loaded.T, loaded.l)
         else:
             threshold, table_Tl = self._threshold, self._table_Tl

@@ -12,8 +12,8 @@ from scipy.stats import binom
 from sklearn.ensemble import RandomForestClassifier
 
 from .base import (BoolArray, Features, FloatArray, IntArray, Order, SequentialPruning,
-                   check_at_least, check_choice, check_pi, pi_tag, readonly, stop_pair,
-                   stop_pair_one)
+                   check_at_least, check_choice, check_pi, pi_tag, readonly, stop_top,
+                   stop_top_one)
 
 # przedział dla odsetka głosów lidera: "wald" jak w artykule | "exact" Clopper-Pearson,
 # sugestia własna (przy jednomyślnych głosach Wald ma szerokość 0 i decyduje samo min_votes)
@@ -140,13 +140,13 @@ class Glee(SequentialPruning):
         return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
-        stop = stop_pair(votes, self.threshold)
+        stop = stop_top(votes, self.threshold, 2)
         if self.n_min > 1:
             stop &= votes.sum(axis=1) >= self.n_min
         return stop
 
     def _stop_one(self, votes: IntArray) -> bool:
-        return bool(votes.sum() >= self.n_min) and stop_pair_one(votes, self.threshold)
+        return bool(votes.sum() >= self.n_min) and stop_top_one(votes, self.threshold, 2)
 
     # --- voting="soft": "głosy" to sumy prawdopodobieństw klas (n, l), więc predict_batch
     # (argmax) i predict_proba_batch (podział przez n_used) z SequentialPruning działają bez zmian

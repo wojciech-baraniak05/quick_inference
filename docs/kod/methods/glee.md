@@ -99,7 +99,7 @@ głosów). `seed=0` → powtarzalne wyniki przy kolejności losowej.
 `threshold = glee_table(T, alpha, 1, …)`. Nie potrzebuje danych — tylko liczby drzew.
 
 ### Glee._stop_batch / _stop_one
-[[base#stop_pair]] / [[base#stop_pair_one]] — przedział patrzy tylko na lidera i drugą
+[[base#stop_top]] / [[base#stop_top_one]] z `k = 2` — przedział patrzy tylko na lidera i drugą
 klasę; do tego suma głosów (wszystkie odpytane drzewa, jak w artykule) `>= n_min`.
 Tylko `voting="hard"`.
 
@@ -192,7 +192,7 @@ liczby klas ani od danych.
 - Dla `alpha = 0` (`pi = 1`) kwantyl jest nieskończony i w obliczeniach pojawia się `nan`.
   Porównanie z `nan` daje fałsz, więc taka metoda nigdy nie przerywa.
 
-Odczyt: `stop_pair` używa `np.partition`, żeby wyciągnąć dwie największe liczby
+Odczyt: `stop_top` z `k = 2` używa `np.partition`, żeby wyciągnąć dwie największe liczby
 głosów bez pełnego sortowania.
 
 ### Soft voting (`voting = "soft"`)

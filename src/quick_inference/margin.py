@@ -175,8 +175,7 @@ class RankedVoting(FixedVoting):
         if self.calib == "val":
             if X_val is None or y_val is None:
                 raise ValueError(f"{self.name}: calib='val' needs a labelled validation set in "
-                                 f"fit(rf, X_train, y_train, X_val, y_val) "
-                                 f"(benchmark.val_size > 0)")
+                                 f"fit(rf, X_train, y_train, X_val, y_val)")
             pred, y = val_predictions(self.rf, X_val, y_val, self.n_calib)
         else:
             if X_train is None or y_train is None:

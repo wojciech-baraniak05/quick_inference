@@ -98,7 +98,7 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
   dla lidera i `k − 1` najsilniejszych rywali (`multiclass = k`, `"pair"` = 2, dowolna liczba
   klas) dla IB, HYPER i `own`;
   GLEE i MARGIN działają dla dowolnej liczby klas — [[ib_pruning]], [[hyper]], [[glee]],
-  [[margin]], [[base]] (`stop_top`, `stop_pair`);
+  [[margin]], [[base]] (`stop_top`);
 - regresja: kryterium stabilizacji średniej w tolerancji `delta` / `delta_std` z ufnością `pi`
   (`glee_reg`, `own_reg`; `ib_reg` w [[archive]]) — [[regression]], [[calibration]], [[own_regression]];
 - format predykcji zgodny z pełnym zespołem (etykiety klas / wartości `float`), sprawdzane

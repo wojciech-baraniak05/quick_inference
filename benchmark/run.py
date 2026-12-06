@@ -222,7 +222,9 @@ class BenchmarkRun:
             except (ValueError, FileNotFoundError) as e:
                 if (method.name, str(e)) not in self.skipped:
                     self.skipped.add((method.name, str(e)))
-                    print(f"  skip {method.name} on {dataset} (shown once): {e}")
+                    hint = (" (calib = 'val' needs benchmark.val_size > 0)"
+                            if uses_val(method) and self.cfg.val_size == 0 else "")
+                    print(f"  skip {method.name} on {dataset} (shown once): {e}{hint}")
 
     def run_forest(self, split: Split, train_set: TrainSet, forest: ForestSpec,
                    metadata: Mapping[str, Any]) -> None:

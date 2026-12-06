@@ -350,17 +350,13 @@ class Hyper(SequentialPruning):
         """A priori użyte do tablicy progów; podklasa może zmienić oszacowanie z głosów."""
         return prior
 
-    def _adjust_threshold(self, threshold: IntArray) -> IntArray:
-        """Tablica progów użyta przy predykcji; podklasa może ją połączyć z inną regułą."""
-        return threshold
-
     def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
             y_val: ArrayLike | None = None) -> Self:
         super().fit(rf)
         if self.calib == "val" and X_val is None:
             raise ValueError(f"{self.name}: calib='val' needs a validation set in "
-                             f"fit(rf, X_train, y_train, X_val) (benchmark.val_size > 0)")
+                             f"fit(rf, X_train, y_train, X_val)")
         if self.calib == "oob" and X_train is None:
             raise ValueError(f"{self.name}: fit(rf, X_train) needs the forest's training data "
                              f"(out-of-bag votes)")
@@ -395,7 +391,7 @@ class Hyper(SequentialPruning):
         # tablica zależy tylko od rodzaju, a priori i pi: warianty o tym samym a priori (np. OWN
         # z glee i bez) dzielą jedną tablicę tego lasu
         key = ("hyper_table", mode, self.pi, self.T, self.k, *array_key(self.prior))
-        self.threshold = self._adjust_threshold(forest_memo(rf, key, table))
+        self.threshold = forest_memo(rf, key, table)
         return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
@@ -415,20 +411,3 @@ class Hyper(SequentialPruning):
             rivals = np.sort(votes)[::-1][1:self.k]
             return bool(votes[c] >= self.threshold[(c, *rivals)])
         return bool(votes[c] >= self.threshold[(c, *np.delete(votes, c))])
-
-    def expected_trees(self, n_sim: int = 2000, seed: int = 0) -> float:
-        """Oczekiwana liczba odpytanych drzew na próbkę, Monte Carlo z samego a priori."""
-        if self.multiclass != "full":
-            raise ValueError(f"{self.name}: expected_trees needs the full urn prior "
-                             f'(multiclass = "full")')
-        rng = np.random.default_rng(seed)
-        cells = rng.choice(self.prior.size, size=n_sim, p=self.prior.ravel())
-        partial = np.column_stack(np.unravel_index(cells, self.prior.shape))
-        comps = np.column_stack([partial, self.T - partial.sum(axis=1)])
-        n_used = np.empty(n_sim, dtype=int)
-        for j, comp in enumerate(comps):
-            ballots = rng.permutation(np.repeat(np.arange(self.l), comp))
-            votes = np.cumsum(ballots[:, None] == np.arange(self.l), axis=0)
-            stop = self._stop_batch(votes)
-            n_used[j] = stop.argmax() + 1 if stop.any() else self.T
-        return float(n_used.mean())

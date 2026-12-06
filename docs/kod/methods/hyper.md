@@ -193,10 +193,9 @@ Waliduje `pi ∈ (0, 1]` ([[base#check_pi]]), `multiclass` ([[base#check_multicl
 `rivals="identified"` przy `multiclass="full"` → `ValueError`. Nazwa dostaje `_bal` przy
 `prior_balance="balanced"`. `n_prior` — ile próbek użyć do szacowania a priori.
 
-### _adjust_prior / _adjust_threshold
-Haki dla podklas: domyślnie zwracają argument bez zmian. [[own#Own]] nadpisuje
-`_adjust_prior` (miesza a priori z jednostajnym); regułę GLEE sprawdza osobno
-w `_stop_batch` / `_stop_one`, więc `_adjust_threshold` nie jest dziś nigdzie nadpisywany.
+### _adjust_prior
+Hak dla podklas: domyślnie zwraca a priori bez zmian. [[own#Own]] go nadpisuje (miesza
+a priori z jednostajnym); regułę GLEE sprawdza osobno w `_stop_batch` / `_stop_one`.
 
 ### Hyper.fit
 1. `super().fit(rf)`.
@@ -207,7 +206,7 @@ w `_stop_batch` / `_stop_one`, więc `_adjust_threshold` nie jest dziś nigdzie 
 5. Według `_mode` (`full` / `anonymous` / `identified`):
    `prior = _adjust_prior(…)` z [[#prior_from_votes]] / [[#topk_prior]] /
    [[#subset_priors]] (ten ustawia też `subsets` i `keys`), potem
-   `threshold = _adjust_threshold(…)` z [[#hyper_table]] / [[#topk_table]] / [[#subset_tables]].
+   `threshold` z [[#hyper_table]] / [[#topk_table]] / [[#subset_tables]].
    Tablica jest liczona raz na las ([[base#forest_memo]], klucz: rodzaj, `pi`, `T`, `k`
    i [[base#array_key]] a priori), więc warianty o tym samym a priori (np. [[own#Own]]
    z `glee` i bez) dzielą jedną tablicę (tylko do odczytu).
@@ -215,14 +214,6 @@ w `_stop_batch` / `_stop_one`, więc `_adjust_threshold` nie jest dziś nigdzie 
 ### Hyper._stop_batch / _stop_one
 [[#stop_hyper]], [[#stop_hyper_top]] albo [[#stop_hyper_subsets]]; wersja skalarna liczy
 lidera przez `argmax` i `np.delete` (`full`) albo sortuje głosy (`anonymous`).
-
-### expected_trees
-```python
-def expected_trees(n_sim=2000, seed=0) -> float
-```
-Monte Carlo: losuje składy urny z a priori, dla każdego losową kolejność głosów,
-`np.cumsum` daje głosy po każdym kroku, `_stop_batch` — pierwszy krok stopu.
-Zwraca średnią liczbę odpytanych drzew. Tylko dla `multiclass="full"`.
 
 ## Szczegóły implementacji
 
@@ -373,11 +364,8 @@ niższym indeksem klasy, więc przy remisie w pełnym zespole reguła jest ostro
 - `Hyper(calib="val")`: a priori z głosów na zbiorze walidacyjnym zamiast out-of-bag
   ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]). Nazwa dostaje przyrostek `_val` przed przyrostkiem kolejności, np.
   `HYPER_pi98_top2_val_rand`.
-- `expected_trees(n_sim, seed)`: oczekiwana liczba odpytanych drzew, oszacowana metodą
-  Monte Carlo bez danych testowych. Losuje skład urny z `prior`, ustawia głosy w losowej
-  kolejności i liczy je do pierwszego stopu. Tylko dla `multiclass = "full"`.
-- `Hyper._adjust_prior(prior)` i `Hyper._adjust_threshold(threshold)` to miejsca, w których podklasa zmienia
-  a priori i tablicę (metoda własna, [[own#Szczegóły implementacji|own: Szczegóły implementacji]]). W `Hyper` nic nie robią; `Own` nadpisuje tylko `_adjust_prior`.
+- `Hyper._adjust_prior(prior)` to miejsce, w którym podklasa zmienia a priori (metoda
+  własna, [[own#Szczegóły implementacji|own: Szczegóły implementacji]]). W `Hyper` nic nie robi.
 
 ### multiclass = k — lider i k − 1 najsilniejszych rywali
 

@@ -5,7 +5,7 @@ from .base import (FastRegTree, FastTree, FixedVoting, InferenceMethod, Sequenti
                    method_params, params_json)
 from .glee import Glee
 from .hyper import Hyper
-from .ib_pruning import IBPruning, generate_table, stop_ib
+from .ib_pruning import IBPruning, generate_table
 from .margin import MarginEarlyStop, MarginPi, MarginWorstCase
 from .own import Own
 from .own_regression import OwnRegression

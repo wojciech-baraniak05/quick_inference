@@ -143,7 +143,9 @@ metody, które mają wiersze dla wszystkich scenariuszy, odpadają. Zastrzeżeni
 def fit_methods(fm, methods, dataset) -> None
 ```
 [[measure#add_method]] dla każdej metody; metoda, której `fit` się nie udał, jest pomijana
-z ostrzeżeniem wypisanym raz na (metoda, błąd).
+z ostrzeżeniem wypisanym raz na (metoda, błąd). Metoda z `calib = "val"` przy
+`val_size = 0` dostaje w komunikacie podpowiedź o `benchmark.val_size > 0` (biblioteka nie
+zna configu, więc tę wskazówkę daje benchmark).
 
 ### run_forest
 ```python

@@ -52,7 +52,8 @@ def build_method(spec: MethodSpec) -> InferenceMethod
 def method_type(method) -> str
 ```
 Klucz typu metody: klucz `METHOD_TYPES` jej klasy, `"rf_sklearn"` dla `SklearnRF`
-/ `SklearnRFReg`, nazwa klasy dla klasy spoza rejestru. Kolumna `method_type` pliku wyników.
+/ `SklearnRFReg`, nazwa klasy dla klasy spoza rejestru (także dla podklasy klasy z rejestru:
+słownik `_TYPE_KEYS` patrzy na dokładny typ). Kolumna `method_type` pliku wyników.
 
 ## Szczegóły implementacji
 

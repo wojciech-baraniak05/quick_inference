@@ -234,16 +234,6 @@ def stop_top_one(votes: IntArray, threshold: IntArray, k: int) -> bool:
     return bool(t[0] >= threshold[tuple(t[1:k])])
 
 
-def stop_pair(votes: IntArray, threshold: IntArray) -> BoolArray:
-    """Reguła dla pary lider - druga klasa: stop, gdy t_1 >= threshold[t_2] (stop_top, k = 2)."""
-    return stop_top(votes, threshold, 2)
-
-
-def stop_pair_one(votes: IntArray, threshold: IntArray) -> bool:
-    """stop_pair dla jednej próbki, votes ma kształt (l,)."""
-    return stop_top_one(votes, threshold, 2)
-
-
 class InferenceMethod:
     """Bazowa klasa metod inferencji. Atrybuty bez wartości ustawia fit()."""
 

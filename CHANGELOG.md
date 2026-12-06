@@ -1,3 +1,20 @@
+# Changes: `quick_inference` structural cleanup (2026-12-06)
+
+Behavior-preserving unless stated: for every method variant in `configs/agreement/*/all.toml`
+on small forests (binary, 3- and 5-class, regression), names, `params`, predictions, `n_used`,
+votes and probabilities are bit-identical to the previous code.
+
+- **Fixes.** The missing-IB-table error told users to import `generate_table` from
+  `methods.ib_pruning`, a module that no longer exists; it now says
+  `from quick_inference import generate_table`. Library errors no longer mention the
+  benchmark config (`benchmark.val_size > 0`); the benchmark adds that hint itself when it
+  skips a `calib = "val"` method because `val_size = 0`. `generate_table` no longer prints.
+- **Removed dead code.** `stop_ib` (was exported), `stop_ib_one`, `stop_pair`,
+  `stop_pair_one` (use `stop_top(votes, threshold, k)`), `Hyper.expected_trees` and the
+  never-overridden `Hyper._adjust_threshold` hook.
+- **Registry.** `method_type` looks the exact class up in one dict instead of looping over
+  `METHOD_TYPES` with a `SklearnRF` special case.
+
 # Changes: `benchmark/` structural cleanup (2026-12-06)
 
 Behavior-preserving: on small check configs (binary with separate and shared validation

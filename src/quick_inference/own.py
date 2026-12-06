@@ -7,7 +7,7 @@ from numpy.typing import ArrayLike
 from sklearn.ensemble import RandomForestClassifier
 
 from .base import (BoolArray, Calib, FloatArray, IntArray, Multiclass, Order, check_at_least,
-                   check_choice, check_pi, pi_tag, stop_pair, stop_pair_one)
+                   check_choice, check_pi, pi_tag, stop_top, stop_top_one)
 from .glee import INTERVALS, Interval, alpha_from_pi, default_min_votes, glee_table
 from .hyper import Hyper, PriorBalance, Rivals, SmoothMode, uniform_prior
 
@@ -71,10 +71,10 @@ class Own(Hyper):
     def _stop_batch(self, votes: IntArray) -> BoolArray:
         stop = super()._stop_batch(votes)
         if self.glee:
-            stop |= stop_pair(votes, self.glee_threshold) & (votes.sum(axis=1) >= self.glee_n_min)
+            stop |= stop_top(votes, self.glee_threshold, 2) & (votes.sum(axis=1) >= self.glee_n_min)
         return stop
 
     def _stop_one(self, votes: IntArray) -> bool:
         return super()._stop_one(votes) or (
             self.glee and bool(votes.sum() >= self.glee_n_min)
-            and stop_pair_one(votes, self.glee_threshold))
+            and stop_top_one(votes, self.glee_threshold, 2))

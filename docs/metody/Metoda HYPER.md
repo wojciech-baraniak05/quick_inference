@@ -105,8 +105,6 @@ pi = 0.98
   (`hard_nonlinear` 1,9% → 2,6%, czyli ponad `1 − pi`); w [[Metoda własna OWN|OWN]] tego
   kosztu nie ma.
 - Wymaga lasu z `bootstrap=True` (dla `calib = "oob"`) i `X_train`.
-- `Hyper.expected_trees()` szacuje średnią liczbę drzew z samego a priori (Monte Carlo),
-  bez danych testowych.
 
 ## W kodzie
 

@@ -33,15 +33,18 @@ METHOD_TYPES: dict[str, type[InferenceMethod]] = {
 }
 
 
+# klasa -> klucz typu; rf_sklearn ma klucz, choć nie da się go zbudować z [[methods]]
+_TYPE_KEYS: dict[type[InferenceMethod], str] = {
+    **{cls: key for key, cls in METHOD_TYPES.items()},
+    SklearnRF: SklearnRF.name,
+    SklearnRFReg: SklearnRF.name,
+}
+
+
 def method_type(method: InferenceMethod) -> str:
     """Klucz typu metody (kolumna method_type pliku wyników): klucz METHOD_TYPES, dla
-    rf_sklearn "rf_sklearn", dla klasy spoza rejestru nazwa klasy."""
-    if isinstance(method, (SklearnRF, SklearnRFReg)):
-        return SklearnRF.name
-    for key, cls in METHOD_TYPES.items():
-        if type(method) is cls:
-            return key
-    return type(method).__name__
+    rf_sklearn "rf_sklearn", dla klasy spoza rejestru (także podklasy) nazwa klasy."""
+    return _TYPE_KEYS.get(type(method), type(method).__name__)
 
 
 def build_method(spec: MethodSpec) -> InferenceMethod:

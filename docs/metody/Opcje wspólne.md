@@ -113,7 +113,7 @@ Domyślna nazwa składa się z przedrostka metody, poziomu i przyrostków opcji,
 ## W kodzie
 
 - [[base#TreeOrder]] — walidacja `order`, generator, permutacje, grupowanie próbek po drzewie
-- [[base#stop_top]] — reguła lidera i `k − 1` rywali (IB, GLEE: [[base#stop_pair]])
+- [[base#stop_top]] — reguła lidera i `k − 1` rywali (IB; GLEE z `k = 2`)
 - [[hyper#topk_prior]], [[hyper#subset_priors]] — a priori HYPER / OWN dla `multiclass = k`
 - [[oob]], [[validation]] — dane kalibracyjne
 - [[methods#methods_for_forest]] — podział metod między lasy

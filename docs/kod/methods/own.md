@@ -38,7 +38,7 @@ klasa) albo `identified` (`uniform_prior(T, k)` dla każdego podzbioru).
 `pi_glee` z `min_votes = 1` i `glee_n_min` = `min_votes` albo [[glee#default_min_votes]].
 
 ### Own._stop_batch / _stop_one
-Stop, gdy pozwala HYPER ([[hyper#Hyper]]) **albo** reguła GLEE: [[base#stop_pair]] na
+Stop, gdy pozwala HYPER ([[hyper#Hyper]]) **albo** reguła GLEE: [[base#stop_top]] z `k = 2` na
 `glee_threshold` i suma głosów `>= glee_n_min` — minimum liczy wszystkie odpytane drzewa,
 jak w [[glee#Glee]]. (Wcześniej `merge_glee` łączył tablice w jedną, co wymagało minimum
 liczonego na `t_1 + t_2`.)
@@ -70,7 +70,7 @@ obie metody liczą jako przegraną ([[hyper#hyper_table(prior, pi) — tablica p
 
 **Wariant rozszerzony** (`glee=True`): stop, gdy pozwala reguła HYPER **lub** GLEE.
 `fit()` liczy obok tablicy HYPER-a tablicę `glee_table` (`glee_threshold`) i minimum
-`glee_n_min`; `_stop_batch` to `stop_hyper(...) | (stop_pair(votes, glee_threshold) &
+`glee_n_min`; `_stop_batch` to `stop_hyper(...) | (stop_top(votes, glee_threshold, 2) &
 (suma głosów >= glee_n_min))`. Minimum liczy więc wszystkie odpytane drzewa, jak w `Glee`.
 Wcześniej obie tablice były łączone w jedną (`merge_glee`, mniejszy próg w każdej komórce),
 co działało tylko z minimum liczonym na `t_1 + t_2`. `pi_glee` (domyślnie `pi`) to poziom
