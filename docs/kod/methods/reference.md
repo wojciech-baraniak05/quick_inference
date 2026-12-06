@@ -32,10 +32,10 @@ głosowania (501 drzew, `max_depth = 5`: 12,8 ms zamiast 1,4 ms na próbkę; w b
 mierzył głównie wywołanie scikit-learn. Teraz porównuje reguły głosowania przy tej samej
 implementacji drzew.
 
-### SklearnRF.predict_votes_batch / predict_votes_one
-`classes[argmax(mean_proba(X))]`, `n_used = T`, a w miejscu głosów rozkład z
-[[#mean_proba]] ([[base#predict_votes_batch]]). Benchmark mierzy właśnie to wywołanie
-([[measure#ForestMethods.run]]). `predict_batch` / `predict_one` odrzucają rozkład.
+### SklearnRF._votes_batch / _votes_one
+W miejscu głosów rozkład z [[#mean_proba]], `n_used = T`
+([[base#_votes_batch / _votes_one]]), więc predykcja `classes[argmax]` to `rf.predict`.
+Benchmark mierzy `predict_votes_*` ([[measure#ForestMethods.run]]).
 
 ### SklearnRF.proba_from_votes
 Zwraca `votes` bez zmian: średnia prawdopodobieństw drzew to już rozkład, a nie liczby

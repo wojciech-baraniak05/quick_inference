@@ -20,6 +20,14 @@ votes and probabilities are bit-identical to the previous code.
   are unchanged; deep imports changed (e.g. `quick_inference.types.Task`,
   `quick_inference.trees.fast_trees`). Docs: new notes `types`, `params`, `trees`, `memo`,
   `reference` (was `voting`), `glee_regression`.
+- **Task base classes.** `InferenceMethod` keeps only what both tasks share; methods subclass
+  `ClassificationMethod` or `RegressionMethod` (both exported). A classification method
+  implements only `_votes_batch` / `_votes_one` (votes and `n_used`); `predict_batch`,
+  `predict_one`, `predict_votes_*` and `predict_proba_*` are written once in
+  `ClassificationMethod` instead of in `FixedVoting`, `SequentialPruning` and `SklearnRF`
+  each. Regression methods implement `_mean_batch` / `_mean_one`, no longer carry
+  `classes = []` and `l = 0`, and no longer have `predict_votes_*` / `predict_proba_*`
+  (they raised `NotImplementedError`; now `AttributeError`).
 - **Registry.** `method_type` looks the exact class up in one dict instead of looping over
   `METHOD_TYPES` with a `SklearnRF` special case.
 

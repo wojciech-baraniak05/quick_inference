@@ -11,8 +11,8 @@ from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
 from .params import NAME_SUFFIX, check_choice, multiclass_suffix
 from .trees import FastRegTree, FastTree, fast_reg_trees, fast_trees, to_float32
-from .types import (ORDERS, BoolArray, Features, FloatArray, IntArray, Labels, Order, Prediction,
-                    Task)
+from .types import (ORDERS, BoolArray, Features, FloatArray, Forest, IntArray, Labels, Order,
+                    Prediction, Task)
 
 
 def top_votes(votes: IntArray, k: int) -> IntArray:
@@ -40,17 +40,17 @@ def stop_top_one(votes: IntArray, threshold: IntArray, k: int) -> bool:
 
 
 class InferenceMethod:
-    """Bazowa klasa metod inferencji. Atrybuty bez wartości ustawia fit()."""
+    """Część wspólna metod obu zadań: nazwa, parametry konstruktora, powiązanie z lasem.
+    Metody dziedziczą przez ClassificationMethod albo RegressionMethod; atrybuty bez
+    wartości ustawia fit()."""
 
     name: str = "method"
-    task: Task = "classification"
+    task: Task
     pi: float | None = None     # poziom ufności; None dla metod, które go nie mają
     delta: float | None = None  # tolerancja w regresji; None dla metod, które jej nie mają
-    rf: Any                     # RandomForestClassifier (w regresji RandomForestRegressor)
+    rf: Forest
     trees: list[Any]            # FastTree (w regresji FastRegTree)
-    classes: Labels
     T: int                      # liczba drzew
-    l: int                      # liczba klas
     n_features: int
 
     init_params: dict[str, Any]     # argumenty konstruktora z domyślnymi, bez name (__new__)
@@ -85,22 +85,20 @@ class InferenceMethod:
         return "".join(multiclass_suffix(getattr(self, p)) if p == "multiclass"
                        else NAME_SUFFIX[p][getattr(self, p)] for p in params)
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
+    def fit(self, rf: Forest, X_train: ArrayLike | None = None,
             y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
             y_val: ArrayLike | None = None) -> Self:
         """X_train, y_train: dane, na których uczono las; X_val, y_val: zbiór walidacyjny,
         którego las nie widział (dla metod z calib="val"). Metoda bierze z nich to, czego
         potrzebuje, reszta jest ignorowana."""
-        if not hasattr(rf, "classes_"):
-            raise ValueError(f"{self.name}: classification method, "
-                             f"but the forest is {type(rf).__name__}")
+        raise NotImplementedError
+
+    def _bind(self, rf: Forest, trees: list[Any]) -> None:
+        """Wiąże metodę z lasem i jego szybkimi drzewami (fit klas zadań)."""
         self.rf = rf
-        self.trees = fast_trees(rf)
-        self.classes = rf.classes_
-        self.T = len(self.trees)
-        self.l = len(self.classes)
+        self.trees = trees
+        self.T = len(trees)
         self.n_features = rf.n_features_in_
-        return self
 
     def _X32(self, X: ArrayLike) -> Features:
         """Cechy w formacie dla self.trees. FastTree nie waliduje wejścia, więc kształt
@@ -112,22 +110,68 @@ class InferenceMethod:
         return X
 
     def predict_batch(self, X: ArrayLike) -> Prediction:
+        """Predykcje macierzy próbek (n, n_cech): (y_pred, liczba odpytanych drzew)."""
         raise NotImplementedError
 
     def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        """Predykcja jednej próbki o kształcie (1, n_cech): (etykieta, liczba odpytanych drzew)."""
+        """Predykcja jednej próbki o kształcie (1, n_cech): (y, liczba odpytanych drzew)."""
+        raise NotImplementedError
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(name={self.name!r})"
+
+
+class ClassificationMethod(InferenceMethod):
+    """Metoda dla lasu klasyfikacyjnego. Podklasa podaje tylko _votes_batch i _votes_one:
+    głosy drzew, z których bierze predykcję, i liczbę odpytanych drzew. Predykcje, głosy
+    i rozkład głosów (predict_*) są liczone z nich tutaj."""
+
+    task: Task = "classification"
+    rf: RandomForestClassifier
+    trees: list[FastTree]
+    classes: Labels
+    l: int                      # liczba klas
+
+    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
+            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
+            y_val: ArrayLike | None = None) -> Self:
+        if not hasattr(rf, "classes_"):
+            raise ValueError(f"{self.name}: classification method, "
+                             f"but the forest is {type(rf).__name__}")
+        self._bind(rf, fast_trees(rf))
+        self.classes = rf.classes_
+        self.l = len(self.classes)
+        return self
+
+    def _votes_batch(self, X: Features) -> tuple[NDArray[Any], IntArray]:
+        """(głosy (n, l), liczba odpytanych drzew (n,)) dla cech po _X32. Głosy to liczby
+        głosów drzew albo (soft voting) sumy lub średnie ich prawdopodobieństw klas."""
+        raise NotImplementedError
+
+    def _votes_one(self, x: Features) -> tuple[NDArray[Any], int]:
+        """_votes_batch dla jednej próbki (1, n_cech): (głosy (l,), liczba drzew)."""
         raise NotImplementedError
 
     def predict_votes_batch(self, X: ArrayLike) -> tuple[Labels, IntArray, NDArray[Any]]:
-        """Klasyfikacja: (y_pred, n_used, votes) - predict_batch razem z głosami odpytanych
-        drzew (n, l), z których metoda wzięła predykcję (soft voting: sumy albo średnie
-        prawdopodobieństw). Ten sam przebieg co predict_batch, więc benchmark mierzy czas tego
-        wywołania, a rozkład (proba_from_votes) liczy poza pomiarem, bez drugiego przebiegu."""
-        raise NotImplementedError
+        """(y_pred, n_used, votes) - predict_batch razem z głosami odpytanych drzew (n, l),
+        z których metoda wzięła predykcję (y_pred = etykieta argmax głosów). Ten sam przebieg
+        co predict_batch, więc benchmark mierzy czas tego wywołania, a rozkład
+        (proba_from_votes) liczy poza pomiarem, bez drugiego przebiegu."""
+        votes, n_used = self._votes_batch(self._X32(X))
+        return self.classes[votes.argmax(axis=1)], n_used, votes
 
     def predict_votes_one(self, x: ArrayLike) -> tuple[Any, int, NDArray[Any]]:
         """predict_votes_batch dla jednej próbki (1, n_cech): (etykieta, n_used, votes (l,))."""
-        raise NotImplementedError
+        votes, n_used = self._votes_one(self._X32(x))
+        return self.classes[votes.argmax()], n_used, votes
+
+    def predict_batch(self, X: ArrayLike) -> Prediction:
+        y, n_used, _ = self.predict_votes_batch(X)
+        return y, n_used
+
+    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
+        y, n_used, _ = self.predict_votes_one(x)
+        return y, n_used
 
     def proba_from_votes(self, votes: NDArray[Any], n_used: ArrayLike) -> FloatArray:
         """Rozkład głosów z wyniku predict_votes_*: głosy / liczba odpytanych drzew (wiersze
@@ -149,12 +193,10 @@ class InferenceMethod:
         y, n_used, votes = self.predict_votes_one(x)
         return self.proba_from_votes(votes, n_used)
 
-    def __repr__(self) -> str:
-        return f"{type(self).__name__}(name={self.name!r})"
-
 
 class RegressionMethod(InferenceMethod):
-    """Bazowa klasa metod dla lasu regresyjnego: predykcją jest średnia wyjść drzew."""
+    """Metoda dla lasu regresyjnego: predykcją jest średnia wyjść drzew. Podklasa podaje
+    tylko _mean_batch i _mean_one."""
 
     task: Task = "regression"
     rf: RandomForestRegressor
@@ -166,13 +208,22 @@ class RegressionMethod(InferenceMethod):
         if not isinstance(rf, RandomForestRegressor):
             raise ValueError(f"{self.name}: regression method, "
                              f"but the forest is {type(rf).__name__}")
-        self.rf = rf
-        self.trees = fast_reg_trees(rf)
-        self.classes = np.empty(0)
-        self.T = len(self.trees)
-        self.l = 0
-        self.n_features = rf.n_features_in_
+        self._bind(rf, fast_reg_trees(rf))
         return self
+
+    def _mean_batch(self, X: Features) -> Prediction:
+        """(średnia wyjść odpytanych drzew (n,), ich liczba (n,)) dla cech po _X32."""
+        raise NotImplementedError
+
+    def _mean_one(self, x: Features) -> tuple[float, int]:
+        """_mean_batch dla jednej próbki (1, n_cech)."""
+        raise NotImplementedError
+
+    def predict_batch(self, X: ArrayLike) -> Prediction:
+        return self._mean_batch(self._X32(X))
+
+    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
+        return self._mean_one(self._X32(x))
 
 
 def _json_value(value: Any) -> Any:
@@ -203,7 +254,7 @@ def params_json(method: InferenceMethod) -> str:
     return json.dumps(method_params(method), sort_keys=True)
 
 
-class FixedVoting(InferenceMethod):
+class FixedVoting(ClassificationMethod):
     """Hard voting stałej listy drzew self.voters, tej samej dla każdej próbki."""
 
     voters: list[FastTree]
@@ -215,35 +266,18 @@ class FixedVoting(InferenceMethod):
         self.voters = self.trees
         return self
 
-    def _votes_batch(self, X: Features) -> IntArray:
+    def _votes_batch(self, X: Features) -> tuple[IntArray, IntArray]:
         votes = np.zeros((len(X), self.l), dtype=int)
         rows = np.arange(len(X))
         for tree in self.voters:
             votes[rows, tree.predict(X)] += 1
-        return votes
+        return votes, np.full(len(votes), len(self.voters))
 
-    def predict_votes_batch(self, X: ArrayLike) -> tuple[Labels, IntArray, IntArray]:
-        votes = self._votes_batch(self._X32(X))
-        return (self.classes[votes.argmax(axis=1)], np.full(len(votes), len(self.voters)),
-                votes)
-
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        y, n_used, _ = self.predict_votes_batch(X)
-        return y, n_used
-
-    def _votes_one(self, x: Features) -> IntArray:
+    def _votes_one(self, x: Features) -> tuple[IntArray, int]:
         votes = np.zeros(self.l, dtype=int)
         for tree in self.voters:
             votes[tree.predict(x)[0]] += 1
-        return votes
-
-    def predict_votes_one(self, x: ArrayLike) -> tuple[Any, int, IntArray]:
-        votes = self._votes_one(self._X32(x))
-        return self.classes[votes.argmax()], len(self.voters), votes
-
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        y, n_used, _ = self.predict_votes_one(x)
-        return y, n_used
+        return votes, len(self.voters)
 
 
 class TreeOrder:
@@ -304,7 +338,7 @@ class TreeOrder:
             yield group, tree.predict_proba(X[group]) if proba else tree.predict(X[group])
 
 
-class SequentialPruning(TreeOrder, InferenceMethod):
+class SequentialPruning(TreeOrder, ClassificationMethod):
     """Wczesny stop: drzewa głosują po kolei, aż reguła stopu podklasy uzna wynik za pewny."""
 
     def __init__(self, name: str | None = None, order: Order = "fixed",
@@ -327,14 +361,6 @@ class SequentialPruning(TreeOrder, InferenceMethod):
         """_stop_batch dla jednej próbki, votes ma kształt (l,). Podklasa może podać
         szybszą wersję skalarną."""
         return bool(self._stop_batch(votes[None, :])[0])
-
-    def predict_votes_batch(self, X: ArrayLike) -> tuple[Labels, IntArray, NDArray[Any]]:
-        votes, n_used = self._votes_batch(self._X32(X))
-        return self.classes[votes.argmax(axis=1)], n_used, votes
-
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        y, n_used, _ = self.predict_votes_batch(X)
-        return y, n_used
 
     def _votes_batch(self, X: Features) -> tuple[IntArray, IntArray]:
         """(głosy (n, l), liczba odpytanych drzew (n,)); suma głosów w wierszu = n_used."""
@@ -379,11 +405,3 @@ class SequentialPruning(TreeOrder, InferenceMethod):
             if self._stop_one(votes):
                 break
         return votes, k + 1
-
-    def predict_votes_one(self, x: ArrayLike) -> tuple[Any, int, NDArray[Any]]:
-        votes, n_used = self._votes_one(self._X32(x))
-        return self.classes[votes.argmax()], n_used, votes
-
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        y, n_used, _ = self.predict_votes_one(x)
-        return y, n_used

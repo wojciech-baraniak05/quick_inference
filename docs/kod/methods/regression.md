@@ -130,8 +130,8 @@ a `own_reg` (`standardize=False`) ma osobny wpis.
    `multiplier = _multiplier(pi_adj)`,
    `threshold_S = sum_sq_threshold(...)`, kopia jako lista dla szybkiej wersji skalarnej.
 
-### SequentialRegression.predict_batch
-Jak [[base#SequentialPruning]], ale zamiast głosów aktualizuje średnią i `S` (Welford):
+### SequentialRegression._mean_batch
+Hak [[base#_mean_batch / _mean_one|_mean_batch]]. Jak [[base#SequentialPruning]], ale zamiast głosów aktualizuje średnią i `S` (Welford):
 `d = y - mean; mean += d/(k+1); S += d*(y - mean)`; stop, gdy `S <= threshold_S[k+1]`.
 Zatrzymane próbki zapisują `mean` jako predykcję.
 
@@ -139,7 +139,7 @@ Zatrzymane próbki zapisują `mean` jako predykcję.
 Kolejność losowa per próbka: [[base#_random_orders]] i [[base#_ask_trees]], jak
 w [[base#_votes_batch_random]].
 
-### SequentialRegression.predict_one
+### SequentialRegression._mean_one
 Pętla skalarna na floatach Pythona i liście progów (bez narzutu numpy na pojedyncze
 liczby).
 
@@ -252,8 +252,8 @@ bez pierwiastka i dzielenia. Konwencje tablicy:
   predykcję i `n_used <= T`,
 - ujemny próg przy `nu0 > 0` oznacza, że samo a priori wyklucza stop po tylu drzewach.
 
-Pętle `predict_batch` (kolejność `fixed` i `shuffled`), `_predict_batch_random`
-i `predict_one` mają tę samą budowę co w `SequentialPruning` ([[base#Pętle wczesnego stopu (SequentialPruning)|base: Pętle wczesnego stopu (SequentialPruning)]]), ze stanem
+Pętle `_mean_batch` (kolejność `fixed` i `shuffled`), `_predict_batch_random`
+i `_mean_one` mają tę samą budowę co w `SequentialPruning` ([[base#Pętle wczesnego stopu (SequentialPruning)|base: Pętle wczesnego stopu (SequentialPruning)]]), ze stanem
 `(srednia, S)` zamiast macierzy głosów. Kolejność drzew obie klasy biorą ze wspólnego
 mixinu `TreeOrder` (`base.py`).
 

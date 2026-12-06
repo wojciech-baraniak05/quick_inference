@@ -44,8 +44,10 @@ Używana przez [[ib_pruning#IBPruning]].
 ## Klasy
 
 ### InferenceMethod
-Klasa bazowa. Atrybuty klasy: `name`, `task = "classification"`, `pi = None`,
-`delta = None`. Po `fit`: `rf`, `trees`, `classes`, `T`, `l`, `n_features`.
+Część wspólna metod obu zadań. Atrybuty klasy: `name`, `pi = None`, `delta = None`; `task`
+ustawiają klasy zadań ([[#ClassificationMethod]], [[#RegressionMethod]]), z których
+dziedziczą wszystkie metody. Po `fit`: `rf`, `trees`, `T`, `n_features` (klasyfikacja
+także `classes`, `l`).
 
 #### InferenceMethod — konstruktor
 `name` podane → ta nazwa; `name=None` → [[#_default_name]]. Podklasy zapisują więc swoje
@@ -71,27 +73,52 @@ w tej kolejności, np. `self._suffix("multiclass", "order")`.
 ```python
 fit(rf, X_train=None, y_train=None, X_val=None, y_val=None) -> Self
 ```
-Sprawdza, że las ma `classes_` (czyli jest klasyfikacyjny), pobiera [[trees#fast_trees]],
-ustawia `classes`, `T`, `l`, `n_features`. Dane uczące / walidacyjne ignoruje — biorą je
-podklasy, które się kalibrują.
+Abstrakcyjna; wiązanie z lasem robią [[#ClassificationMethod.fit]] i
+[[#RegressionMethod.fit]]. Dane uczące / walidacyjne biorą tylko podklasy, które się
+kalibrują.
+
+#### _bind
+`_bind(rf, trees)`: ustawia `rf`, `trees`, `T = len(trees)` i `n_features`. Woła go `fit`
+klasy zadania z [[trees#fast_trees]] albo [[trees#fast_reg_trees]].
 
 #### _X32
 Konwersja [[trees#to_float32]] + sprawdzenie `X.ndim == 2` i `X.shape[1] == n_features`.
-Robione raz na wywołanie predykcji, bo `FastTree` niczego nie waliduje.
+Robione raz na wywołanie predykcji (w `predict_*` klas zadań, przed hakiem podklasy), bo
+`FastTree` niczego nie waliduje.
 
 #### predict_batch / predict_one
-Abstrakcyjne (`NotImplementedError`). Kontrakt: `predict_batch(X) -> (y_pred, n_used)`,
-`predict_one(x) -> (etykieta, n_used)` dla `x` o kształcie `(1, n_cech)`.
+Kontrakt: `predict_batch(X) -> (y_pred, n_used)`, `predict_one(x) -> (y, n_used)` dla `x`
+o kształcie `(1, n_cech)`. Implementują je klasy zadań, wołając hak podklasy na `_X32(X)`.
 
-#### predict_votes_batch / predict_votes_one
-Klasyfikacja: `predict_votes_batch(X) -> (y_pred, n_used, votes)` i
-`predict_votes_one(x) -> (etykieta, n_used, votes (l,))` — predykcje razem z głosami
-odpytanych drzew `(n, l)`, z których metoda je wzięła (soft voting: sumy prawdopodobieństw
-w [[glee#Glee]] z `voting="soft"`, średnie prawdopodobieństw w [[reference#SklearnRF]]). To ten sam
-przebieg co `predict_*` (one tylko odrzucają głosy), więc [[measure#ForestMethods.run]] mierzy
-czas tego wywołania, a rozkład głosów liczy z jego wyniku poza pomiarem
-([[#proba_from_votes]]) — bez drugiego przebiegu. `FixedVoting` i `SequentialPruning`
-implementują je na wspólnych pętlach `_votes_batch` / `_votes_one`. Regresja ich nie ma.
+#### `__repr__`
+`NazwaKlasy(name='…')`.
+
+### ClassificationMethod
+Metoda dla lasu klasyfikacyjnego (`task = "classification"`). Podklasa podaje **tylko**
+[[#_votes_batch / _votes_one]]; wszystkie publiczne metody predykcji są liczone z nich tutaj.
+Baza [[#FixedVoting]], [[#SequentialPruning]] i [[reference#SklearnRF]].
+
+#### ClassificationMethod.fit
+Sprawdza, że las ma `classes_` (czyli jest klasyfikacyjny), [[#_bind]] z
+[[trees#fast_trees]], ustawia `classes` i `l`.
+
+#### _votes_batch / _votes_one
+Haki podklasy, na cechach po [[#_X32]]: `_votes_batch(X) -> (votes (n, l), n_used (n,))`
+i `_votes_one(x) -> (votes (l,), n_used)`. `votes` to głosy drzew, z których metoda bierze
+predykcję: liczby głosów albo, przy soft votingu, sumy prawdopodobieństw ([[glee#Glee]]
+z `voting="soft"`) lub ich średnie ([[reference#SklearnRF]]). Predykcją jest zawsze
+etykieta `argmax` głosów (remis → niższy indeks klasy).
+
+#### predict_votes_batch
+`predict_votes_batch(X) -> (y_pred, n_used, votes)`: `classes[votes.argmax(axis=1)]` z
+[[#_votes_batch / _votes_one|_votes_batch]], razem z głosami. To ten sam przebieg co
+`predict_batch` (ono tylko odrzuca głosy), więc [[measure#ForestMethods.run]] mierzy czas tego
+wywołania, a rozkład głosów liczy z jego wyniku poza pomiarem ([[#proba_from_votes]]) — bez
+drugiego przebiegu.
+
+#### predict_votes_one
+`predict_votes_one(x) -> (etykieta, n_used, votes (l,))`: to samo dla jednej próbki
+z `_votes_one`.
 
 #### proba_from_votes
 `proba_from_votes(votes, n_used)`: rozkład głosów z wyniku `predict_votes_*` —
@@ -104,7 +131,6 @@ implementują je na wspólnych pętlach `_votes_batch` / `_votes_one`. Regresja 
 n_used)` z wyniku `predict_votes_batch(X)`. **Tylko do metryk** opartych na
 prawdopodobieństwach. `FixedVoting`: głosy / `len(voters)`; `SequentialPruning`: głosy /
 `n_used`; [[reference#SklearnRF]]: średnia prawdopodobieństw drzew (= `rf.predict_proba`).
-Regresja jej nie ma.
 
 #### predict_proba_one
 `predict_proba_one(x) -> (l,)`: to samo dla jednej próbki, z tą samą pętlą co
@@ -113,15 +139,17 @@ Regresja jej nie ma.
 kolejności nie jest jej odpowiednikiem.) Benchmark z niej nie korzysta: bierze głosy
 z mierzonego `predict_votes_one`.
 
-#### `__repr__`
-`NazwaKlasy(name='…')`.
-
 ### RegressionMethod
-Baza metod regresyjnych (`task = "regression"`).
+Metoda dla lasu regresyjnego (`task = "regression"`): predykcją jest średnia wyjść drzew.
+Nie ma `classes`, `l` ani metod głosów i rozkładu. Podklasa podaje tylko
+[[#_mean_batch / _mean_one]].
 
 #### RegressionMethod.fit
-Odrzuca las inny niż `RandomForestRegressor`; ustawia `trees` z
-[[trees#fast_reg_trees]], `classes = []`, `l = 0`, `T`, `n_features`.
+Odrzuca las inny niż `RandomForestRegressor`; [[#_bind]] z [[trees#fast_reg_trees]].
+
+#### _mean_batch / _mean_one
+Haki podklasy, na cechach po [[#_X32]]: `_mean_batch(X) -> (średnie (n,), n_used (n,))`,
+`_mean_one(x) -> (średnia, n_used)`. `predict_batch` / `predict_one` to `_X32` i hak.
 
 ### FixedVoting
 Hard voting **stałej** listy drzew `self.voters` (ta sama dla każdej próbki).
@@ -130,14 +158,10 @@ Baza dla [[reference#FullVoting]] i [[margin#RankedVoting]] (MARGIN, MARGINPI, M
 #### FixedVoting.fit
 `super().fit(rf)`, `voters = trees` (wszystkie drzewa).
 
-#### FixedVoting.predict_batch
+#### FixedVoting._votes_batch / _votes_one
 Macierz głosów `(n, l)`; każde drzewo z `voters` dodaje 1 w kolumnie swojej klasy
-(`votes[rows, tree.predict(X)] += 1`). Wynik: `classes[argmax]` (remis → niższy indeks
-klasy), `n_used = len(voters)` dla wszystkich. Liczone przez `predict_votes_batch`, który
-zwraca też głosy.
-
-#### FixedVoting.predict_one
-To samo dla jednej próbki, wektor głosów `(l,)` (`predict_votes_one`).
+(`votes[rows, tree.predict(X)] += 1`), `n_used = len(voters)` dla wszystkich. Wersja
+skalarna: wektor głosów `(l,)`.
 
 ### TreeOrder
 Kolejność odpytywania drzew przy wczesnym stopie, wspólna dla [[#SequentialPruning]]
@@ -192,14 +216,14 @@ Abstrakcyjna: maska `(n,)` próbek, które mogą przestać głosować, dla głos
 #### _stop_one
 Domyślnie `_stop_batch(votes[None, :])[0]`; podklasy podają szybszą wersję skalarną.
 
-#### SequentialPruning.predict_batch
-Dla `random` → [[#_votes_batch_random]]. Inaczej:
+#### SequentialPruning._votes_batch
+Hak [[#_votes_batch / _votes_one|_votes_batch]]. Dla `random` → [[#_votes_batch_random]]. Inaczej:
 1. `votes (n, l)` zera, `n_used = T`, `active` = wszystkie próbki, `X_active = X`.
 2. Dla kolejnych drzew `k`: głos tylko dla aktywnych próbek, potem `_stop_batch` na ich
    głosach.
 3. Próbki z `stop` dostają `n_used = k + 1` i wypadają z `active`. Cechy `X_active`
    są kopiowane **tylko wtedy, gdy ktoś odpadł**.
-4. Koniec, gdy nie ma aktywnych albo skończyły się drzewa. Wynik: `classes[argmax]`.
+4. Koniec, gdy nie ma aktywnych albo skończyły się drzewa. Wynik: `(votes, n_used)`.
 
 #### _votes_batch_random
 Kolejność losowa per próbka:
@@ -207,9 +231,9 @@ Kolejność losowa per próbka:
 2. W kroku `k` aktywne próbki pytają drzewa `perm[active, k]` przez [[#_ask_trees]].
 3. Dalej jak w wersji `fixed`: `_stop_batch`, aktualizacja `n_used` i `active`.
 
-#### SequentialPruning.predict_one
+#### SequentialPruning._votes_one
 Głosy `(l,)`, drzewa z [[#_trees_for_one]]. Pętla po drzewach z `_stop_one` po każdym
-głosie. Zwraca `(classes[argmax], k + 1)`.
+głosie. Zwraca `(votes, k + 1)`.
 
 ## Szczegóły implementacji
 
@@ -226,7 +250,8 @@ predict_one(x)   -> (y, n_used)          x: (1, n_cech), jedna próbka
 ```
 
 - `n_used` to liczba drzew odpytanych dla danej próbki.
-- `fit` wiąże metodę z lasem i ustawia `rf`, `trees`, `classes`, `T`, `l`, `n_features`.
+- `fit` wiąże metodę z lasem i ustawia `rf`, `trees`, `T`, `n_features` (klasyfikacja także
+  `classes`, `l`).
   `X_train` i `y_train` (dane, na których uczono las) oraz `X_val` i `y_val` (zbiór
   walidacyjny, którego las nie widział; `None`, gdy go nie ma) dostaje każda metoda, ale
   używają ich tylko te, które coś z nich szacują: `Hyper` potrzebuje `X_train` (z
@@ -236,12 +261,16 @@ predict_one(x)   -> (y, n_used)          x: (1, n_cech), jedna próbka
 - `pi` jest atrybutem klasy bazowej o wartości `None`. Metody z poziomem ufności (IB,
   HYPER, GLEE) ustawiają go w konstruktorze, a benchmark po tym atrybucie rozpoznaje,
   które metody sprawdzać względem `pi`.
-- `task` (`"classification"`, w klasach z [[regression#Szczegóły implementacji|regression: Szczegóły implementacji]] `"regression"`) mówi, do jakiego lasu
-  metoda pasuje. `fit` metody klasyfikacyjnej na lesie regresyjnym (i odwrotnie) zgłasza
+- `task` (`"classification"` w [[#ClassificationMethod]], `"regression"` w
+  [[#RegressionMethod]]) mówi, do jakiego lasu metoda pasuje. `fit` metody klasyfikacyjnej na lesie regresyjnym (i odwrotnie) zgłasza
   `ValueError`. `delta` to tolerancja metod regresyjnych, `None` dla pozostałych.
 - Drzewa głosują **indeksem klasy** (`0..l-1`), nie etykietą: `RandomForestClassifier`
   koduje `y` wewnętrznie. Zamiana na etykietę to `self.classes[votes.argmax()]` na końcu
   predykcji. Remis rozstrzyga `argmax`, czyli wygrywa klasa o niższym indeksie.
+
+**Klasy zadań** dają publiczne metody predykcji z jednego haka: klasyfikacja
+`_votes_batch` / `_votes_one` (głosy i liczba drzew), regresja `_mean_batch` / `_mean_one`.
+Nowa metoda nie pisze więc `predict_*` ani `_X32`.
 
 **Dwie klasy pośrednie**, żeby nowa metoda nie pisała własnych pętli:
 

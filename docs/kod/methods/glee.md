@@ -107,7 +107,7 @@ Tylko `voting="hard"`.
 `voting="hard"`: kod z [[base#SequentialPruning]] (`super()`). `voting="soft"`: ta sama pętla
 wczesnego stopu, ale drzewa zwracają [[trees#FastTree.predict_proba]] (przy `order="random"`
 przez [[base#_ask_trees]] z `proba=True`), a metoda zbiera `S1` i `S2` i woła [[#soft_stop]].
-Zwraca `S1` jako „głosy”: `predict_batch` z `SequentialPruning` bierze argmax średnich
+Zwraca `S1` jako „głosy”: `predict_batch` z [[base#ClassificationMethod]] bierze argmax średnich
 prawdopodobieństw (przybliżenie `rf.predict`, więc właściwa miara to `agree_rf`),
 a `predict_proba_batch` dzieli przez `n_used` bez zmian. Koszt: `S2` ma `l²` liczb na próbkę.
 

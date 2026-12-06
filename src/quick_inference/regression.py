@@ -4,7 +4,7 @@ odniesienia: reference.py). Kalibracja poziomu pi_adj: calibration.py.
 Opis: docs/metody/Metody regresyjne.md, kod: docs/kod/methods/regression.md."""
 import warnings
 from functools import lru_cache
-from typing import Any, Self
+from typing import Self
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -193,8 +193,7 @@ class SequentialRegression(TreeOrder, RegressionMethod):
         self._threshold_list: list[float] = self.threshold_S.tolist()
         return self
 
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        X = self._X32(X)
+    def _mean_batch(self, X: Features) -> Prediction:
         if self.order == "random":
             return self._predict_batch_random(X)
         y_pred = np.empty(len(X))
@@ -239,8 +238,7 @@ class SequentialRegression(TreeOrder, RegressionMethod):
                 break
         return mean, n_used
 
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        x = self._X32(x)
+    def _mean_one(self, x: Features) -> tuple[float, int]:
         threshold = self._threshold_list
         mean, S, t = 0.0, 0.0, 0
         for tree in self._trees_for_one():

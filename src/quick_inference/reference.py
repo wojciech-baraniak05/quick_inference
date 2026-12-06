@@ -5,9 +5,9 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .base import FixedVoting, InferenceMethod, RegressionMethod
+from .base import ClassificationMethod, FixedVoting, RegressionMethod
 from .trees import FastTree
-from .types import Features, FloatArray, IntArray, Labels, Prediction
+from .types import Features, FloatArray, IntArray, Prediction
 
 
 def mean_proba(trees: list[FastTree], X: Features) -> FloatArray:
@@ -21,7 +21,7 @@ def mean_proba(trees: list[FastTree], X: Features) -> FloatArray:
     return proba
 
 
-class SklearnRF(InferenceMethod):
+class SklearnRF(ClassificationMethod):
     """Predykcja lasu ze scikit-learn (rf.predict): soft voting, czyli średnia prawdopodobieństw
     wszystkich drzew. Liczona na FastTree (mean_proba), a nie przez rf.predict_proba: wynik
     jest ten sam, ale bez walidacji wejścia i joblib, które przy jednej próbce kosztują ok.
@@ -30,23 +30,13 @@ class SklearnRF(InferenceMethod):
 
     name = "rf_sklearn"
 
-    def predict_votes_batch(self, X: ArrayLike) -> tuple[Labels, IntArray, FloatArray]:
-        """To samo co rf.predict (argmax rf.predict_proba), razem z rozkładem rf.predict_proba
-        w miejscu głosów."""
-        proba = mean_proba(self.trees, self._X32(X))
-        return self.classes.take(np.argmax(proba, axis=1)), np.full(len(proba), self.T), proba
+    def _votes_batch(self, X: Features) -> tuple[FloatArray, IntArray]:
+        """Rozkład rf.predict_proba w miejscu głosów, więc argmax to rf.predict."""
+        proba = mean_proba(self.trees, X)
+        return proba, np.full(len(proba), self.T)
 
-    def predict_votes_one(self, x: ArrayLike) -> tuple[Any, int, FloatArray]:
-        proba = mean_proba(self.trees, self._X32(x))[0]
-        return self.classes.take(np.argmax(proba)), self.T, proba
-
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        y, n_used, _ = self.predict_votes_batch(X)
-        return y, n_used
-
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        y, n_used, _ = self.predict_votes_one(x)
-        return y, n_used
+    def _votes_one(self, x: Features) -> tuple[FloatArray, int]:
+        return mean_proba(self.trees, x)[0], self.T
 
     def proba_from_votes(self, votes: NDArray[Any], n_used: ArrayLike) -> FloatArray:
         return votes                                # średnia prawdopodobieństw to już rozkład
@@ -63,15 +53,13 @@ class FullAveraging(RegressionMethod):
 
     name = "full_averaging"
 
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        X = self._X32(X)
+    def _mean_batch(self, X: Features) -> Prediction:
         total = np.zeros(len(X))
         for tree in self.trees:
             total += tree.predict(X)
         return total / self.T, np.full(len(X), self.T)
 
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        x = self._X32(x)
+    def _mean_one(self, x: Features) -> tuple[float, int]:
         total = 0.0
         for tree in self.trees:
             total += tree.predict(x)[0]

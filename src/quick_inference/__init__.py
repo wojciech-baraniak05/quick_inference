@@ -1,8 +1,8 @@
 """Wczesne zatrzymanie inferencji lasu losowego: metody, każda w osobnym module (opis:
 docs/metody/, kod: docs/kod/methods/). Benchmark i skrypty danych są poza pakietem
 (benchmark/, data_generate/ w repozytorium)."""
-from .base import (FixedVoting, InferenceMethod, RegressionMethod, SequentialPruning,
-                   method_params, params_json)
+from .base import (ClassificationMethod, FixedVoting, InferenceMethod, RegressionMethod,
+                   SequentialPruning, method_params, params_json)
 from .glee import Glee
 from .glee_regression import GleeRegression
 from .hyper import Hyper

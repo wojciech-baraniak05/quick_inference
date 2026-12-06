@@ -57,11 +57,13 @@ There is no linter or build step. `requirements.txt` holds the runtime packages 
 The layers are strictly separated:
 
 - **`quick_inference`**: how to predict. Doesn't know about config or result
-  files. Each method subclasses `InferenceMethod` (`base.py`): `fit(rf, X_train, y_train, X_val,
-  y_val)`, `predict_batch(X) -> (y_pred, n_used)`, `predict_one(x) -> (y, n_used)`, and
-  for classification `predict_proba_batch/one` (the vote distribution of the queried
-  trees; its argmax must equal the hard prediction, or the benchmark raises an error).
-  Shortcuts: `SequentialPruning` (only implement `_stop_batch(votes)`; the shared batch
+  files. Each method subclasses `ClassificationMethod` or `RegressionMethod` (`base.py`,
+  both under `InferenceMethod`): `fit(rf, X_train, y_train, X_val, y_val)`,
+  `predict_batch(X) -> (y_pred, n_used)`, `predict_one(x) -> (y, n_used)`, and for
+  classification `predict_votes_batch/one` and `predict_proba_batch/one` (the vote
+  distribution of the queried trees; its argmax must equal the hard prediction, or the
+  benchmark raises an error). A subclass implements only the hooks: `_votes_batch/_votes_one`
+  (votes, n_used) for classification, `_mean_batch/_mean_one` for regression. Shortcuts: `SequentialPruning` (only implement `_stop_batch(votes)`; the shared batch
   loop iterates trees over a shrinking set of active samples) and `FixedVoting` (set
   `self.voters` in `fit`). New methods are registered in `METHOD_TYPES` in `registry.py`;
   a `[[methods]]` block in the TOML maps to constructor kwargs (`build_method`). The
