@@ -2,6 +2,7 @@
 Munson, Kolda, Dixon, Kegelmeyer, "COMET: A Recipe for Learning and Using Large Ensembles
 on Massive Data" (ICDM 2011, arXiv:1103.2068), rozdz. II-C. Opis: docs/metody/Metoda GLEE.md, kod:
 docs/kod/methods/glee.md."""
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal, get_args
 
@@ -73,6 +74,33 @@ def glee_table(T: int, alpha: float, min_votes: int | None = None, fpc: bool = T
     return readonly(threshold.astype(np.min_scalar_type(T + 1)))
 
 
+@dataclass(frozen=True)
+class GleeRule:
+    """Reguła stopu GLEE (wspólna dla Glee i Own z glee=True): stop, gdy głosy lidera
+    i drugiej klasy (t_1, t_2) spełniają t_1 >= threshold[t_2] i odpytano co najmniej n_min
+    drzew (minimum liczone na wszystkich odpytanych drzewach, jak w artykule)."""
+
+    threshold: IntArray         # glee_table z min_votes = 1
+    n_min: int                  # min_votes albo default_min_votes
+
+    @classmethod
+    def build(cls, T: int, pi: float, min_votes: int | None = None,
+              interval: Interval = "wald", fpc: bool = True,
+              one_sided: bool = True) -> "GleeRule":
+        alpha = alpha_from_pi(pi)
+        n_min = min_votes if min_votes is not None else default_min_votes(alpha, interval)
+        return cls(glee_table(T, alpha, 1, fpc, one_sided, interval), n_min)
+
+    def stop(self, votes: IntArray) -> BoolArray:
+        stop = stop_top(votes, self.threshold, 2)
+        if self.n_min > 1:
+            stop &= votes.sum(axis=1) >= self.n_min
+        return stop
+
+    def stop_one(self, votes: IntArray) -> bool:
+        return bool(votes.sum() >= self.n_min) and stop_top_one(votes, self.threshold, 2)
+
+
 def soft_stop(S1: FloatArray, S2: FloatArray, n: int, T: int, alpha: float,
               min_votes: int, fpc: bool = True, one_sided: bool = True) -> BoolArray:
     """GLEE na soft votingu po n drzewach: S1 (m, l) to sumy prawdopodobieństw klas drzew,
@@ -104,8 +132,7 @@ class Glee(SequentialPruning):
     (soft_stop), predykcja = argmax średnich prawdopodobieństw, czyli przybliżenie rf.predict."""
 
     pi: float
-    threshold: IntArray
-    n_min: int                  # minimum odpytanych drzew (min_votes albo default_min_votes)
+    rule: GleeRule
 
     def __init__(self, pi: float = 0.99, min_votes: int | None = None, fpc: bool = True,
                  one_sided: bool = True, name: str | None = None,
@@ -130,25 +157,21 @@ class Glee(SequentialPruning):
 
     def _fit(self, data: FitData) -> None:
         super()._fit(data)
-        self.n_min = (self.min_votes if self.min_votes is not None
-                      else default_min_votes(self.alpha, self.interval))
-        self.threshold = glee_table(self.T, self.alpha, 1, self.fpc, self.one_sided,
-                                    self.interval)
+        self.rule = GleeRule.build(self.T, self.pi, self.min_votes, self.interval, self.fpc,
+                                   self.one_sided)
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
-        stop = stop_top(votes, self.threshold, 2)
-        if self.n_min > 1:
-            stop &= votes.sum(axis=1) >= self.n_min
-        return stop
+        return self.rule.stop(votes)
 
     def _stop_one(self, votes: IntArray) -> bool:
-        return bool(votes.sum() >= self.n_min) and stop_top_one(votes, self.threshold, 2)
+        return self.rule.stop_one(votes)
 
     # --- voting="soft": "głosy" to sumy prawdopodobieństw klas (n, l), więc predict_batch
     # (argmax) i predict_proba_batch (podział przez n_used) z SequentialPruning działają bez zmian
 
     def _soft_stop(self, S1: FloatArray, S2: FloatArray, n: int) -> BoolArray:
-        return soft_stop(S1, S2, n, self.T, self.alpha, self.n_min, self.fpc, self.one_sided)
+        return soft_stop(S1, S2, n, self.T, self.alpha, self.rule.n_min, self.fpc,
+                         self.one_sided)
 
     def _votes_batch(self, X: Features) -> tuple[FloatArray, IntArray]:
         if self.voting == "hard":

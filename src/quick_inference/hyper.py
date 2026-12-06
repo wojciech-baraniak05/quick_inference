@@ -2,7 +2,7 @@
 (Soto, Suárez, Martínez-Muñoz, "An urn model for majority voting in classification
 ensembles", NIPS 2016). Opis: docs/metody/Metoda HYPER.md, kod: docs/kod/methods/hyper.md."""
 from itertools import permutations
-from typing import Literal, get_args
+from typing import ClassVar, Literal, get_args
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -297,6 +297,113 @@ def stop_hyper_subsets(votes: IntArray, threshold: IntArray, keys: IntArray,
     return top_v >= threshold[(table, c, *rest.T)]
 
 
+class Urn:
+    """Rodzaj a priori HYPER (strategia): jak z głosów kalibracji powstaje a priori, jak
+    wygląda jednostajne a priori w tym samym formacie, jaka tablica progów z niego wynika
+    i jak głosy wskazują komórkę tablicy. Podklasy: FullUrn, TopKUrn, SubsetUrn."""
+
+    kind: ClassVar[str]
+
+    def __init__(self, T: int, l: int, k: int) -> None:
+        self.T, self.l, self.k = T, l, k
+
+    def prior(self, votes: IntArray, smooth: int, smooth_mode: SmoothMode,
+              balance: PriorBalance) -> FloatArray:
+        raise NotImplementedError
+
+    def uniform(self) -> FloatArray:
+        raise NotImplementedError
+
+    def table(self, prior: FloatArray, pi: float) -> IntArray:
+        raise NotImplementedError
+
+    def stop(self, votes: IntArray, threshold: IntArray) -> BoolArray:
+        raise NotImplementedError
+
+    def stop_one(self, votes: IntArray, threshold: IntArray) -> bool:
+        raise NotImplementedError
+
+
+class FullUrn(Urn):
+    """multiclass="full": urna wszystkich l klas (k = l)."""
+
+    kind = "full"
+
+    def prior(self, votes: IntArray, smooth: int, smooth_mode: SmoothMode,
+              balance: PriorBalance) -> FloatArray:
+        return prior_from_votes(votes, self.T, smooth, smooth_mode, balance)
+
+    def uniform(self) -> FloatArray:
+        return uniform_prior(self.T, self.l)
+
+    def table(self, prior: FloatArray, pi: float) -> IntArray:
+        return hyper_table(prior, pi)
+
+    def stop(self, votes: IntArray, threshold: IntArray) -> BoolArray:
+        return stop_hyper(votes, threshold)
+
+    def stop_one(self, votes: IntArray, threshold: IntArray) -> bool:
+        c = int(votes.argmax())
+        return bool(votes[c] >= threshold[(c, *np.delete(votes, c))])
+
+
+class TopKUrn(Urn):
+    """multiclass=k, rivals="anonymous": lider i k - 1 anonimowych rywali, a priori osobno
+    dla każdej klasy lidera."""
+
+    kind = "anonymous"
+
+    def prior(self, votes: IntArray, smooth: int, smooth_mode: SmoothMode,
+              balance: PriorBalance) -> FloatArray:
+        return topk_prior(votes, self.T, self.k, smooth, smooth_mode, balance)
+
+    def uniform(self) -> FloatArray:
+        return uniform_prior(self.T, self.l, self.k)
+
+    def table(self, prior: FloatArray, pi: float) -> IntArray:
+        return topk_table(prior, pi)
+
+    def stop(self, votes: IntArray, threshold: IntArray) -> BoolArray:
+        return stop_hyper_top(votes, threshold, self.k)
+
+    def stop_one(self, votes: IntArray, threshold: IntArray) -> bool:
+        c = int(votes.argmax())
+        rivals = np.sort(votes)[::-1][1:self.k]
+        return bool(votes[c] >= threshold[(c, *rivals)])
+
+
+class SubsetUrn(Urn):
+    """multiclass=k, rivals="identified": osobne a priori dla każdego podzbioru k klas
+    z danych kalibracji; prior() ustala też te podzbiory (subsets) i ich klucze (keys)."""
+
+    kind = "identified"
+    subsets: IntArray           # podzbiory klas kolejnych tablic (m, k)
+    keys: IntArray              # ich klucze subset_keys, rosnąco
+
+    def prior(self, votes: IntArray, smooth: int, smooth_mode: SmoothMode,
+              balance: PriorBalance) -> FloatArray:
+        self.subsets, priors = subset_priors(votes, self.T, self.k, smooth, smooth_mode,
+                                             balance)
+        self.keys = subset_keys(self.subsets, self.l)
+        return priors
+
+    def uniform(self) -> FloatArray:
+        return uniform_prior(self.T, self.k)        # to samo dla każdego podzbioru
+
+    def table(self, prior: FloatArray, pi: float) -> IntArray:
+        return subset_tables(prior, pi, self.T, self.k)
+
+    def stop(self, votes: IntArray, threshold: IntArray) -> BoolArray:
+        return stop_hyper_subsets(votes, threshold, self.keys, self.k)
+
+    def stop_one(self, votes: IntArray, threshold: IntArray) -> bool:
+        return bool(self.stop(votes[None, :], threshold)[0])
+
+
+# rywale przy multiclass = k -> rodzaj urny
+URNS: dict[Rivals, type[Urn]] = {"anonymous": TopKUrn, "identified": SubsetUrn}
+
+
 class Hyper(SequentialPruning):
     """Instance-based pruning z a priori rozkładu głosów szacowanym z głosów out-of-bag
     (calib="val": z głosów na zbiorze walidacyjnym).
@@ -309,8 +416,7 @@ class Hyper(SequentialPruning):
     prior: FloatArray
     threshold: IntArray
     k: int                      # liczba klas tablicy (l dla multiclass="full")
-    subsets: IntArray           # rivals="identified": podzbiory klas kolejnych tablic (m, k)
-    keys: IntArray              # ich klucze subset_keys, rosnąco
+    urn: Urn                    # rodzaj a priori i tablicy (multiclass, rivals)
 
     def __init__(self, pi: float = 0.99, n_prior: int | None = 20000, smooth: int = 5,
                  name: str | None = None, order: Order = "fixed", seed: int | None = None,
@@ -340,11 +446,6 @@ class Hyper(SequentialPruning):
         return self._suffix("multiclass", "rivals", "smooth_mode", "prior_balance", "calib",
                             "order")
 
-    @property
-    def _mode(self) -> Literal["full", "anonymous", "identified"]:
-        """Rodzaj a priori i tablicy: pełna urna, top-k z anonimowymi rywalami, podzbiory."""
-        return "full" if self.multiclass == "full" else self.rivals
-
     def _adjust_prior(self, prior: FloatArray) -> FloatArray:
         """A priori użyte do tablicy progów; podklasa może zmienić oszacowanie z głosów."""
         return prior
@@ -358,43 +459,18 @@ class Hyper(SequentialPruning):
             raise ValueError(f"{self.name}: T={self.T}, {what}={self.k} gives too many states "
                              f"((T+1)^({what}-1) > {MAX_CELLS}); reduce n_trees or set a "
                              f"smaller multiclass (e.g. 2)")
+        urn_type = FullUrn if self.multiclass == "full" else URNS[self.rivals]
+        self.urn = urn_type(self.T, self.l, self.k)
         votes = calibration_votes(self.rf, self.calib, data, self.n_prior, self.name)
-        args = (self.smooth, self.smooth_mode, self.prior_balance)
-        mode = self._mode
-        if mode == "full":
-            prior = prior_from_votes(votes, self.T, *args)
-        elif mode == "anonymous":
-            prior = topk_prior(votes, self.T, self.k, *args)
-        else:
-            self.subsets, prior = subset_priors(votes, self.T, self.k, *args)
-            self.keys = subset_keys(self.subsets, self.l)
-        self.prior = self._adjust_prior(prior)
-
-        def table() -> IntArray:
-            if mode == "full":
-                return hyper_table(self.prior, self.pi)
-            if mode == "anonymous":
-                return topk_table(self.prior, self.pi)
-            return subset_tables(self.prior, self.pi, self.T, self.k)
+        self.prior = self._adjust_prior(
+            self.urn.prior(votes, self.smooth, self.smooth_mode, self.prior_balance))
         # tablica zależy tylko od rodzaju, a priori i pi: warianty o tym samym a priori (np. OWN
         # z glee i bez) dzielą jedną tablicę tego lasu
-        key = ("hyper_table", mode, self.pi, self.T, self.k, *array_key(self.prior))
-        self.threshold = forest_memo(self.rf, key, table)
+        key = ("hyper_table", self.urn.kind, self.pi, self.T, self.k, *array_key(self.prior))
+        self.threshold = forest_memo(self.rf, key, lambda: self.urn.table(self.prior, self.pi))
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
-        mode = self._mode
-        if mode == "anonymous":
-            return stop_hyper_top(votes, self.threshold, self.k)
-        if mode == "identified":
-            return stop_hyper_subsets(votes, self.threshold, self.keys, self.k)
-        return stop_hyper(votes, self.threshold)
+        return self.urn.stop(votes, self.threshold)
 
     def _stop_one(self, votes: IntArray) -> bool:
-        mode = self._mode
-        if mode == "identified":
-            return bool(stop_hyper_subsets(votes[None, :], self.threshold, self.keys, self.k)[0])
-        c = int(votes.argmax())
-        if mode == "anonymous":
-            rivals = np.sort(votes)[::-1][1:self.k]
-            return bool(votes[c] >= self.threshold[(c, *rivals)])
-        return bool(votes[c] >= self.threshold[(c, *np.delete(votes, c))])
+        return self.urn.stop_one(votes, self.threshold)

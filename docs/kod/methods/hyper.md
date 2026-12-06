@@ -174,8 +174,43 @@ Stop, gdy `top >= threshold[(c, *rest.T)]` (wsadowo, przez [[#_leader]]).
 ### subset_keys / stop_hyper_subsets
 Klucz podzbioru = indeksy klas jako cyfry w systemie o podstawie `l` (rosnące dla podzbiorów
 posortowanych leksykograficznie). Odczyt: pierwsza `k` próbki → klucz → `np.searchsorted`
-w `Hyper.keys` (brak → tablica jednostajna), dalej jak [[#stop_hyper]] na głosach tych `k`
+w `SubsetUrn.keys` (brak → tablica jednostajna), dalej jak [[#stop_hyper]] na głosach tych `k`
 klas w kolejności klas.
+
+## Rodzaje urny
+Strategia wybierana w [[#Hyper._fit]] z `multiclass` i `rivals`; zastępuje dawne rozgałęzienia
+`if mode == …` w pięciu miejscach (`Hyper._fit` dwa razy, `_stop_batch`, `_stop_one`,
+`Own._adjust_prior`). Nowy kształt a priori to nowa podklasa, bez zmian w `Hyper`.
+
+### Urn
+Klasa bazowa: `Urn(T, l, k)`, atrybut klasy `kind` (rodzaj w kluczu [[memo#forest_memo]]
+tablicy) i metody:
+
+| metoda | zwraca |
+|---|---|
+| `prior(votes, smooth, smooth_mode, balance)` | a priori z głosów kalibracji |
+| `uniform()` | jednostajne a priori w tym samym formacie (dla [[own#Own._adjust_prior]]) |
+| `table(prior, pi)` | tablica progów |
+| `stop(votes, threshold)` | maska stopu `(n,)` |
+| `stop_one(votes, threshold)` | stop jednej próbki (`bool`) |
+
+### FullUrn
+`multiclass="full"` (`kind="full"`, `k = l`): [[#prior_from_votes]], `uniform_prior(T, l)`,
+[[#hyper_table]], [[#stop_hyper]]; `stop_one` liczy lidera przez `argmax` i `np.delete`.
+
+### TopKUrn
+`multiclass=k`, `rivals="anonymous"` (`kind="anonymous"`): [[#topk_prior]],
+`uniform_prior(T, l, k)` (osobno każda klasa lidera), [[#topk_table]], [[#stop_hyper_top]];
+`stop_one` sortuje głosy.
+
+### SubsetUrn
+`multiclass=k`, `rivals="identified"` (`kind="identified"`): [[#subset_priors]] — `prior()`
+zapisuje też w urnie `subsets` i ich klucze `keys` ([[#subset_keys / stop_hyper_subsets]]),
+jedyny stan zależny od trybu; `uniform_prior(T, k)` (to samo dla każdego podzbioru),
+[[#subset_tables]], [[#subset_keys / stop_hyper_subsets|stop_hyper_subsets]].
+
+### URNS
+`{"anonymous": TopKUrn, "identified": SubsetUrn}`: urna dla `rivals` przy `multiclass = k`.
 
 ## Hyper
 [[base#SequentialPruning]] z tablicą z a priori. Nazwa: `HYPER_pi{pi}` + `_top{k}` + `_id` +
@@ -204,17 +239,14 @@ a priori z jednostajnym); regułę GLEE sprawdza osobno w `_stop_batch` / `_stop
 3. `self.k` = `l` (`full`) albo `min(k, l)` ([[params#top_k]]); `(T+1)^(k-1) > MAX_CELLS` →
    `ValueError` z podpowiedzią „mniejsze `multiclass`”.
 4. Głosy: [[calib_data#val_votes]] albo [[calib_data#oob_votes]] (`n_prior` próbek).
-5. Według `_mode` (`full` / `anonymous` / `identified`):
-   `prior = _adjust_prior(…)` z [[#prior_from_votes]] / [[#topk_prior]] /
-   [[#subset_priors]] (ten ustawia też `subsets` i `keys`), potem
-   `threshold` z [[#hyper_table]] / [[#topk_table]] / [[#subset_tables]].
-   Tablica jest liczona raz na las ([[memo#forest_memo]], klucz: rodzaj, `pi`, `T`, `k`
+5. `urn` = [[#FullUrn]] (`multiclass="full"`) albo `URNS[rivals]` ([[#TopKUrn]],
+   [[#SubsetUrn]]); `prior = _adjust_prior(urn.prior(…))`, `threshold = urn.table(prior, pi)`.
+   Tablica jest liczona raz na las ([[memo#forest_memo]], klucz: `urn.kind`, `pi`, `T`, `k`
    i [[memo#array_key]] a priori), więc warianty o tym samym a priori (np. [[own#Own]]
    z `glee` i bez) dzielą jedną tablicę (tylko do odczytu).
 
 ### Hyper._stop_batch / _stop_one
-[[#stop_hyper]], [[#stop_hyper_top]] albo [[#stop_hyper_subsets]]; wersja skalarna liczy
-lidera przez `argmax` i `np.delete` (`full`) albo sortuje głosy (`anonymous`).
+`urn.stop(votes, threshold)` / `urn.stop_one(votes, threshold)` ([[#Rodzaje urny]]).
 
 ## Szczegóły implementacji
 

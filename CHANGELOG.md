@@ -44,6 +44,15 @@ votes and probabilities are bit-identical to the previous code.
   `validation.val_predictions` → `calib_data.val_calibration_set`;
   `votes_from_predictions` moved from `margin.py`. Docs: `oob` and `validation` notes merged
   into `calib_data`.
+- **HYPER urn strategies.** The prior shape (`multiclass`, `rivals`) is an `Urn` object
+  (`FullUrn`, `TopKUrn`, `SubsetUrn` in `hyper.py`) with `prior`, `uniform`, `table`, `stop`
+  and `stop_one`, replacing the `_mode` if-chains in `Hyper._fit`, `_stop_batch`, `_stop_one`
+  and `Own._adjust_prior`. `subsets` and `keys` moved from `Hyper` to `SubsetUrn`
+  (`method.urn.subsets`).
+- **One GLEE stop rule.** `GleeRule(threshold, n_min)` in `glee.py` (`build`, `stop`,
+  `stop_one`) is used by `Glee` and by `Own(glee=True)`, which re-implemented it.
+  `Glee.threshold` / `Glee.n_min` are now `Glee.rule.threshold` / `.n_min`;
+  `Own.glee_threshold` / `glee_n_min` became `Own.glee_rule`.
 - **Registry.** `method_type` looks the exact class up in one dict instead of looping over
   `METHOD_TYPES` with a `SklearnRF` special case.
 

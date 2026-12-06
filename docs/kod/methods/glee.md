@@ -81,6 +81,24 @@ odpytanych drzew, `S2 (m, l, l)` — sumy iloczynów `p pᵀ`.
 
 Tablica progów nie wchodzi w grę (stan jest ciągły), więc reguła jest liczona po każdym drzewie.
 
+## GleeRule
+```python
+@dataclass(frozen=True)
+class GleeRule:
+    threshold: IntArray     # glee_table z min_votes = 1
+    n_min: int              # min_votes albo default_min_votes
+    @classmethod
+    def build(cls, T, pi, min_votes=None, interval="wald", fpc=True, one_sided=True)
+    def stop(self, votes) -> BoolArray
+    def stop_one(self, votes) -> bool
+```
+Reguła stopu GLEE wspólna dla [[#Glee]] i [[own#Own]] (`glee=True`), żeby obie kopie nie
+mogły się rozjechać. `build`: `alpha` z [[#alpha_from_pi]], `n_min = min_votes` albo
+[[#default_min_votes]], `threshold = glee_table(T, alpha, 1, fpc, one_sided, interval)`.
+`stop`: [[base#stop_top]] z `k = 2` (przedział patrzy tylko na lidera i drugą klasę) i suma
+głosów (wszystkie odpytane drzewa, jak w artykule) `>= n_min`; `stop_one` analogicznie
+([[base#stop_top_one]]).
+
 ## Glee
 [[base#SequentialPruning]]; nazwa `GLEE_pi{pi}` + `_cp` dla `interval="exact"` + `_soft` dla
 `voting="soft"` + przyrostek kolejności (domyślnie `_rand`).
@@ -95,13 +113,12 @@ Glee(pi=0.99, min_votes=None, fpc=True, one_sided=True, name=None, order="random
 głosów). `seed=0` → powtarzalne wyniki przy kolejności losowej.
 
 ### Glee._fit
-`super()._fit(data)`, `n_min = min_votes` (albo [[#default_min_votes]]) i
-`threshold = glee_table(T, alpha, 1, …)`. Nie potrzebuje danych — tylko liczby drzew.
+`super()._fit(data)`, `rule = GleeRule.build(T, pi, min_votes, interval, fpc, one_sided)`
+([[#GleeRule]]). Nie potrzebuje danych — tylko liczby drzew.
 
 ### Glee._stop_batch / _stop_one
-[[base#stop_top]] / [[base#stop_top_one]] z `k = 2` — przedział patrzy tylko na lidera i drugą
-klasę; do tego suma głosów (wszystkie odpytane drzewa, jak w artykule) `>= n_min`.
-Tylko `voting="hard"`.
+`rule.stop` / `rule.stop_one` ([[#GleeRule]]). Tylko `voting="hard"`; `voting="soft"` bierze
+z reguły tylko `n_min` ([[#soft_stop]]).
 
 ### Glee._votes_batch / _votes_one
 `voting="hard"`: kod z [[base#SequentialPruning]] (`super()`). `voting="soft"`: ta sama pętla
@@ -172,7 +189,7 @@ liczby klas ani od danych.
   (`default_min_votes`, rozdz. II-C, dobrana tam symulacją): 15, 30 i 45 dla `alpha` = 1e-2,
   1e-3 i 1e-4; dla pośrednich `alpha` brana jest wartość ostrzejsza (`pi = 0,98` daje 15).
   `Glee` liczy tablicę z `min_votes = 1` i sprawdza minimum osobno na sumie głosów
-  (`n_min`); w samej `glee_table` parametr dotyczy `t_1 + t_2`.
+  (`GleeRule.n_min`); w samej `glee_table` parametr dotyczy `t_1 + t_2`.
 - Dlaczego minimum tak często decyduje: przy jednomyślnych głosach (`p^ = 1`) przedział
   Walda ma szerokość 0, więc każda jednomyślna próbka staje dokładnie na `min_votes`.
   W `classification_all.parquet` (`pi = 0,98`) na łatwych zbiorach binarnych 70–100% próbek
