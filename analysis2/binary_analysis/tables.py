@@ -1,19 +1,19 @@
-"""Tabele wyników: każda funkcja dostaje metryki przebiegów (data.run_metrics) albo wcześniejszą
-tabelę i zwraca jedną tabelę do zapisu.
+"""Tabele wyników: każda funkcja dostaje metryki przebiegów (data.run_metrics), czasy
+(data.speed) albo wcześniejszą tabelę i zwraca jedną tabelę do zapisu. Jednostką porównania
+jest metoda (wybrany wariant, data.METHODS) z pełnym lasem jako odniesieniem.
 
 - krok 0: kompletność i kontrole poprawności, T1 zbiory,
-- widok C: każdy wariant na każdej komórce (średnie po przebiegach z przedziałami),
-- widok A: wariant rodziny wybrany na pozostałych foldach seeda (leave-one-fold-out),
-- widok B: stały budżet (najlepsze WR przy danej stracie, strata przy danym WR),
-- krok 3: Friedman i CD, Wilcoxon OWN vs rodzina, Nadeau-Bengio w obrębie zbioru, W/T/L,
-- krok 4: warianty uśrednione po zbiorach, zalecane warianty, cel pi a zgodność.
+- T2: każda metoda na każdej komórce (średnie po przebiegach z przedziałami),
+- krok 3: Friedman i CD, Wilcoxon PROPOSED vs metoda, Nadeau-Bengio w obrębie zbioru, W/T/L,
+- krok 4: metody uśrednione po zbiorach, cel pi a zgodność,
+- T6: przyspieszenie predykcji względem pełnego lasu (plik celu CZAS).
 Testy między zbiorami biorą tylko las domyślny (class_weight = "none")."""
 import numpy as np
 import pandas as pd
 from scipy import stats
 
 from analysis2.binary_analysis import stats as st
-from analysis2.binary_analysis.data import CELL, FAMILY_ORDER, FOREST, FULL, PROPOSED, SKLEARN
+from analysis2.binary_analysis.data import CELL, FOREST, FULL, METHODS, PROPOSED, SKLEARN
 
 SUBSETS = ["synthetic", "real", "all"]
 # metryka testu -> większa lepsza? (pełny las bierze udział w rangach WR i ΔAcc, w Dis nie:
@@ -58,13 +58,12 @@ def sanity_checks(m: pd.DataFrame) -> pd.DataFrame:
 
 
 def totals(m: pd.DataFrame, counts: pd.DataFrame) -> pd.DataFrame:
-    v = m[m["family"].notna()]
+    v = m[m["method"] != FULL]
     return pd.DataFrame({"value": {
         "datasets": m["dataset"].nunique(),
         "cells (dataset x class_weight)": len(m[CELL].drop_duplicates()),
-        "families": v["family"].nunique(),
-        "variants": v["method"].nunique(),
-        "configurations (variant x cell)": len(v[["method", *CELL]].drop_duplicates()),
+        "methods (without full_voting)": v["method"].nunique(),
+        "configurations (method x cell)": len(v[["method", *CELL]].drop_duplicates()),
         "runs per configuration": int(counts["expected"].max()),
         "missing runs": int(counts["missing"].sum()),
         "forests": len(m[FOREST].drop_duplicates()),
@@ -81,7 +80,7 @@ def datasets_t1(ds: pd.DataFrame, m: pd.DataFrame) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------------------------------
-# widoki C, A, B
+# T2
 # ------------------------------------------------------------------------------------------
 def summarize(runs: pd.DataFrame, alpha: float) -> dict:
     """Średnie po przebiegach z przedziałem 1 - alpha: Nadeau-Bengio dla metryk
@@ -98,88 +97,11 @@ def summarize(runs: pd.DataFrame, alpha: float) -> dict:
     return out
 
 
-def view_c(m: pd.DataFrame, alpha: float) -> pd.DataFrame:
-    """Widok C: wiersz na (wariant, komórka) ze średnimi po 25 przebiegach."""
-    variants = m[m["family"].notna()]
-    keys = ["family", "method", "param_name", "param_value", "is_default", "pi", "type", *CELL]
+def main_table(m: pd.DataFrame, alpha: float) -> pd.DataFrame:
+    """T2: wiersz na (metoda, komórka) ze średnimi po 25 przebiegach, z pełnym lasem."""
+    keys = ["method", "family", "pi", "type", *CELL]
     return pd.DataFrame([{**dict(zip(keys, key)), **summarize(runs, alpha)}
-                         for key, runs in variants.groupby(keys, dropna=False, sort=False)])
-
-
-def choose(runs: pd.DataFrame, target: float) -> tuple[str, str]:
-    """Wariant o największym wr przy agree >= target, licząc oba na zsumowanych próbkach
-    podanych przebiegów. Remis: większa zgodność, potem wariant domyślny. Gdy żaden nie
-    spełnia warunku: największa zgodność, status "unreached"."""
-    s = runs.groupby("method").agg(n=("n", "sum"), agree=("n_agree", "sum"),
-                                   trees=("trees_sum", "sum"), T=("T", "first"),
-                                   is_default=("is_default", "first"))
-    s["agree"] /= s["n"]
-    s["wr"] = 1 - s["trees"] / (s["T"] * s["n"])
-    s = s.reset_index()
-    feasible = s[s["agree"] >= target]
-    if len(feasible):
-        best = feasible.sort_values(["wr", "agree", "is_default", "method"],
-                                    ascending=[False, False, False, True])
-        return best["method"].iloc[0], "reached"
-    return s.sort_values(["agree", "wr"], ascending=False)["method"].iloc[0], "unreached"
-
-
-def view_a(m: pd.DataFrame, target: float) -> pd.DataFrame:
-    """Widok A: dla każdej (rodzina, komórka, seed, fold f) wariant wybrany na pozostałych
-    foldach seeda i jego metryki na foldzie f."""
-    rows = []
-    for _, seed_runs in m[m["family"].notna()].groupby(["family", *CELL, "seed"], sort=False):
-        for fold in sorted(seed_runs["fold"].unique()):
-            selected, status = choose(seed_runs[seed_runs["fold"] != fold], target)
-            test = seed_runs[(seed_runs["fold"] == fold) & (seed_runs["method"] == selected)]
-            rows.append(test.iloc[0].to_dict() | {"selected": selected, "status": status})
-    columns = ["family", *CELL, "type", "seed", "fold", "selected", "status", "acc", "acc_full",
-               "d_acc", "bal_acc", "d_bal_acc", "mcc", "d_mcc", "agree", "dis", "wr",
-               "test_train_ratio"]
-    return pd.DataFrame(rows)[columns]
-
-
-def with_full_forest(tuned: pd.DataFrame, m: pd.DataFrame) -> pd.DataFrame:
-    """Przebiegi widoku A z dopisanym pełnym lasem jako rodziną odniesienia."""
-    full = m[(m["method"] == FULL) & (m["train_set"] == "train")]
-    full = full.assign(family=FULL, selected=FULL, status="reference")
-    return pd.concat([tuned, full[tuned.columns]], ignore_index=True)
-
-
-def tuned_summary(runs: pd.DataFrame, alpha: float) -> pd.DataFrame:
-    """T2: średnie widoku A po przebiegach na (rodzina, komórka) i wariant wybierany
-    najczęściej."""
-    return pd.DataFrame([
-        {"family": family, "dataset": dataset, "class_weight": cw, "type": g["type"].iloc[0],
-         **summarize(g, alpha), "share_reached": (g["status"] != "unreached").mean(),
-         "most_selected": g["selected"].mode().iloc[0]}
-        for (family, dataset, cw), g in runs.groupby(["family", *CELL], sort=False)])
-
-
-def view_b(c: pd.DataFrame) -> pd.DataFrame:
-    """Widok B ze średnich widoku C. Rodzina zawsze może nie zatrzymywać się wcześnie, więc
-    do jej punktów dochodzi pełny las (wr = 0, d_acc = 0, agree = 1).
-    - wr_at_agree_<a>, wr_at_loss_<l>pp: największe wr przy zgodności >= a / stracie <= l,
-    - d_acc_at_wr_<w>, dis_at_wr_<w>: najlepsze wśród wariantów z wr >= w (bez interpolacji:
-      fronty mają 2-4 punkty, a interpolacja dawałaby warianty, których nie ma)."""
-    full = {"method": FULL, "wr_mean": 0.0, "d_acc_mean": 0.0, "agree_mean": 1.0}
-    rows = []
-    for (family, dataset, cw, kind), pts in c.groupby(["family", *CELL, "type"], sort=False):
-        pts = pd.concat([pts, pd.DataFrame([full])], ignore_index=True)
-        row = {"family": family, "dataset": dataset, "class_weight": cw, "type": kind}
-        budgets = {"agree_0.98": pts["agree_mean"] >= 0.98,
-                   "agree_0.99": pts["agree_mean"] >= 0.99,
-                   "loss_0.5pp": pts["d_acc_mean"] >= -0.005,
-                   "loss_1pp": pts["d_acc_mean"] >= -0.01}
-        for name, ok in budgets.items():
-            best = pts[ok].sort_values("wr_mean").iloc[-1]
-            row[f"wr_at_{name}"], row[f"variant_at_{name}"] = best["wr_mean"], best["method"]
-        for w in [0.5, 0.75]:
-            ok = pts[pts["wr_mean"] >= w]
-            row[f"d_acc_at_wr_{w:g}"] = ok["d_acc_mean"].max() if len(ok) else np.nan
-            row[f"dis_at_wr_{w:g}"] = 1 - ok["agree_mean"].max() if len(ok) else np.nan
-        rows.append(row)
-    return pd.DataFrame(rows)
+                         for key, runs in m.groupby(keys, dropna=False, sort=False)])
 
 
 # ------------------------------------------------------------------------------------------
@@ -193,8 +115,8 @@ def rank_tests(summary: pd.DataFrame, alpha: float) -> tuple[pd.DataFrame, pd.Da
         for metric, higher_better in TEST_METRICS.items():
             data = default_forest(summary, subset)
             if metric == "dis":
-                data = data[data["family"] != FULL]
-            table = data.pivot(index="dataset", columns="family", values=f"{metric}_mean")
+                data = data[data["method"] != FULL]
+            table = data.pivot(index="dataset", columns="method", values=f"{metric}_mean")
             N, k = table.shape
             chi2, p = stats.friedmanchisquare(*[table[col] for col in table])
             cd = st.critical_difference(k, N, alpha)
@@ -207,13 +129,13 @@ def rank_tests(summary: pd.DataFrame, alpha: float) -> tuple[pd.DataFrame, pd.Da
 
 
 def wilcoxon_vs_proposed(summary: pd.DataFrame, alpha: float) -> pd.DataFrame:
-    """Wilcoxon OWN vs każda rodzina po zbiorach, Holm w obrębie (podzbiór, metryka); efekt:
-    średnia różnica OWN - rodzina z przedziałem t i korelacja rangowo-dwuseryjna.
+    """Wilcoxon PROPOSED vs każda metoda po zbiorach, Holm w obrębie (podzbiór, metryka);
+    efekt: średnia różnica PROPOSED - metoda z przedziałem t i korelacja rangowo-dwuseryjna.
     min_possible_p = 2 / 2^N: przy małym N test nie może być istotny po Holmie."""
     rows = []
     for subset in SUBSETS:
         for metric in TEST_METRICS:
-            table = default_forest(summary, subset).pivot(index="dataset", columns="family",
+            table = default_forest(summary, subset).pivot(index="dataset", columns="method",
                                                           values=f"{metric}_mean")
             part = []
             for other in table.columns.drop(PROPOSED):
@@ -231,15 +153,15 @@ def wilcoxon_vs_proposed(summary: pd.DataFrame, alpha: float) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
-def within_dataset(runs: pd.DataFrame, alpha: float) -> pd.DataFrame:
-    """OWN - rodzina na każdej komórce, pary = te same (seed, fold), test t Nadeau-Bengio,
-    Holm po komórkach w obrębie (rodzina, metryka). Werdykt z perspektywy OWN: win / loss,
-    gdy przedział różnicy nie zawiera 0, inaczej tie."""
+def within_dataset(m: pd.DataFrame, alpha: float) -> pd.DataFrame:
+    """PROPOSED - metoda na każdej komórce, pary = te same (seed, fold), test t
+    Nadeau-Bengio, Holm po komórkach w obrębie (metoda, metryka). Werdykt z perspektywy
+    PROPOSED: win / loss, gdy przedział różnicy nie zawiera 0, inaczej tie."""
     key = [*CELL, "seed", "fold"]
-    own = runs[runs["family"] == PROPOSED].set_index(key)
+    own = m[m["method"] == PROPOSED].set_index(key)
     rows = []
-    for other in [f for f in [*FAMILY_ORDER, FULL] if f != PROPOSED]:
-        theirs = runs[runs["family"] == other].set_index(key)
+    for other in [x for x in [*METHODS, FULL] if x != PROPOSED]:
+        theirs = m[m["method"] == other].set_index(key)
         for metric, higher_better in TEST_METRICS.items():
             diff = own[metric] - theirs[metric]
             for (dataset, cw), d in diff.groupby(level=CELL):
@@ -257,7 +179,7 @@ def within_dataset(runs: pd.DataFrame, alpha: float) -> pd.DataFrame:
 
 
 def win_tie_loss(within: pd.DataFrame) -> pd.DataFrame:
-    """Liczba zbiorów (las domyślny), na których OWN wygrywa / remisuje / przegrywa."""
+    """Liczba zbiorów (las domyślny), na których PROPOSED wygrywa / remisuje / przegrywa."""
     parts = []
     for subset in SUBSETS:
         data = default_forest(within, subset)
@@ -268,13 +190,13 @@ def win_tie_loss(within: pd.DataFrame) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------------------------------
-# krok 4: parametry
+# krok 4: metody uśrednione po zbiorach
 # ------------------------------------------------------------------------------------------
-def sensitivity(c: pd.DataFrame, target: float, loss: float) -> pd.DataFrame:
-    """Każdy wariant uśredniony po zbiorach (las domyślny) i odsetek zbiorów, na których
+def sensitivity(t2: pd.DataFrame, target: float, loss: float) -> pd.DataFrame:
+    """Każda metoda uśredniona po zbiorach (las domyślny) i odsetek zbiorów, na których
     spełnia agree >= target oraz d_acc >= -loss."""
-    keys = ["family", "method", "param_name", "param_value", "is_default", "pi"]
-    g = default_forest(c).groupby(keys, dropna=False, sort=False)
+    g = default_forest(t2[t2["method"] != FULL]).groupby(["method", "family", "pi"],
+                                                          dropna=False, sort=False)
     out = g[["wr_mean", "d_acc_mean", "agree_mean"]].mean()
     out["n_datasets"] = g.size()
     out["share_agree_ok"] = g["agree_mean"].apply(lambda s: (s >= target).mean())
@@ -283,31 +205,46 @@ def sensitivity(c: pd.DataFrame, target: float, loss: float) -> pd.DataFrame:
     return out.reset_index()
 
 
-def recommended(tuned: pd.DataFrame, c: pd.DataFrame, target: float) -> pd.DataFrame:
-    """T5: na rodzinę wariant najczęściej wybierany w widoku A (las domyślny), jak często,
-    i zbiory, na których jego średnia zgodność < target."""
-    rows = []
-    for family, g in default_forest(tuned).groupby("family", sort=False):
-        share = g["selected"].value_counts(normalize=True)
-        means = default_forest(c[c["method"] == share.index[0]])
-        failing = means.loc[means["agree_mean"] < target, "dataset"]
-        rows.append({"family": family, "recommended": share.index[0],
-                     "share_selected": share.iloc[0], "variants_ever_selected": len(share),
-                     "wr_mean": means["wr_mean"].mean(), "d_acc_mean": means["d_acc_mean"].mean(),
-                     "agree_min": means["agree_mean"].min(),
-                     "datasets_failing": ", ".join(failing)})
-    return pd.DataFrame(rows)
-
-
-def pi_target(c: pd.DataFrame) -> pd.DataFrame:
+def pi_target(t2: pd.DataFrame) -> pd.DataFrame:
     """Cel pi a średnia zgodność na zbiorach (las domyślny); significantly_below: górna
     granica przedziału Nadeau-Bengio < pi."""
     rows = []
-    for (family, method, pi), d in default_forest(c[c["pi"].notna()]).groupby(
-            ["family", "method", "pi"], sort=False):
-        rows.append({"family": family, "method": method, "pi": pi,
+    for (method, pi), d in default_forest(t2[t2["pi"].notna()]).groupby(
+            ["method", "pi"], sort=False):
+        rows.append({"method": method, "pi": pi,
                      "agree_mean": d["agree_mean"].mean(), "agree_min": d["agree_mean"].min(),
                      "worst_dataset": d.loc[d["agree_mean"].idxmin(), "dataset"],
                      "below_pi": int((d["agree_mean"] < pi).sum()),
                      "significantly_below": int((d["agree_hi"] < pi).sum())})
     return pd.DataFrame(rows)
+
+
+# ------------------------------------------------------------------------------------------
+# T6: prędkość predykcji
+# ------------------------------------------------------------------------------------------
+def speed_summary(t: pd.DataFrame) -> pd.DataFrame:
+    """Wiersz na (scenariusz, metoda): przyspieszenie względem pełnego lasu po lasach
+    (średnia, mediana, kwartyle, IQR) i średni czas na próbkę."""
+    rows = []
+    for (mode, method), g in t.groupby(["mode", "method"], sort=False):
+        q1, median, q3 = g["speedup"].quantile([0.25, 0.5, 0.75])
+        rows.append({"mode": mode, "method": method, "n_forests": len(g),
+                     "speedup_mean": g["speedup"].mean(), "speedup_median": median,
+                     "speedup_q1": q1, "speedup_q3": q3, "speedup_iqr": q3 - q1,
+                     "us_per_sample_mean": g["us_per_sample"].mean()})
+    return sort_methods(pd.DataFrame(rows), ["mode"])
+
+
+def speed_per_dataset(t: pd.DataFrame) -> pd.DataFrame:
+    """Średnie przyspieszenie na (scenariusz, zbiór, metoda) po foldach."""
+    out = t.groupby(["mode", "dataset", "method"])["speedup"].agg(["mean", "count"])
+    out = out.rename(columns={"mean": "speedup_mean", "count": "n_folds"}).reset_index()
+    return sort_methods(out, ["mode", "dataset"])
+
+
+def sort_methods(table: pd.DataFrame, by: list[str]) -> pd.DataFrame:
+    """Sortowanie po kolumnach by, a w nich metody w kolejności METHODS, pełny las,
+    rf_sklearn."""
+    order = {m: i for i, m in enumerate([*METHODS, FULL, SKLEARN])}
+    return (table.assign(_order=table["method"].map(order))
+            .sort_values([*by, "_order"]).drop(columns="_order").reset_index(drop=True))
