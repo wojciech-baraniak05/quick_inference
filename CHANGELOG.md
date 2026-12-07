@@ -1,3 +1,15 @@
+# Changes: first timing config, real binary datasets (2026-12-07)
+
+- **New config `configs/time/binary/real.toml`.** The first config of the time target: the
+  11 real binary UCI datasets, 1 seed × 5 folds, `batch` and `online` (`n_online = 500`),
+  `n_repeats = 5`, `rf_sklearn` on, no validation set, forests as in the agreement target
+  (501 trees, depth 5). 16 method blocks at `pi = 0.98`, all with tree order `fixed` and
+  out-of-bag calibration: `full_voting`, `IB_pi98`, `HYPER_pi98`, `HYPER_pi98_bal`,
+  `OWN_lam{0.25,0.5,0.75}_pi98`, `GLEE_pi98`, `MARGIN_k{-1,0,1,2}` and
+  `MARGINWC_k{-1,0,1,2}_norm`. Results go to `data/results/time/binary_real.parquet`; run
+  it in one session without `--resume`. Docs: `configs/time/README.md`, `docs/Badania.md`,
+  `docs/Konfiguracja.md`.
+
 # Changes: `quick_inference` structural cleanup (2026-12-06)
 
 Behavior-preserving unless stated: for every method variant in `configs/agreement/*/all.toml`
