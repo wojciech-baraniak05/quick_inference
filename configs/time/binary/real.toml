@@ -1,0 +1,131 @@
+# Cel CZAS, klasyfikacja binarna: szybkość predykcji na rzeczywistych zbiorach z UCI
+# (real_data/binary, 11 zbiorów, docs/Zbiory danych.md). Zgodność i liczbę drzew dla wszystkich
+# wariantów liczy configs/agreement/binary/all.toml; tu tylko wąski zestaw wariantów przy
+# pi = 0.98, wszystkie w kolejności drzew "fixed" (bez "shuffled" i "random", także GLEE),
+# kalibracja tylko out-of-bag (bez val_size, jeden las na przebieg).
+#
+# Pomiar: oba scenariusze (batch i online, n_online pierwszych próbek testu), czas = mediana
+# z n_repeats = 5 uruchomień. Lasy jak w all.toml (501 drzew, głębokość 5), 1 seed x 5 foldów.
+# rf_sklearn (rf.predict, soft voting) daje speedup_vs_rf obok speedup_vs_full.
+#
+# Zasady sesji (docs/Badania.md): cały plik w jednej sesji, bez --resume i ze
+# skip_existing = false (czasy z różnych sesji nie są porównywalne), zasilanie sieciowe,
+# bez innego obciążenia komputera.
+# Uruchomienie z katalogu głównego:
+#   python -m benchmark configs/time/binary/real.toml
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = ["real_data/binary"]
+out_file = "results/time/binary_real.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch", "online"]
+seeds = [1]
+folds = 5
+val_size = 0                        # żaden wariant nie ma calib = "val": jeden las na przebieg
+n_online = 500
+n_repeats = 5                       # czas = mediana z 5 uruchomień
+skip_existing = false               # czasy tylko z jednej sesji
+
+sklearn_soft_voting = true          # rf_sklearn: speedup_vs_rf
+save_proba = false
+
+
+[forest]
+n_trees = 501
+max_depth = 5
+
+
+# -------------------------------------------------------------------------------------------
+# metody: 16 bloków (+ rf_sklearn)
+# -------------------------------------------------------------------------------------------
+# --- odniesienie -------------------------------------------------------------------------
+[[methods]]
+type = "full_voting"                # full_voting
+
+
+# --- IB pruning --------------------------------------------------------------------------
+[[methods]]
+type = "ib_pruning"                 # IB_pi98
+pi = 0.98
+
+
+# --- HYPER (out-of-bag): wpływ prior_balance ---------------------------------------------
+[[methods]]
+type = "hyper"                      # HYPER_pi98
+pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_bal
+pi = 0.98
+prior_balance = "balanced"
+
+
+# --- OWN (bez reguły GLEE): lam = 0.25 / 0.5 / 0.75 --------------------------------------
+[[methods]]
+type = "own"                        # OWN_lam0.25_pi98
+pi = 0.98
+lam = 0.25
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98
+pi = 0.98
+lam = 0.5
+
+[[methods]]
+type = "own"                        # OWN_lam0.75_pi98
+pi = 0.98
+lam = 0.75
+
+
+# --- GLEE (kolejność "fixed"; min_votes domyślne = 15 przy pi = 0.98) --------------------
+[[methods]]
+type = "glee"                       # GLEE_pi98
+pi = 0.98
+order = "fixed"
+
+
+# --- MARGIN (k zamiast pi) ---------------------------------------------------------------
+[[methods]]
+type = "margin"                     # MARGIN_k-1
+k = -1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k1
+k = 1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k2
+k = 2.0
+
+
+# --- MARGIN_WC z regułą normalną: te same k co MARGIN ------------------------------------
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k-1_norm
+rule = "normal"
+k = -1.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k0_norm
+rule = "normal"
+k = 0.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k1_norm
+rule = "normal"
+k = 1.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm
+rule = "normal"
+k = 2.0

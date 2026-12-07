@@ -19,7 +19,7 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | koszt przy tej samej zgodności | kilka bloków każdej metody z różnym `pi` (MARGIN: różnym `k`) |
 | wpływ wag klas lasu | `class_weight = ["none", "balanced"]` w `[forest.per_dataset.<zbiór>]`: dwa lasy na tym samym podziale, porównanie w parach (tabela `class_weight_variants` w [[report]]) |
 | wpływ parametrów metod, kolejności drzew, `pi` (zgodność, drzewa, jakość) | gotowe `configs/agreement/<zadanie>/all.toml` (protokół niżej): wszystkie warianty metod naraz |
-| czas | `configs/time/` — na razie pusty, protokół czasu do ustalenia |
+| czas | `configs/time/<zadanie>/` (protokół niżej); na razie `binary/real.toml` |
 
 `out_file` nie trzeba zmieniać przy nowym eksperymencie: ustawienia przebiegu są kolumnami
 pliku, więc przebiegi z innym `n_trees` (kolumna `T`), `max_depth` czy `val_size` dopisują się obok.
@@ -64,9 +64,15 @@ Badanie ma dwa cele z osobnymi configami
 - **Raport**: `python -m analysis.report` bez argumentów czyta trzy pliki
   `data/results/agreement/*.parquet` przebieg po przebiegu ([[report]]).
 
-**Czas** — `configs/time/`: na razie pusty. Zasady pomiaru zostają: jedna sesja dla całego
+**Czas** — `configs/time/<zadanie>/`. Zasady pomiaru: jedna sesja dla całego
 pliku, bez `--resume` i z `skip_existing = false` (czasy metod z różnych sesji nie są
 porównywalne), zasilanie sieciowe, bez innego obciążenia komputera, `n_repeats >= 3`.
+Pierwszy config, `configs/time/binary/real.toml`: 11 rzeczywistych zbiorów binarnych,
+1 seed × 5 foldów, `batch` i `online` (`n_online = 500`), `n_repeats = 5`, `rf_sklearn`,
+lasy jak w celu zgodności (501 drzew, głębokość 5). Metody przy `pi = 0.98`, kolejność
+`fixed`, kalibracja out-of-bag: `IB_pi98`, `HYPER_pi98` i `_bal`, `OWN_lam{0.25,0.5,0.75}_pi98`,
+`GLEE_pi98`, `MARGIN_k{-1,0,1,2}`, `MARGINWC_k{-1,0,1,2}_norm`. Wyniki
+`data/results/time/binary_real.parquet`.
 
 Oczekiwana moc: przy N = 16–19 zbiorach najmniejsze możliwe p Wilcoxona (2/2ᴺ) jest mniejsze
 od progu Holma także przy 65–73 porównaniach z kontrolą (0,05/73), więc test może odrzucić H0,
@@ -123,12 +129,12 @@ Przykład z `binary_check` / `hard_nonlinear` (501 drzew, `max_depth = 5`, `pi =
   jest aktywna; zysk bierze się z tego, że kolejne drzewa dostają coraz mniej próbek.
   Narzut wywołań i rzadkie trudne próbki (`trees_max = 501`) ograniczają przyspieszenie.
 
-Liczby w tabeli są sprzed `FastTree` ([[base#FastTree]]): wtedy każde `tree.predict`
+Liczby w tabeli są sprzed `FastTree` ([[trees#FastTree]]): wtedy każde `tree.predict`
 płaciło ok. 0,07–0,1 ms za walidację wejścia. Proporcje `speedup_vs_full` są podobne, ale
 `speedup_vs_rf` jest teraz wyraźnie wyższe — `rf.predict` dla jednej próbki kosztuje
 kilkanaście ms (walidacja + joblib), wielokrotnie więcej niż własna pętla po drzewach.
 Dlatego przyspieszenie podajemy względem obu odniesień. Od 2026-12-02 `rf_sklearn` liczy
-ten sam soft voting na `FastTree` ([[voting#SklearnRF]]), więc w nowych wynikach
+ten sam soft voting na `FastTree` ([[reference#SklearnRF]]), więc w nowych wynikach
 `speedup_vs_rf` nie zawiera już narzutu wywołania scikit-learn.
 
 ## Analiza interaktywna

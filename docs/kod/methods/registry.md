@@ -21,7 +21,7 @@ lasy są w benchmarku: [[methods|benchmark/methods]].
 
 | `type` | Klasa | Zadanie |
 |---|---|---|
-| `full_voting` | [[voting#FullVoting]] | klasyfikacja |
+| `full_voting` | [[reference#FullVoting]] | klasyfikacja |
 | `ib_pruning` | [[ib_pruning#IBPruning]] | klasyfikacja |
 | `hyper` | [[hyper#Hyper]] | klasyfikacja |
 | `glee` | [[glee#Glee]] | klasyfikacja |
@@ -29,8 +29,8 @@ lasy są w benchmarku: [[methods|benchmark/methods]].
 | `margin_pi` | [[margin#MarginPi]] | klasyfikacja |
 | `margin_wc` | [[margin#MarginWorstCase]] | klasyfikacja |
 | `own` | [[own#Own]] | klasyfikacja |
-| `full_averaging` | [[regression#FullAveraging]] | regresja |
-| `glee_reg` | [[regression#GleeRegression]] | regresja |
+| `full_averaging` | [[reference#FullAveraging]] | regresja |
+| `glee_reg` | [[glee_regression#GleeRegression]] | regresja |
 | `own_reg` | [[own_regression#OwnRegression]] | regresja |
 
 `rf_sklearn` **nie** jest w tabeli — w benchmarku włącza go `benchmark.sklearn_soft_voting`
@@ -52,7 +52,8 @@ def build_method(spec: MethodSpec) -> InferenceMethod
 def method_type(method) -> str
 ```
 Klucz typu metody: klucz `METHOD_TYPES` jej klasy, `"rf_sklearn"` dla `SklearnRF`
-/ `SklearnRFReg`, nazwa klasy dla klasy spoza rejestru. Kolumna `method_type` pliku wyników.
+/ `SklearnRFReg`, nazwa klasy dla klasy spoza rejestru (także dla podklasy klasy z rejestru:
+słownik `_TYPE_KEYS` patrzy na dokładny typ). Kolumna `method_type` pliku wyników.
 
 ## Szczegóły implementacji
 

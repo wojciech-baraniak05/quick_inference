@@ -196,7 +196,8 @@ i val):
 
 ## W kodzie
 
-- [[margin]] — `calibration_predictions`, `vote_margin`, `margin_stats`,
+- [[calib_data]] — `calibration_set`, `oob_calibration_set`, `votes_from_predictions`
+- [[margin]] — `vote_margin`, `margin_stats`,
   `n_trees_from_margin`, `margin_drop`, `rank_trees`, `agreement_curve`,
   `n_trees_for_agreement`, `trees_needed`, `n_trees_for_quantile`, `RankedVoting`,
   `MarginEarlyStop`, `MarginPi`, `MarginWorstCase`

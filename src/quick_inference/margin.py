@@ -3,16 +3,15 @@ Early-Stopping Approach for Random Forest Classifiers" (DSN-W 2025), oraz warian
 MarginPi (N* dobierane pod poziom zgodności pi zamiast wzoru z marginesu) i MarginWorstCase
 (N* z pesymistycznego marginesu: tyle drzew, żeby decyzja przetrwała dowolny podzbiór).
 Opis: docs/metody/Metoda MARGIN.md, kod: docs/kod/methods/margin.md."""
-from typing import Literal, Self, get_args
+from typing import ClassVar, Literal, Self, get_args
 
 import numpy as np
-from numpy.typing import ArrayLike
-from sklearn.ensemble import RandomForestClassifier
 
-from .base import (CALIBS, Calib, FixedVoting, FloatArray, IntArray, array_key, check_choice,
-                   check_pi, forest_memo, pi_tag)
-from .oob import oob_predictions, sample_rows
-from .validation import val_predictions
+from .base import FitData, FixedVoting
+from .calib_data import calibration_set, votes_from_predictions
+from .memo import array_key, forest_memo
+from .params import check_choice, check_pi, pi_tag
+from .types import CALIBS, CALIB_SUFFIX, Calib, FloatArray, IntArray, Suffix
 
 Ranking = Literal["mean_d_m", "accuracy", "none"]
 # reguła N* w MarginWorstCase: kwantyl potrzebnych liczb drzew | wzór T(1 - mu + k sigma)
@@ -23,25 +22,8 @@ WC_DEFAULT_K = 2.0              # ok. 97,7% próbek przy normalnym rozkładzie m
 RANKINGS: tuple[Ranking, ...] = get_args(Ranking)
 
 
-def calibration_predictions(rf: RandomForestClassifier, X_train: ArrayLike, y_train: ArrayLike,
-                           n_calib: int | None = None, seed: int = 0) -> tuple[IntArray, IntArray]:
-    """Zbiór kalibracyjny z predykcji out-of-bag: (pred, y), gdzie pred[i, n] to indeks
-    klasy drzewa i dla próbki n (-1: drzewo widziało próbkę), a y[n] to klasa prawdziwa."""
-    X_train, y_train = np.asarray(X_train), np.asarray(y_train)
-    if len(y_train) != len(X_train):
-        raise ValueError(f"X_train has {len(X_train)} rows, y_train {len(y_train)}")
-    rows = sample_rows(rf, X_train, n_calib, seed)
-    y = np.searchsorted(rf.classes_, y_train[rows])
-    pred = np.full((len(rf.estimators_), len(rows)), -1, dtype=np.int16)
-    for i, (oob, p) in enumerate(oob_predictions(rf, X_train, rows)):
-        pred[i, oob] = p
-    ok = (pred >= 0).sum(axis=0) >= 2       # margines bez jednego drzewa musi być określony
-    return pred[:, ok], y[ok]
 
 
-def votes_from_predictions(pred: IntArray, l: int) -> IntArray:
-    """votes[n, c] = ile drzew głosuje na klasę c dla próbki n (-1 w pred pomijane)."""
-    return np.stack([(pred == c).sum(axis=0) for c in range(l)], axis=1)
 
 
 def vote_margin(votes: IntArray, y: IntArray) -> FloatArray:
@@ -157,8 +139,12 @@ def n_trees_for_quantile(need: IntArray, pi: float) -> int:
 class RankedVoting(FixedVoting):
     """Wspólna część MARGIN i MarginPi: zbiór kalibracyjny (out-of-bag albo walidacyjny)
     i ranking drzew; głosuje N* pierwszych drzew rankingu, tyle samo dla każdej próbki.
-    Podklasa w fit woła _calibrate, ustawia self.n_star i woła _set_voters."""
+    Podklasa w _fit woła _calibrate, ustawia self.n_star i woła _set_voters."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {
+        "ranking": {"mean_d_m": "", "accuracy": "_acc", "none": "_norank"},
+        "calib": CALIB_SUFFIX,
+    }
     ranking_order: IntArray     # indeksy drzew od najważniejszego (rank_trees)
     n_star: int
 
@@ -169,20 +155,9 @@ class RankedVoting(FixedVoting):
         self.ranking, self.n_calib, self.calib = ranking, n_calib, calib
         super().__init__(name)
 
-    def _calibrate(self, X_train: ArrayLike | None, y_train: ArrayLike | None,
-                   X_val: ArrayLike | None, y_val: ArrayLike | None) -> tuple[IntArray, IntArray]:
-        """(pred, y) zbioru kalibracyjnego; ustawia ranking_order. Po super().fit(rf)."""
-        if self.calib == "val":
-            if X_val is None or y_val is None:
-                raise ValueError(f"{self.name}: calib='val' needs a labelled validation set in "
-                                 f"fit(rf, X_train, y_train, X_val, y_val) "
-                                 f"(benchmark.val_size > 0)")
-            pred, y = val_predictions(self.rf, X_val, y_val, self.n_calib)
-        else:
-            if X_train is None or y_train is None:
-                raise ValueError(f"{self.name}: fit(rf, X_train, y_train) needs the forest's "
-                                 f"labelled training data (margin calibration)")
-            pred, y = calibration_predictions(self.rf, X_train, y_train, self.n_calib)
+    def _calibrate(self, data: FitData) -> tuple[IntArray, IntArray]:
+        """(pred, y) zbioru kalibracyjnego; ustawia ranking_order. Po super()._fit(data)."""
+        pred, y = calibration_set(self.rf, self.calib, data, self.n_calib, self.name)
         # ranking zależy tylko od zbioru kalibracyjnego: wspólny dla metod MARGIN* tego lasu
         self.ranking_order = forest_memo(
             self.rf, ("rank_trees", self.ranking, self.l, *array_key(pred, y)),
@@ -209,13 +184,11 @@ class MarginEarlyStop(RankedVoting):
     def _default_name(self) -> str:
         return f"MARGIN_k{self.k:g}{self._suffix('ranking', 'calib')}"
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
-        pred, y = self._calibrate(X_train, y_train, X_val, y_val)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        pred, y = self._calibrate(data)
         self.mu, self.sigma = margin_stats(votes_from_predictions(pred, self.l), y)
-        return self.set_k(self.k)
+        self.set_k(self.k)
 
     def set_k(self, k: float) -> Self:
         """Zmienia k i liczbę głosujących drzew bez ponownej kalibracji (nazwa zostaje)."""
@@ -243,13 +216,11 @@ class MarginPi(RankedVoting):
     def _default_name(self) -> str:
         return f"MARGINPI_pi{pi_tag(self.pi)}{self._suffix('ranking', 'calib')}"
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
-        pred, _ = self._calibrate(X_train, y_train, X_val, y_val)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        pred, _ = self._calibrate(data)
         self.agreement = agreement_curve(pred, self.ranking_order, self.l)
-        return self.set_pi(self.pi)
+        self.set_pi(self.pi)
 
     def set_pi(self, pi: float) -> Self:
         """Zmienia pi i liczbę głosujących drzew bez ponownej kalibracji (nazwa zostaje)."""
@@ -269,6 +240,7 @@ class MarginWorstCase(RankedVoting):
     rule="normal"   - N* = T (1 - mu + k sigma), mu i sigma jak w MARGIN (margin_stats;
         bez pi)."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {"rule": {"quantile": "", "normal": "_norm"}}
     need: IntArray              # quantile: posortowane potrzebne liczby drzew próbek
     mu: float                   # normal
     sigma: float
@@ -295,17 +267,16 @@ class MarginWorstCase(RankedVoting):
         level = f"pi{pi_tag(self.pi)}" if self.rule == "quantile" else f"k{self.k:g}"
         return f"MARGINWC_{level}{self._suffix('rule', 'ranking', 'calib')}"
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
-        pred, y = self._calibrate(X_train, y_train, X_val, y_val)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        pred, y = self._calibrate(data)
         votes = votes_from_predictions(pred, self.l)
         if self.rule == "quantile":
             self.need = np.sort(trees_needed(votes, self.T))
-            return self.set_pi(self.pi)
-        self.mu, self.sigma = margin_stats(votes, y)
-        return self.set_k(self.k)
+            self.set_pi(self.pi)
+        else:
+            self.mu, self.sigma = margin_stats(votes, y)
+            self.set_k(self.k)
 
     def _check_rule(self, rule: Rule, method: str) -> None:
         if self.rule != rule:

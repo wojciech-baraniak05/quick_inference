@@ -29,18 +29,19 @@ Waliduje `lam ∈ [0, 1]`, `pi_glee ∈ (0.5, 1]` (gdy `glee=True`; domyślnie `
 `min_votes ≥ 1`, `interval` ([[glee#Interval]]). Reszta parametrów jak w `Hyper`.
 
 ### Own._adjust_prior
-Nadpisuje hak z `Hyper`: miesza a priori z danych z [[hyper#uniform_prior]] w formacie
-trybu: `full` (`uniform_prior(T, l)`), `anonymous` (`uniform_prior(T, l, k)`, osobno każda
-klasa) albo `identified` (`uniform_prior(T, k)` dla każdego podzbioru).
+Nadpisuje hak z `Hyper`: `lam * prior + (1 - lam) * urn.uniform()` — jednostajne a priori
+([[hyper#uniform_prior]]) w formacie urny ([[hyper#Rodzaje urny]]): `full`
+(`uniform_prior(T, l)`), `anonymous` (`uniform_prior(T, l, k)`, osobno każda klasa) albo
+`identified` (`uniform_prior(T, k)` dla każdego podzbioru).
 
-### Own.fit
-`Hyper.fit`, a przy `glee=True` dodatkowo `glee_threshold` = [[glee#glee_table]] dla
-`pi_glee` z `min_votes = 1` i `glee_n_min` = `min_votes` albo [[glee#default_min_votes]].
+### Own._fit
+[[hyper#Hyper._fit]], a przy `glee=True` dodatkowo `glee_rule = GleeRule.build(T, pi_glee,
+min_votes, interval)` ([[glee#GleeRule]]; `fpc` i `one_sided` domyślne).
 
 ### Own._stop_batch / _stop_one
-Stop, gdy pozwala HYPER ([[hyper#Hyper]]) **albo** reguła GLEE: [[base#stop_pair]] na
-`glee_threshold` i suma głosów `>= glee_n_min` — minimum liczy wszystkie odpytane drzewa,
-jak w [[glee#Glee]]. (Wcześniej `merge_glee` łączył tablice w jedną, co wymagało minimum
+Stop, gdy pozwala HYPER ([[hyper#Hyper]]) **albo** reguła GLEE (`glee_rule.stop` /
+`stop_one`, ta sama klasa [[glee#GleeRule]] co w [[glee#Glee]], więc minimum liczy wszystkie
+odpytane drzewa). (Wcześniej `merge_glee` łączył tablice w jedną, co wymagało minimum
 liczonego na `t_1 + t_2`.)
 
 ## Szczegóły implementacji
@@ -50,7 +51,7 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 ### Own — HYPER z a priori zmieszanym z jednostajnym
 
 Klasa dziedziczy po `Hyper` i nadpisuje `_adjust_prior` (mieszanie a priori), a dla
-`glee=True` także `fit`, `_stop_batch` i `_stop_one` (reguła GLEE obok reguły HYPER);
+`glee=True` także `_fit`, `_stop_batch` i `_stop_one` (reguła GLEE obok reguły HYPER);
 model urny, rekurencja i odczyt tablicy zostają bez zmian.
 
 **A priori** (wzór (9) dokumentu):
@@ -69,9 +70,9 @@ zostawia z wartością 0, IB z `T + 1`; żadnej nie da się odczytać). Remis w 
 obie metody liczą jako przegraną ([[hyper#hyper_table(prior, pi) — tablica progów|hyper: hyper_table(prior, pi) — tablica progów]]), więc dotyczy to każdej liczby klas i każdego `T`.
 
 **Wariant rozszerzony** (`glee=True`): stop, gdy pozwala reguła HYPER **lub** GLEE.
-`fit()` liczy obok tablicy HYPER-a tablicę `glee_table` (`glee_threshold`) i minimum
-`glee_n_min`; `_stop_batch` to `stop_hyper(...) | (stop_pair(votes, glee_threshold) &
-(suma głosów >= glee_n_min))`. Minimum liczy więc wszystkie odpytane drzewa, jak w `Glee`.
+`_fit()` buduje obok tablicy HYPER-a regułę [[glee#GleeRule]] (tablica `glee_table`
+i minimum `n_min`); `_stop_batch` to `urn.stop(...) | glee_rule.stop(votes)`, czyli ta sama
+reguła co w `Glee` — minimum liczy wszystkie odpytane drzewa.
 Wcześniej obie tablice były łączone w jedną (`merge_glee`, mniejszy próg w każdej komórce),
 co działało tylko z minimum liczonym na `t_1 + t_2`. `pi_glee` (domyślnie `pi`) to poziom
 ufności reguły GLEE, `min_votes` i `interval` jak w `Glee` (`interval = "exact"`: przyrostek

@@ -2,8 +2,8 @@
 w eksportach pakietu; import wprost: `from quick_inference.archive import IBRegression`.
 Kod zostaje, żeby dało się odtworzyć stare wyniki. Powody wycofania:
 docs/Decyzje projektowe.md, opis: docs/kod/methods/archive.md."""
-from .base import FloatArray
 from .regression import SequentialRegression, student_multiplier
+from .types import FloatArray
 
 
 class IBRegression(SequentialRegression):

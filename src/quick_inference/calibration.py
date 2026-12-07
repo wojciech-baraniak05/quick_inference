@@ -7,7 +7,7 @@ from typing import Literal, get_args
 import numpy as np
 from numpy.typing import ArrayLike
 
-from .base import FloatArray
+from .types import FloatArray
 
 # Warunek stopu jest sprawdzany po każdym drzewie, więc przedział z poziomem pi daje w chwili
 # stopu błąd większy niż 1 - pi. Mnożnik liczony jest dla poziomu pi_adj >= pi dobranego

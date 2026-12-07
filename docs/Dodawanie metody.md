@@ -7,13 +7,14 @@ aliases: [Nowa metoda, Własna metoda]
 
 ## 1. Klasa metody
 
-Utwórz moduł w `src/quick_inference/`, np. `moja.py`, z podklasą [[base#InferenceMethod]]:
+Utwórz moduł w `src/quick_inference/`, np. `moja.py`, z podklasą
+[[base#ClassificationMethod]] (regresja: [[base#RegressionMethod]]):
 
 ```python
 import numpy as np
-from .base import InferenceMethod
+from .base import ClassificationMethod
 
-class FirstK(InferenceMethod):
+class FirstK(ClassificationMethod):
     """Głosowanie tylko k pierwszych drzew (prosty baseline)."""
 
     def __init__(self, k: int = 50, name: str | None = None) -> None:
@@ -23,44 +24,37 @@ class FirstK(InferenceMethod):
     def _default_name(self) -> str:
         return f"FIRST_k{self.k}"
 
-    def _votes(self, X):
-        X = self._X32(X)                           # float32 + kontrola kształtu, raz
+    def _votes_batch(self, X):                     # X: float32, kształt już sprawdzony
         votes = np.zeros((len(X), self.l), dtype=int)
         rows = np.arange(len(X))
         for tree in self.trees[: self.k]:          # self.trees to lista FastTree
             votes[rows, tree.predict(X)] += 1      # indeks klasy, nie etykieta!
-        return votes
+        return votes, np.full(len(X), min(self.k, self.T))
 
-    def predict_batch(self, X):
-        votes = self._votes(X)
-        return self.classes[votes.argmax(axis=1)], votes.sum(axis=1)
-
-    def predict_one(self, x):
-        y, n = self.predict_batch(x)
-        return y[0], n[0]
-
-    # rozkład głosów odpytanych drzew: benchmark woła je przy save_proba = true
-    def predict_proba_batch(self, X):
-        votes = self._votes(X)
-        return votes / votes.sum(axis=1, keepdims=True)
-
-    def predict_proba_one(self, x):
-        return self.predict_proba_batch(x)[0]
+    def _votes_one(self, x):                       # x: jedna próbka (1, n_cech)
+        votes, n_used = self._votes_batch(x)
+        return votes[0], int(n_used[0])
 ```
 
-**Kontrakt.** `predict_batch(X) -> (y_pred, n_used)` i `predict_one(x) -> (y, n_used)`,
-gdzie `n_used` to liczba odpytanych drzew. W klasyfikacji przy `benchmark.save_proba = true`
-(domyślnie) benchmark woła też `predict_proba_batch(X) -> (n, l)` i
-`predict_proba_one(x) -> (l,)`: rozkład głosów odpytanych drzew, liczony poza pomiarem
-czasu; jego argmax musi być równy predykcji (inaczej `RuntimeError`,
-[[measure#ForestMethods.run]]). Bez tych metod `InferenceMethod` zgłasza `NotImplementedError`,
-więc podklasa `InferenceMethod` musi je dopisać albo przebieg ustawić `save_proba = false`;
-`FixedVoting` i `SequentialPruning` mają je gotowe. `fit(rf, X_train=None, y_train=None, X_val=None,
-y_val=None)` z klasy bazowej ustawia `self.trees` (lista [[base#FastTree]] — **nie**
-estymatory scikit-learn; `tree.predict` zwraca indeksy klas), `self.classes`, `self.T`,
-`self.l`. Nadpisz `fit` (wołając `super().fit(rf)`), jeśli metoda potrzebuje
-przygotowania pod konkretny las; benchmark przekazuje dane uczące i zbiór walidacyjny
-(`None` przy `val_size = 0`).
+**Kontrakt.** Podklasa [[base#ClassificationMethod]] podaje tylko dwa haki:
+`_votes_batch(X) -> (votes (n, l), n_used (n,))` i `_votes_one(x) -> (votes (l,), n_used)`,
+gdzie `n_used` to liczba odpytanych drzew, a `votes` głosy tych drzew (albo, przy soft
+votingu, sumy ich prawdopodobieństw). Klasa bazowa robi z nich wszystko, czego używa
+benchmark: `predict_batch(X) -> (y_pred, n_used)`, `predict_one(x) -> (y, n_used)`
+(predykcja = etykieta argmax głosów), `predict_votes_*` (mierzone w klasyfikacji) i rozkład
+głosów `predict_proba_*` (`votes / n_used`; inny rozkład: nadpisz `proba_from_votes`, jak
+[[reference#SklearnRF]]). Haki dostają cechy już po [[base#_X32]] (`float32`, sprawdzony
+kształt). Regresja analogicznie: [[base#RegressionMethod]] i haki `_mean_batch` /
+`_mean_one` zwracające średnią wyjść odpytanych drzew.
+
+`fit(rf, X_train=None, y_train=None, X_val=None, y_val=None)` z klasy bazowej ustawia
+`self.trees` (lista [[trees#FastTree]] — **nie** estymatory scikit-learn; `tree.predict`
+zwraca indeksy klas), `self.classes`, `self.T`, `self.l`, a potem woła `_fit(data)`.
+`fit` się nie nadpisuje; jeśli metoda potrzebuje przygotowania pod konkretny las, nadpisz
+`_fit(data)` (wołając najpierw `super()._fit(data)`). Dane uczące i zbiór walidacyjny
+(`None` przy `val_size = 0`) bierz przez [[base#FitData]], np.
+`X_train = data.train(self.name, "my calibration")`: brak danych daje wtedy ten sam
+komunikat co w pozostałych metodach.
 
 **Skróty.**
 - Metoda z wczesnym stopem: dziedzicz po [[base#SequentialPruning]] i podaj tylko
@@ -70,6 +64,9 @@ przygotowania pod konkretny las; benchmark przekazuje dane uczące i zbiór wali
   [[base#FixedVoting]] i w `fit` ustaw `self.voters`.
 - Metoda z poziomem ufności: ustaw atrybut `pi`, wtedy podsumowanie sprawdza
   `agree_full ≥ pi`.
+- Opcja, która ma zmieniać domyślną nazwę: dopisz ją do `SUFFIXES` klasy
+  (`{"opcja": {"domyślna": "", "inna": "_inna"}}`, [[base#SUFFIXES]]) i dołącz
+  `self._suffix("opcja")` w `_default_name`; `base.py` się nie zmienia.
 
 ## 2. Rejestracja
 
@@ -91,11 +88,11 @@ k = 25            # → FirstK(k=25)
 ## Bez configu
 
 ```python
-from benchmark import ForestMethods
-m = ForestMethods(rf)              # dodaje rf_sklearn i full_voting
-                                   # X_train=..., y_train=... dla metod, które ich potrzebują
-                                   # (hyper: X_train, margin: oba), X_val=..., y_val=... dla calib="val"
-m.add_method(FirstK())
+from benchmark.measure import ForestMethods, measure_forest
+m = ForestMethods(rf, X_train, y_train, None, None)   # X_val, y_val zamiast None dla calib="val"
+m.add_method(FirstK())                                # fit; odniesienia (FullVoting(), ...) dodaj sam
+rows = measure_forest(m, X_test, y_test, test_idx=range(len(y_test)), modes=["batch"],
+                      n_online=0, n_repeats=1, save_proba=False)
 ```
 
 ## 4. Dokumentacja

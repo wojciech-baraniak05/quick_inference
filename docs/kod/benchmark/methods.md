@@ -15,7 +15,7 @@ były w `registry.py` biblioteki; to reguły benchmarku, więc zostały poza ni�
 
 | Nazwa | Rola |
 |---|---|
-| `TrainSet`, `TRAIN_SETS` | `"train"` / `"train_no_val"` — na czym uczono las (kolumna `train_set`; do 2026-12-03 `ForestData` i kolumna `forest_data`) |
+| `TrainSet` | `"train"` / `"train_no_val"` — na czym uczono las (kolumna `train_set`; do 2026-12-03 `ForestData` i kolumna `forest_data`) |
 | `REFERENCE_TYPES` | `SklearnRF, SklearnRFReg, FullVoting, FullAveraging` — odniesienia potrzebne przy każdym lesie |
 
 ## Funkcje
@@ -25,8 +25,8 @@ były w `registry.py` biblioteki; to reguły benchmarku, więc zostały poza ni�
 def build_methods(specs, sklearn_soft_voting=True, task="classification") -> list[InferenceMethod]
 ```
 Nowe, **niedopasowane** metody dla zadania `task`:
-1. Jeśli `sklearn_soft_voting` — na początek listy [[voting#SklearnRF]] (albo
-   [[regression#SklearnRFReg]] w regresji).
+1. Jeśli `sklearn_soft_voting` — na początek listy [[reference#SklearnRF]] (albo
+   [[reference#SklearnRFReg]] w regresji).
 2. Dla każdego bloku: zadanie metody bierze z atrybutu `task` klasy; bloki innego zadania
    i `enabled = false` są pomijane (nawet nie tworzone).
 3. Duplikaty nazw → `ValueError` (trzeba dać różne `name`).
@@ -51,7 +51,9 @@ Filtruje metody dla lasu:
 - odniesienia (`REFERENCE_TYPES`) → do obu, żeby `agree_full` i `speedup_vs_full` były
   liczone względem lasu, którego metoda faktycznie używa.
 
-Nieznane `train_set` → `ValueError`. Zobacz [[run#Wybór lasów]].
+Woła ją tylko [[run#plan_forests]], który raz ustala metody każdego lasu (do 2026-12-06
+także [[run#todo_methods]] przy każdym lesie, pod osobną flagą, i ze sprawdzaniem
+`train_set` względem stałej `TRAIN_SETS`). Zobacz [[run#Wybór lasów]].
 
 ## Szczegóły implementacji
 

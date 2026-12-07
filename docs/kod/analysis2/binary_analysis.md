@@ -23,7 +23,8 @@ Wyniki trafiają do `data/results/analysis2/binary/`. Liczniki z pliku wyników 
 przejście, ok. 45 s) są w `cache/counts.parquet`. Kolejne uruchomienia biorą je stamtąd,
 chyba że plik wyników jest nowszy albo podano `--rebuild`. `view.py` to notatnik (`# %%`),
 który czyta pliki CSV i pokazuje tabele oraz wykresy (diagramy rang z CD, WR a ΔAcc
-wariantów, mapę ciepła zbiorów syntetycznych).
+wariantów z WR ≥ 95% (`WR_MIN`), mapę ciepła zbiorów syntetycznych). Na początku ma słownik
+skrótów, a przed każdą sekcją opis „Co badamy”.
 
 ## Moduły
 

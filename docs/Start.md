@@ -62,27 +62,31 @@ Dokumentacja ma trzy poziomy:
 ### Metody inferencji (`src/quick_inference/`)
 | Notatka | Plik | Rola |
 |---|---|---|
-| [[base]] | `base.py` | typy, `FastTree`, klasy bazowe i pętle wczesnego stopu |
+| [[base]] | `base.py` | klasy bazowe, kolejność drzew i pętle wczesnego stopu |
+| [[types]] | `types.py` | aliasy typów (`Features`, `Task`, `Forest`, …) |
+| [[params]] | `params.py` | walidacja parametrów konstruktorów, przyrostki nazw |
+| [[trees]] | `trees.py` | `FastTree` / `FastRegTree`: drzewa bez narzutu scikit-learn |
+| [[memo]] | `memo.py` | `forest_memo`: wyniki liczone raz na las |
 | [[registry]] | `registry.py` | rejestr metod: typ → klasa, budowa metody ze słownika |
-| [[voting]] | `voting.py` | odniesienia: `rf_sklearn`, `full_voting` |
+| [[reference]] | `reference.py` | odniesienia: `rf_sklearn`, `full_voting`, `full_averaging` |
 | [[ib_pruning]] | `ib_pruning.py` | statystyczny IB pruning + generowanie tablic progów |
 | [[hyper]] | `hyper.py` | HYPER: IB pruning z a priori z danych |
 | [[glee]] | `glee.py` | GLEE: przedział ufności dla odsetka głosów lidera |
 | [[margin]] | `margin.py` | MARGIN, MARGINPI, MARGINWC: stała liczba drzew z rankingu |
 | [[own]] | `own.py` | metoda własna dla klasyfikacji: `Own` |
-| [[regression]] | `regression.py` | regresja: odniesienia, mnożniki i wczesny stop |
+| [[regression]] | `regression.py` | regresja: mnożniki i wczesny stop (`SequentialRegression`) |
+| [[glee_regression]] | `glee_regression.py` | regresyjny GLEE: `GleeRegression` |
 | [[calibration]] | `calibration.py` | regresja: kalibracja poziomu `pi_adj` (symulacja ścieżek) |
 | [[own_regression]] | `own_regression.py` | metoda własna dla regresji: `OwnRegression` |
 | [[archive]] | `archive.py` | metody wycofane z benchmarku (`IBRegression`) |
-| [[oob]] | `oob.py` | predykcje out-of-bag (kalibracja) |
-| [[validation]] | `validation.py` | predykcje na zbiorze walidacyjnym (kalibracja) |
+| [[calib_data]] | `calib_data.py` | dane kalibracji: predykcje out-of-bag albo na zbiorze walidacyjnym |
 
 ### Benchmark (`benchmark/`)
 | Notatka | Plik | Rola |
 |---|---|---|
 | [[data]] | `data.py` | szukanie i wczytywanie zbiorów, trening lasu |
 | [[modes]] | `modes.py` | scenariusze `batch` / `online` (`Mode`, `check_modes`) |
-| [[measure]] | `measure.py` | metody jednego lasu i pomiar czasu (`ForestMethods`), jeden las × jeden zbiór testowy (`Benchmark`) |
+| [[measure]] | `measure.py` | metody jednego lasu i pomiar czasu (`ForestMethods`), jeden las × jeden zbiór testowy → wiersze wyników (`measure_forest`) |
 | [[storage]] | `storage.py` | format pliku wyników (kolumny, wersja), zapis części i strumieniowe scalanie (`BenchmarkSuite`, `store_runs`), odczyt (`read_results`, przebieg po przebiegu: `iter_runs`) |
 
 ### Analiza (`analysis/`)

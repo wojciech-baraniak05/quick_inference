@@ -131,4 +131,4 @@ używa progu z batch.
   między zbiorami;
 - `overhead(m)` — NF-03: czas pełnego zespołu / `rf_sklearn` per (grupa, scenariusz); od
   2026-12-02 `rf_sklearn` to soft voting na `FastTree`, a nie wywołanie `rf.predict`
-  ([[voting#SklearnRF]]).
+  ([[reference#SklearnRF]]).

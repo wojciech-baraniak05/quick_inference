@@ -11,7 +11,8 @@ from pathlib import Path
 import pandas as pd
 from analysis.metrics import compute_metrics
 from analysis.tradeoff import at_agreement
-from benchmark import iter_runs, load_config, read_identity, run_columns
+from benchmark.config import load_config
+from benchmark.storage import iter_runs, read_identity, run_columns
 from benchmark.paths import DATA_DIR
 
 # kolumny jakości zależą od zadania; summary() pokazuje te, które są w wynikach

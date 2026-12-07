@@ -6,10 +6,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast, get_args
 
-from quick_inference.base import Task
+from quick_inference.params import check_choice
+from quick_inference.types import Task
 
-from .paths import ROOT
+from .data import TASKS
 from .modes import Mode, check_modes
+from .paths import ROOT
 
 ValForest = Literal["separate", "shared"]
 VAL_FORESTS: tuple[ValForest, ...] = get_args(ValForest)
@@ -18,6 +20,14 @@ VAL_FORESTS: tuple[ValForest, ...] = get_args(ValForest)
 FOREST_KEYS = ("n_trees", "max_depth", "class_weight")
 # class_weight lasu klasyfikacyjnego; "none" (w Config: None) = bez wag, jak dotąd
 CLASS_WEIGHTS = ("none", "balanced", "balanced_subsample")
+
+
+@dataclass(frozen=True)
+class ForestSpec:
+    """Jeden las podziału (jeden wariant z Config.forest_variants)."""
+    n_trees: int
+    max_depth: int | None                   # None = bez limitu
+    class_weight: str | None                # None = bez wag
 
 
 @dataclass(frozen=True)
@@ -45,11 +55,12 @@ class Config:
     sklearn_soft_voting: bool
     save_proba: bool                        # rozkład głosów w wynikach (tylko do metryk)
     skip_existing: bool                     # jak --resume
-    # [forest] i [forest.per_dataset.<zbiór>]; lista = warianty lasu (forest_variants)
-    n_trees: int | list[int]
-    max_depth: int | None | list[int | None]    # None = bez limitu ("none" w TOML)
-    class_weight: str | None | list[str | None]     # None = bez wag ("none" w TOML)
-    forest_per_dataset: dict[str, dict[str, Any]]
+    # [forest] i [forest.per_dataset.<zbiór>]: wartości każdego klucza, zawsze krotka (z TOML
+    # skalar albo lista); więcej niż jedna = warianty lasu (forest_variants)
+    n_trees: tuple[int, ...]
+    max_depth: tuple[int | None, ...]       # None = bez limitu ("none" w TOML)
+    class_weight: tuple[str | None, ...]    # None = bez wag ("none" w TOML)
+    forest_per_dataset: dict[str, dict[str, tuple[Any, ...]]]
     # [[methods]]: jeden słownik na blok, np. {"type": "ib_pruning", "pi": 0.98}
     methods: list[dict[str, Any]]
 
@@ -60,20 +71,20 @@ class Config:
             return self.path.relative_to(ROOT).as_posix()
         return str(self.path)
 
-    def forest_params(self, dataset: str) -> dict[str, Any]:
-        """{"n_trees", "max_depth", "class_weight"} dla zbioru: [forest] z jego nadpisaniami;
-        wartość może być listą wariantów (forest_variants)."""
+    def forest_params(self, dataset: str) -> dict[str, tuple[Any, ...]]:
+        """{"n_trees", "max_depth", "class_weight"} dla zbioru: wartości z [forest] z jego
+        nadpisaniami (forest_variants)."""
         return {"n_trees": self.n_trees, "max_depth": self.max_depth,
                 "class_weight": self.class_weight,
                 **self.forest_per_dataset.get(dataset, {})}
 
-    def forest_variants(self, dataset: str) -> list[dict[str, Any]]:
-        """Lasy jednego podziału zbioru: każda kombinacja wartości z list forest_params, w
-        kolejności z configu (np. class_weight = ["none", "balanced"] -> dwa lasy z tym samym
-        seedem i podziałem, czyli porównanie w parach)."""
-        params = self.forest_params(dataset)
-        values = [v if isinstance(v, list) else [v] for v in params.values()]
-        return [dict(zip(params, combo)) for combo in itertools.product(*values)]
+    def forest_variants(self, dataset: str) -> list[ForestSpec]:
+        """Lasy jednego podziału zbioru: każda kombinacja wartości forest_params, w kolejności
+        z configu (np. class_weight = ["none", "balanced"] -> dwa lasy z tym samym seedem
+        i podziałem, czyli porównanie w parach)."""
+        p = self.forest_params(dataset)
+        return [ForestSpec(*combo)
+                for combo in itertools.product(p["n_trees"], p["max_depth"], p["class_weight"])]
 
 
 def config_path(value: str | Path | None = None) -> Path:
@@ -112,27 +123,25 @@ def _max_depth(value: Any, where: str) -> int | None:
 
 
 def _class_weight(value: Any, where: str) -> str | None:
-    if value not in CLASS_WEIGHTS:
-        raise ValueError(f"{where}: class_weight must be one of {CLASS_WEIGHTS}, got {value!r}")
+    check_choice(where, "class_weight", value, CLASS_WEIGHTS)
     return None if value == "none" else value
 
 
 FOREST_PARSERS = {"n_trees": _n_trees, "max_depth": _max_depth, "class_weight": _class_weight}
 
 
-def _forest_value(key: str, value: Any, where: str) -> Any:
-    """Wartość klucza lasu albo lista wariantów (niepusta, bez powtórzeń)."""
+def _forest_values(key: str, value: Any, where: str) -> tuple[Any, ...]:
+    """Wartości klucza lasu jako krotka: skalar z TOML -> jedna, lista (niepusta, bez
+    powtórzeń) -> warianty."""
     parse = FOREST_PARSERS[key]
-    if not isinstance(value, list):
-        return parse(value, where)
-    parsed = [parse(v, where) for v in value]
+    parsed = tuple(parse(v, where) for v in (value if isinstance(value, list) else [value]))
     if not parsed or len(set(parsed)) != len(parsed):
         raise ValueError(f"{where}: {key} list must be non-empty without repeats, got {value!r}")
     return parsed
 
 
-def _per_dataset(tables: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    out: dict[str, dict[str, Any]] = {}
+def _per_dataset(tables: dict[str, Any]) -> dict[str, dict[str, tuple[Any, ...]]]:
+    out: dict[str, dict[str, tuple[Any, ...]]] = {}
     for name, table in tables.items():
         where = f"[forest.per_dataset.{name}]"
         if not isinstance(table, dict):
@@ -140,7 +149,7 @@ def _per_dataset(tables: dict[str, Any]) -> dict[str, dict[str, Any]]:
         unknown = sorted(set(table) - set(FOREST_KEYS))
         if unknown:
             raise ValueError(f"{where}: unknown keys {unknown}, expected from {FOREST_KEYS}")
-        out[name] = {k: _forest_value(k, v, where) for k, v in table.items()}
+        out[name] = {k: _forest_values(k, v, where) for k, v in table.items()}
     return out
 
 
@@ -163,20 +172,20 @@ def load_config(path: str | Path | None = None) -> Config:
         raise ValueError(f"[benchmark] val_size must be in [0, 1 - test share), got {val_size} "
                          f"(test share = {test_size:g}" + (f", folds = {folds})" if folds else ")"))
     task = bench.get("task", "classification")
-    class_weights = [forest.get("class_weight", "none"),
-                     *(t.get("class_weight", "none") for t in forest.get("per_dataset", {}).values()
-                       if isinstance(t, dict))]
-    if task == "regression" and any(v != "none" for v in class_weights):
+    check_choice("[benchmark]", "task", task, TASKS)
+    val_forest = bench.get("val_forest", "separate")
+    check_choice("[benchmark]", "val_forest", val_forest, VAL_FORESTS)
+    class_weight = _forest_values("class_weight", forest.get("class_weight", "none"), "[forest]")
+    per_dataset = _per_dataset(forest.get("per_dataset", {}))
+    weighted = [class_weight, *(t.get("class_weight", ()) for t in per_dataset.values())]
+    if task == "regression" and any(cw is not None for cws in weighted for cw in cws):
         raise ValueError('[forest] class_weight applies to classification forests only '
                          '(task = "regression")')
-    val_forest = bench.get("val_forest", "separate")
-    if val_forest not in VAL_FORESTS:
-        raise ValueError(f"[benchmark] val_forest must be one of {VAL_FORESTS}, got {val_forest!r}")
 
     return Config(
         path=path,
         seed=int(raw["seed"]),
-        task=task,
+        task=cast(Task, task),
         datasets=list(bench["datasets"]),
         drop_columns=list(bench.get("drop_columns", [])),
         out_file=bench["out_file"],
@@ -191,11 +200,10 @@ def load_config(path: str | Path | None = None) -> Config:
         sklearn_soft_voting=bool(bench["sklearn_soft_voting"]),
         save_proba=bool(bench.get("save_proba", True)),
         skip_existing=bool(bench.get("skip_existing", False)),
-        n_trees=_forest_value("n_trees", forest["n_trees"], "[forest]"),
-        max_depth=_forest_value("max_depth", forest.get("max_depth", "none"), "[forest]"),
-        class_weight=_forest_value("class_weight", forest.get("class_weight", "none"),
-                                   "[forest]"),
-        forest_per_dataset=_per_dataset(forest.get("per_dataset", {})),
+        n_trees=_forest_values("n_trees", forest["n_trees"], "[forest]"),
+        max_depth=_forest_values("max_depth", forest.get("max_depth", "none"), "[forest]"),
+        class_weight=class_weight,
+        forest_per_dataset=per_dataset,
         methods=list(raw.get("methods", [])),
     )
 

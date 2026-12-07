@@ -100,5 +100,5 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 Las jest uczony na wszystkich rdzeniach (`n_jobs=-1`), a potem przestawiany na
 `n_jobs=None`. Dzięki temu `rf.predict` działa w jednym wątku i porównanie czasu
 z metodami, które odpytują drzewa po kolei, jest uczciwe. Od 2026-12-02 `rf_sklearn` nie
-woła już `rf.predict` (soft voting na `FastTree`, [[voting#SklearnRF]]), ale ustawienie
+woła już `rf.predict` (soft voting na `FastTree`, [[reference#SklearnRF]]), ale ustawienie
 zostaje dla kodu, który używa lasu bezpośrednio.

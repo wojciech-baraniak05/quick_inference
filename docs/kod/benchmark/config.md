@@ -23,7 +23,7 @@ Zamrożona `dataclass` z polami:
 |---|---|---|
 | `path` | — | ścieżka bezwzględna wczytanego pliku |
 | `seed` | `seed` | seed zbiorów syntetycznych |
-| `task` | `[benchmark] task` | domyślnie `"classification"` |
+| `task` | `[benchmark] task` | domyślnie `"classification"`; inne niż `TASKS` ([[data]]) → błąd ([[params#check_choice]]) |
 | `datasets` | `datasets` | ścieżki względem `data/` |
 | `drop_columns` | `drop_columns` | kolumny niebędące cechami |
 | `out_file` | `out_file` | stary klucz `out_dir` → `ValueError` z podpowiedzią |
@@ -32,13 +32,13 @@ Zamrożona `dataclass` z polami:
 | `folds` | `folds` (domyślnie `0`) | przez [[#_folds]]; `K >= 2` = K-fold na seed ([[Konfiguracja#Podział danych: seeds i folds]]) |
 | `test_size` | `test_size` | **faktyczny** udział testu: `1 / folds` przy walidacji krzyżowej (klucz `test_size` jest wtedy ignorowany i niewymagany), inaczej `test_size`; musi być w (0, 1) |
 | `val_size` | `val_size` (domyślnie `0`) | część całego zbioru na zbiór walidacyjny; musi być w [0, 1 − `test_size`) |
-| `val_forest` | `val_forest` | `"separate"` / `"shared"`, inne → błąd |
+| `val_forest` | `val_forest` | `"separate"` / `"shared"`, inne → błąd ([[params#check_choice]]) |
 | `n_online`, `n_repeats` | `n_online`, `n_repeats` | |
 | `sklearn_soft_voting` | `sklearn_soft_voting` | włącza `rf_sklearn` |
 | `save_proba` | `save_proba` (domyślnie `true`) | zapis rozkładu głosów (`y_proba`) w klasyfikacji, scenariusze `batch` i `online`; tylko do metryk, liczony poza pomiarem czasu |
 | `skip_existing` | `skip_existing` (domyślnie `false`) | to samo co `--resume`: metody, których wiersze z tymi samymi ustawieniami przebiegu już są w `out_file`, nie są liczone ponownie ([[storage#StoredRuns]]) |
-| `n_trees`, `max_depth`, `class_weight` | `[forest]` | przez [[#_n_trees]], [[#_max_depth]] i [[#_class_weight]]; każda wartość może być listą wariantów ([[#_forest_value]]); `class_weight` domyślnie `"none"` (`None`), w regresji inna wartość → błąd |
-| `forest_per_dataset` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS` (`n_trees`, `max_depth`, `class_weight`); nieznany klucz → błąd |
+| `n_trees`, `max_depth`, `class_weight` | `[forest]` | przez [[#_n_trees]], [[#_max_depth]] i [[#_class_weight]]; zawsze **krotka** wartości: skalar z TOML → jedna, lista → warianty ([[#_forest_values]]); `class_weight` domyślnie `"none"` (`None`), w regresji wartość inna niż `None` (także w `per_dataset`) → błąd |
+| `forest_per_dataset` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS` (`n_trees`, `max_depth`, `class_weight`), wartości jak wyżej (krotki); nieznany klucz → błąd |
 | `methods` | `[[methods]]` | lista słowników przekazywana do [[methods#build_methods]] |
 
 ### name
@@ -47,21 +47,26 @@ spoza repozytorium ścieżka bezwzględna.
 
 ### forest_params
 ```python
-def forest_params(dataset: str) -> dict[str, Any]
+def forest_params(dataset: str) -> dict[str, tuple]
 ```
-Parametry lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`):
+Wartości parametrów lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`):
 `{"n_trees", "max_depth", "class_weight"}` z `[forest]` nadpisane wpisami z
-`[forest.per_dataset.<dataset>]`. Wartość może być listą wariantów; [[run]] używa
-[[#forest_variants]].
+`[forest.per_dataset.<dataset>]`, każda jako krotka. [[run]] używa [[#forest_variants]].
 
 ### forest_variants
 ```python
-def forest_variants(dataset: str) -> list[dict[str, Any]]
+def forest_variants(dataset: str) -> list[ForestSpec]
 ```
-Lasy jednego podziału zbioru: każda kombinacja wartości list z [[#forest_params]]
+Lasy jednego podziału zbioru: każda kombinacja wartości z [[#forest_params]]
 (`itertools.product`, w kolejności z configu), np. `class_weight = ["none", "balanced"]` →
-dwa słowniki różniące się `class_weight`. Bez list — jeden słownik. [[run]] trenuje każdy
+dwa [[#ForestSpec]] różniące się `class_weight`. Bez wariantów — jeden. [[run]] trenuje każdy
 wariant na tym samym podziale z tym samym seedem (porównanie w parach).
+
+### ForestSpec
+Zamrożona `dataclass` jednego lasu: `n_trees: int`, `max_depth: int | None` (`None` = bez
+limitu), `class_weight: str | None` (`None` = bez wag). Do 2026-12-06 wariant lasu był
+słownikiem `dict[str, Any]`, a pola `Config` miały typ „skalar albo lista”, więc każde
+miejsce użycia sprawdzało `isinstance(v, list)` albo czytało `forest.get(...)`.
 
 ## Funkcje
 
@@ -113,12 +118,12 @@ Walidacja `folds`: `0` (jeden podział train/test na seed) albo liczba całkowit
 
 ### _class_weight
 `"none"` → `None`, `"balanced"` / `"balanced_subsample"` bez zmian (jak w
-`RandomForestClassifier`), inne → `ValueError` (`CLASS_WEIGHTS`).
+`RandomForestClassifier`), inne → `ValueError` (`CLASS_WEIGHTS`, [[params#check_choice]]).
 
-### _forest_value
-Wartość klucza lasu przez jego parser (`FOREST_PARSERS`) albo lista wariantów: każdy element
-przez parser, lista niepusta i bez powtórzeń.
+### _forest_values
+Wartości klucza lasu jako krotka: skalar → jedna wartość przez parser klucza
+(`FOREST_PARSERS`), lista → każdy element przez parser, lista niepusta i bez powtórzeń.
 
 ### _per_dataset
 Walidacja tabel `[forest.per_dataset.<zbiór>]`: tylko klucze z `FOREST_KEYS`, wartości przez
-[[#_forest_value]].
+[[#_forest_values]].

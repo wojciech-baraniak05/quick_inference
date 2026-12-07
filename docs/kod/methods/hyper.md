@@ -10,8 +10,8 @@ aliases: [hyper.py]
 
 **HYPER** (Soto, Suárez, Martínez-Muñoz, NIPS 2016): instance-based pruning, w którym
 a priori składu „urny” (ile z `T` drzew głosuje na każdą klasę) jest **szacowane z danych**
-— z głosów OOB ([[oob#oob_votes]]) albo na zbiorze walidacyjnym
-([[validation#val_votes]]). Odpytywanie drzew to losowanie z urny **bez zwracania**
+— z głosów OOB ([[calib_data#oob_votes]]) albo na zbiorze walidacyjnym
+([[calib_data#val_votes]]). Odpytywanie drzew to losowanie z urny **bez zwracania**
 (model hipergeometryczny).
 
 Przy jednostajnym a priori HYPER daje tę samą tablicę co [[ib_pruning]].
@@ -174,8 +174,43 @@ Stop, gdy `top >= threshold[(c, *rest.T)]` (wsadowo, przez [[#_leader]]).
 ### subset_keys / stop_hyper_subsets
 Klucz podzbioru = indeksy klas jako cyfry w systemie o podstawie `l` (rosnące dla podzbiorów
 posortowanych leksykograficznie). Odczyt: pierwsza `k` próbki → klucz → `np.searchsorted`
-w `Hyper.keys` (brak → tablica jednostajna), dalej jak [[#stop_hyper]] na głosach tych `k`
+w `SubsetUrn.keys` (brak → tablica jednostajna), dalej jak [[#stop_hyper]] na głosach tych `k`
 klas w kolejności klas.
+
+## Rodzaje urny
+Strategia wybierana w [[#Hyper._fit]] z `multiclass` i `rivals`; zastępuje dawne rozgałęzienia
+`if mode == …` w pięciu miejscach (`Hyper._fit` dwa razy, `_stop_batch`, `_stop_one`,
+`Own._adjust_prior`). Nowy kształt a priori to nowa podklasa, bez zmian w `Hyper`.
+
+### Urn
+Klasa bazowa: `Urn(T, l, k)`, atrybut klasy `kind` (rodzaj w kluczu [[memo#forest_memo]]
+tablicy) i metody:
+
+| metoda | zwraca |
+|---|---|
+| `prior(votes, smooth, smooth_mode, balance)` | a priori z głosów kalibracji |
+| `uniform()` | jednostajne a priori w tym samym formacie (dla [[own#Own._adjust_prior]]) |
+| `table(prior, pi)` | tablica progów |
+| `stop(votes, threshold)` | maska stopu `(n,)` |
+| `stop_one(votes, threshold)` | stop jednej próbki (`bool`) |
+
+### FullUrn
+`multiclass="full"` (`kind="full"`, `k = l`): [[#prior_from_votes]], `uniform_prior(T, l)`,
+[[#hyper_table]], [[#stop_hyper]]; `stop_one` liczy lidera przez `argmax` i `np.delete`.
+
+### TopKUrn
+`multiclass=k`, `rivals="anonymous"` (`kind="anonymous"`): [[#topk_prior]],
+`uniform_prior(T, l, k)` (osobno każda klasa lidera), [[#topk_table]], [[#stop_hyper_top]];
+`stop_one` sortuje głosy.
+
+### SubsetUrn
+`multiclass=k`, `rivals="identified"` (`kind="identified"`): [[#subset_priors]] — `prior()`
+zapisuje też w urnie `subsets` i ich klucze `keys` ([[#subset_keys / stop_hyper_subsets]]),
+jedyny stan zależny od trybu; `uniform_prior(T, k)` (to samo dla każdego podzbioru),
+[[#subset_tables]], [[#subset_keys / stop_hyper_subsets|stop_hyper_subsets]].
+
+### URNS
+`{"anonymous": TopKUrn, "identified": SubsetUrn}`: urna dla `rivals` przy `multiclass = k`.
 
 ## Hyper
 [[base#SequentialPruning]] z tablicą z a priori. Nazwa: `HYPER_pi{pi}` + `_top{k}` + `_id` +
@@ -188,41 +223,30 @@ Hyper(pi=0.99, n_prior=20000, smooth=5, name=None, order="fixed", seed=None,
       multiclass="full", calib="oob", smooth_mode="mean", prior_balance="none",
       rivals="anonymous")
 ```
-Waliduje `pi ∈ (0, 1]` ([[base#check_pi]]), `multiclass` ([[base#check_multiclass]]),
-`rivals`, `calib`, `smooth_mode` i `prior_balance` ([[base#check_choice]]);
+Waliduje `pi ∈ (0, 1]` ([[params#check_pi]]), `multiclass` ([[params#check_multiclass]]),
+`rivals`, `calib`, `smooth_mode` i `prior_balance` ([[params#check_choice]]);
 `rivals="identified"` przy `multiclass="full"` → `ValueError`. Nazwa dostaje `_bal` przy
 `prior_balance="balanced"`. `n_prior` — ile próbek użyć do szacowania a priori.
 
-### _adjust_prior / _adjust_threshold
-Haki dla podklas: domyślnie zwracają argument bez zmian. [[own#Own]] nadpisuje
-`_adjust_prior` (miesza a priori z jednostajnym); regułę GLEE sprawdza osobno
-w `_stop_batch` / `_stop_one`, więc `_adjust_threshold` nie jest dziś nigdzie nadpisywany.
+### _adjust_prior
+Hak dla podklas: domyślnie zwraca a priori bez zmian. [[own#Own]] go nadpisuje (miesza
+a priori z jednostajnym); regułę GLEE sprawdza osobno w `_stop_batch` / `_stop_one`.
 
-### Hyper.fit
-1. `super().fit(rf)`.
-2. Sprawdza dostępność danych: `calib="val"` wymaga `X_val`, `calib="oob"` — `X_train`.
-3. `self.k` = `l` (`full`) albo `min(k, l)` ([[base#top_k]]); `(T+1)^(k-1) > MAX_CELLS` →
+### Hyper._fit
+1. `super()._fit(data)`.
+2. Dane kalibracji z [[base#FitData]]: `calib="val"` — `data.val`, `calib="oob"` —
+   `data.train` (brak → `ValueError`).
+3. `self.k` = `l` (`full`) albo `min(k, l)` ([[params#top_k]]); `(T+1)^(k-1) > MAX_CELLS` →
    `ValueError` z podpowiedzią „mniejsze `multiclass`”.
-4. Głosy: [[validation#val_votes]] albo [[oob#oob_votes]] (`n_prior` próbek).
-5. Według `_mode` (`full` / `anonymous` / `identified`):
-   `prior = _adjust_prior(…)` z [[#prior_from_votes]] / [[#topk_prior]] /
-   [[#subset_priors]] (ten ustawia też `subsets` i `keys`), potem
-   `threshold = _adjust_threshold(…)` z [[#hyper_table]] / [[#topk_table]] / [[#subset_tables]].
-   Tablica jest liczona raz na las ([[base#forest_memo]], klucz: rodzaj, `pi`, `T`, `k`
-   i [[base#array_key]] a priori), więc warianty o tym samym a priori (np. [[own#Own]]
+4. Głosy: [[calib_data#val_votes]] albo [[calib_data#oob_votes]] (`n_prior` próbek).
+5. `urn` = [[#FullUrn]] (`multiclass="full"`) albo `URNS[rivals]` ([[#TopKUrn]],
+   [[#SubsetUrn]]); `prior = _adjust_prior(urn.prior(…))`, `threshold = urn.table(prior, pi)`.
+   Tablica jest liczona raz na las ([[memo#forest_memo]], klucz: `urn.kind`, `pi`, `T`, `k`
+   i [[memo#array_key]] a priori), więc warianty o tym samym a priori (np. [[own#Own]]
    z `glee` i bez) dzielą jedną tablicę (tylko do odczytu).
 
 ### Hyper._stop_batch / _stop_one
-[[#stop_hyper]], [[#stop_hyper_top]] albo [[#stop_hyper_subsets]]; wersja skalarna liczy
-lidera przez `argmax` i `np.delete` (`full`) albo sortuje głosy (`anonymous`).
-
-### expected_trees
-```python
-def expected_trees(n_sim=2000, seed=0) -> float
-```
-Monte Carlo: losuje składy urny z a priori, dla każdego losową kolejność głosów,
-`np.cumsum` daje głosy po każdym kroku, `_stop_batch` — pierwszy krok stopu.
-Zwraca średnią liczbę odpytanych drzew. Tylko dla `multiclass="full"`.
+`urn.stop(votes, threshold)` / `urn.stop_one(votes, threshold)` ([[#Rodzaje urny]]).
 
 ## Szczegóły implementacji
 
@@ -245,7 +269,7 @@ P(T | t)  ~  C(T_1, t_1) * ... * C(T_l, t_l) * P(T)
 `P*(t, T)` (wzór (3)) to suma `P(T | t)` po składach, w których wygrywa ta sama klasa co
 w `t`. Głosowanie przerywamy, gdy `P*(t, T) >= pi`. IB pruning to ten sam model
 z jednostajnym `P(T)`. Tutaj `P(T)` jest szacowane z głosów out-of-bag (z `calib="val"`:
-z głosów na zbiorze walidacyjnym, [[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]), więc tablica progów zależy od danych i jest
+z głosów na zbiorze walidacyjnym, [[calib_data#Szczegóły implementacji|calib_data: Szczegóły implementacji]]), więc tablica progów zależy od danych i jest
 liczona w `fit()`, a nie czytana z pliku.
 
 ### prior_from_votes(votes, T, smooth) — a priori z głosów
@@ -371,13 +395,10 @@ niższym indeksem klasy, więc przy remisie w pełnym zespole reguła jest ostro
 - `Hyper(n_prior=...)`: ile losowych próbek uczących (z `calib="val"`: walidacyjnych)
   użyć do głosów (`None` = wszystkie).
 - `Hyper(calib="val")`: a priori z głosów na zbiorze walidacyjnym zamiast out-of-bag
-  ([[oob#Szczegóły implementacji|oob: Szczegóły implementacji]]). Nazwa dostaje przyrostek `_val` przed przyrostkiem kolejności, np.
+  ([[calib_data#Szczegóły implementacji|calib_data: Szczegóły implementacji]]). Nazwa dostaje przyrostek `_val` przed przyrostkiem kolejności, np.
   `HYPER_pi98_top2_val_rand`.
-- `expected_trees(n_sim, seed)`: oczekiwana liczba odpytanych drzew, oszacowana metodą
-  Monte Carlo bez danych testowych. Losuje skład urny z `prior`, ustawia głosy w losowej
-  kolejności i liczy je do pierwszego stopu. Tylko dla `multiclass = "full"`.
-- `Hyper._adjust_prior(prior)` i `Hyper._adjust_threshold(threshold)` to miejsca, w których podklasa zmienia
-  a priori i tablicę (metoda własna, [[own#Szczegóły implementacji|own: Szczegóły implementacji]]). W `Hyper` nic nie robią; `Own` nadpisuje tylko `_adjust_prior`.
+- `Hyper._adjust_prior(prior)` to miejsce, w którym podklasa zmienia a priori (metoda
+  własna, [[own#Szczegóły implementacji|own: Szczegóły implementacji]]). W `Hyper` nic nie robi.
 
 ### multiclass = k — lider i k − 1 najsilniejszych rywali
 

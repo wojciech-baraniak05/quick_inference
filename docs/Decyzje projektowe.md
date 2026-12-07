@@ -13,13 +13,13 @@ końcu `self.classes[votes.argmax()]` zamienia indeks na etykietę. Remis rozstr
 **`FastTree` zamiast `tree.predict`.** `tree.predict` ze scikit-learn przy każdym wywołaniu
 waliduje wejście i zamienia je na `float32` — dla jednej próbki ok. 65 µs z 68 µs całego
 wywołania. Metody z wczesnym stopem wołają drzewa pojedynczo, więc bez tego benchmark
-mierzyłby głównie walidację. [[base#FastTree]] liczy klasę każdego liścia raz i robi samo
+mierzyłby głównie walidację. [[trees#FastTree]] liczy klasę każdego liścia raz i robi samo
 zejście po drzewie (`tree_.apply`) + odczyt z tablicy; wyniki są identyczne
 z `tree.predict`. `X` jest zamieniane na `float32` raz na predykcję. Z `FastTree` korzysta
 też `rf_sklearn` (od 2026-12-02): soft voting z prawdopodobieństw liści daje ten sam wynik
 co `rf.predict`, a `rf.predict` dla jednej próbki kosztował ok. 10× więcej przez walidację
 i joblib, więc `speedup_vs_rf` w scenariuszu `online` mierzył głównie narzut wywołania
-scikit-learn, a nie regułę głosowania ([[voting#SklearnRF]]).
+scikit-learn, a nie regułę głosowania ([[reference#SklearnRF]]).
 
 **Własne głosowanie zamiast `rf.predict`.** `rf.predict` zawsze odpytuje wszystkie drzewa
 i uśrednia prawdopodobieństwa. Żeby przerwać w połowie, trzeba iterować po drzewach samemu.
@@ -42,7 +42,7 @@ różnią się tylko regułą stopu. Analogicznie [[base#FixedVoting]] dla `full
 i MARGIN — ich czas różni się tylko liczbą drzew.
 
 **Dane kalibracyjne w osobnych modułach.** HYPER, OWN i MARGIN kalibrują się na danych,
-których drzewa nie widziały: [[oob]] (out-of-bag) albo [[validation]] (zbiór
+których drzewa nie widziały: [[calib_data]] (out-of-bag) albo [[calib_data#Zbiór walidacyjny]] (zbiór
 walidacyjny). Oba dają dane w tym samym formacie, więc reszta metody się nie zmienia.
 
 **Dwa tryby: `batch` i `online`.** Odpowiadają dwóm zastosowaniom (przetwarzanie wsadowe
@@ -120,20 +120,59 @@ wiersza poleceń obsługuje zwykły `argparse` ([[run#main]]).
 
 **Pętla benchmarku jako funkcje.** `testing.py` był sekwencją komórek `# %%` bez funkcji.
 [[run]] dzieli ją na [[run#plan_forests]], [[run#iter_splits]] i metody klasy
-[[run#BenchmarkRun]]; las i benchmark są zmiennymi lokalnymi [[run#run_forest]], więc pamięć
+[[run#BenchmarkRun]]; las i wyniki są zmiennymi lokalnymi [[run#run_forest]], więc pamięć
 wraca po każdym lesie bez osobnego `Benchmark.release()`.
 
-**Wyniki tylko w `Benchmark`.** `ForestMethods.run` zwraca [[measure#ModeResult]] i niczego
+**Wyniki nie są stanem obiektu.** `ForestMethods.run` zwraca [[measure#ModeResult]] i niczego
 nie zapamiętuje; wcześniej wyniki i opis metod były trzymane w obu klasach i kopiowane.
 `forest_methods.py`, `benchmark.py` i `modes.py` były od 2026-12-02 jednym modułem `runner.py`.
 
+**`measure_forest` zamiast klasy `Benchmark` (2026-12-06).** `Benchmark` kopiował wejście,
+`run()` wypełniał `results` i `finished_at`, a `to_frame()` składał wiersze; `to_frame()`
+przed `run()` dawało pustą ramkę z `finished_at = None`, a domyślne argumenty
+(`metadata=None`, `n_online=500`, `test_idx=None`) nie miały żadnego wywołującego. To była
+jedna funkcja z ukrytą kolejnością wywołań: [[measure#measure_forest]] zwraca wiersze od razu.
+Kolumn przebiegu nie dopisuje: [[storage]] i [[measure]] nie zależą już od siebie
+(`BenchmarkSuite.add` dostaje ramkę), a pomiar nie wie, czym jest tożsamość przebiegu.
+
+**Tożsamość przebiegu składana raz (2026-12-06).** Kolumny przebiegu pochodziły z dwóch
+miejsc: [[run#run_metadata]] i `measure.run_settings` (`task, T, l, n_test, n_online,
+n_repeats`), łączonych w `Benchmark`, a `--resume` składał je drugi raz przed treningiem,
+zakładając, że `l = len(np.unique(y_train))` i `T = n_trees` zgadzają się z tym, co
+`ForestMethods` odczyta z lasu. Teraz `run_metadata` składa całość przed treningiem, te same
+metadane służą wznawianiu i zapisowi, a [[run#run_forest]] sprawdza `T` i `l` z wytrenowanym
+lasem (`RuntimeError` zamiast cichego rozjazdu `--resume`).
+
+**Jeden właściciel podziału metod między lasy (2026-12-06).** [[run#plan_forests]] decydował
+o lasach, osobna flaga `split_methods` (ten sam warunek zapisany drugi raz) o filtrowaniu,
+`iter_splits` budował zbiór walidacyjny niezależnie od planu, a `methods_for_forest`
+sprawdzał `train_set` jeszcze raz. Teraz `plan_forests` zwraca {las: nazwy metod}, a reszta
+tylko z tego czyta.
+
+**Bez reeksportów w `benchmark/__init__.py` (2026-12-06).** Pakiet reeksportował ~40 nazw ze
+wszystkich modułów, więc nawet `from benchmark.paths import ...` ([[generate]], `analysis2/`)
+ładował sklearn, pyarrow, bibliotekę i warstwę pomiaru, a każda nazwa miała dwie ścieżki
+importu, używane na zmianę. Importy idą teraz z modułu (`from benchmark.storage import
+iter_runs`).
+
 **Moduły benchmarku nazwane według roli (2026-12-03).** `run.py` (klasa `Runner`),
 `runner.py` i `suite.py` miały prawie te same nazwy i nie mówiły, co robią. Teraz [[run]]
-(klasa `BenchmarkRun`) to pętla, [[measure]] pomiar (`ForestMethods`, `Benchmark`),
+(klasa `BenchmarkRun`) to pętla, [[measure]] pomiar (`ForestMethods`, od 2026-12-06
+`measure_forest` zamiast klasy `Benchmark`),
 a [[storage]] wszystko o pliku wyników, także `BenchmarkSuite`. Scenariusze są w małym
 module [[modes]], żeby [[config]] nie importował warstwy pomiaru. Dane lasu i podziału
 chodzą jako `TrainData` / `Split` ([[run#TrainData / Split]]) zamiast krotek rozpakowywanych
 po pozycji.
+
+**Moduły biblioteki według roli (2026-12-06).** `base.py` łączył aliasy typów, walidację
+parametrów, `FastTree`, `forest_memo` i klasy bazowe, a `regression.py` bazę regresji, metody
+odniesienia, mnożniki, pętlę i `GleeRegression`, choć docstring pakietu obiecuje „każda
+metoda w osobnym module”. Teraz: [[types]] (aliasy, bez importów z pakietu, więc nie ma
+cykli), [[params]] (walidacja, przyrostki nazw), [[trees]], [[memo]], [[base]] (klasy
+bazowe obu zadań), [[reference]] (wszystkie metody odniesienia; dawne `voting.py`),
+[[regression]] (pętla i mnożniki) i [[glee_regression]]. Importy z najwyższego poziomu
+(`from quick_inference import Hyper`) się nie zmieniły; głębokie importy idą z modułu, który
+definiuje nazwę, bez reeksportów (jak w `benchmark/`).
 
 ### Wersja formatu pliku wyników
 
@@ -143,7 +182,7 @@ a benchmark **odmawia** dopisania do pliku innego formatu. Wcześniej tylko ostr
 przebiegu, a w starszym pliku ich brakuje (np. `fold`), więc stary i nowy wiersz tego samego
 przebiegu liczyły się jako dwa przebiegi, a `--resume` liczył wszystko od nowa. Ostrzeżenie
 łatwo przeoczyć w długim logu, a skutek (podwójne wiersze, inne średnie) wychodzi dopiero
-w analizie. Błąd na starcie ([[storage#BenchmarkSuite]]) kosztuje tylko zmianę `out_file`.
+w analizie. Błąd na starcie ([[storage#recover]]) kosztuje tylko zmianę `out_file`.
 Analiza czyta każdy format ([[storage#read_results]]), więc stare pliki dalej się przydają.
 
 Format 2 (2026-12-03) to porządki przed przebiegami `*_main`, gdy nie było jeszcze żadnych

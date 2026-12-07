@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from quick_inference import FullAveraging, FullVoting, SklearnRF, SklearnRFReg
-from quick_inference.base import fast_trees, to_float32
+from quick_inference.trees import fast_trees, to_float32
 
 from conftest import hard_vote
 

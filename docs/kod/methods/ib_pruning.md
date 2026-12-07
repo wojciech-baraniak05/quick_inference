@@ -23,7 +23,7 @@ instalacja biblioteki zawiera je razem z kodem.
 ```python
 def table_path(T, l, pi, table_dir=None) -> Path
 ```
-`table_dir / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"` (patrz [[base#pi_tag]]); domyślnie
+`table_dir / f"T{T}_L{l}_pi{pi_tag(pi)}.npz"` (patrz [[params#pi_tag]]); domyślnie
 `table_dir = TABLE_DIR`, odczytywane przy wywołaniu (test podmienia `TABLE_DIR`).
 
 ### table_shape
@@ -86,15 +86,10 @@ Liczy tablicę progów i zapisuje `.npz`:
    najmniejszego `t_1 ≥ t_2`, dla którego `p_same((t_1,)+rest, T) >= pi`, i zapisuje je
    w `threshold[rest]`.
 3. Czyści cache [[#win_probability]] (pamięć).
-4. Zapisuje `prog` (nazwa klucza dla zgodności ze starymi plikami), `T`, `l`, `pi`, czas.
+4. Zapisuje `prog` (nazwa klucza dla zgodności ze starymi plikami), `T`, `l`, `pi`, czas,
+   i zwraca ścieżkę pliku (nic nie wypisuje).
 
 Tablica ma `l - 1` wymiarów, bo indeksem są głosy klas **poza liderem** (posortowane).
-
-### stop_ib_one
-```python
-def stop_ib_one(votes, threshold) -> bool
-```
-Sortuje głosy malejąco; stop, gdy `t[0] >= threshold[tuple(t[1:])]`.
 
 ### _load_npz
 `lru_cache` na wczytanie pliku `.npz` → [[#IBTable]] (`prog` przycięty przez
@@ -107,13 +102,6 @@ def load_table(table, hint="") -> IBTable
 Ścieżka względna liczona od `src/quick_inference/tables/` (bezwzględna zostaje). Brak pliku →
 `FileNotFoundError` ze ścieżką względną do repo i podpowiedzią `hint`
 (np. jak wygenerować tablicę).
-
-### stop_ib
-```python
-def stop_ib(votes: IntArray, threshold) -> BoolArray
-```
-Wersja wsadowa: `-np.sort(-votes)` sortuje każdy wiersz malejąco, indeks zaawansowany
-`threshold[tuple(t[:, 1:].T)]` czyta progi dla wszystkich próbek naraz.
 
 ## IBPruning
 `SequentialPruning` ([[base#SequentialPruning]]) z regułą IB. Nazwa domyślna:
@@ -128,9 +116,9 @@ Trzy źródła tablicy (przynajmniej jedno wymagane):
 - `table` — plik `.npz` ([[#load_table]]), z niego też `pi` oraz `T`, `l` do sprawdzenia w `fit`,
 - `pi` — tablica dobierana w `fit` do `T` i `l` lasu.
 
-### IBPruning.fit
-1. `super().fit(rf)`.
-2. `l` tablicy = `self.k` = `min(k, l)` dla `multiclass = k` ([[base#top_k]], `"pair"` = 2),
+### IBPruning._fit
+1. `super()._fit(data)`.
+2. `l` tablicy = `self.k` = `min(k, l)` dla `multiclass = k` ([[params#top_k]], `"pair"` = 2),
    inaczej `self.l`.
 3. Bez gotowej tablicy: [[#load_table]]`(table_path(T, l, pi))`; błąd podpowiada
    `generate_table(...)` i ewentualnie mniejsze `multiclass`.
@@ -141,8 +129,8 @@ Trzy źródła tablicy (przynajmniej jedno wymagane):
    jedyne sprawdzenie (kształt).
 
 ### IBPruning._stop_batch / _stop_one
-[[base#stop_top]] / [[base#stop_top_one]] z `self.k` (dla `"full"` `k = l`, czyli to samo
-co [[#stop_ib]] / [[#stop_ib_one]]).
+[[base#stop_top]] / [[base#stop_top_one]] z `self.k` (dla `"full"` `k = l`, czyli pełna
+reguła IB).
 
 ## Szczegóły implementacji
 
@@ -200,10 +188,8 @@ threshold[t_2, ..., t_l] = najmniejsze t_1, dla którego P(t, T) >= pi
 
 gdzie `t_1 >= t_2 >= ... >= t_l` to głosy **posortowane malejąco**. `generate_table`
 wypełnia tylko komórki z [[#sorted_states]]; pozostałe zostają na `T + 1` i nigdy nie są
-czytane. Dlatego przed odczytem głosy trzeba posortować:
-
-- `stop_ib_one(votes, threshold)`: jedna próbka, zwykłe `sorted`,
-- `stop_ib(votes, threshold)`: wiele próbek naraz, `votes` o kształcie `(n, l)`.
+czytane. Dlatego przed odczytem głosy trzeba posortować malejąco, co robią
+[[base#stop_top]] (wiele próbek) i [[base#stop_top_one]] (jedna próbka).
 
 Typ tablicy to najmniejszy typ całkowity mieszczący `T + 1` (`np.min_scalar_type`).
 

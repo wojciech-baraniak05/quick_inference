@@ -57,12 +57,14 @@ OwnRegression(pi=0.99, delta=None, delta_std=None, nu0="auto", t_min=None, n_pri
 domyślnie `2`: przy `t = 1` `S_1 = 0`, więc decyzja `c[1] * sigma0 <= delta` nie zależy od
 danych — staje każda próbka albo żadna.
 
-### OwnRegression.fit
-1. Dla `nu0 != 0` (i lasu regresyjnego): `variances`, `dof` =
-   [[oob#oob_variance_stats]] dla `n_prior` próbek; `nu0 = "auto"` → `nu0`, `sigma0_2` z
+### OwnRegression._fit
+Las jest już związany i sprawdzony ([[base#InferenceMethod.fit]]), więc a priori liczone jest
+przed `super()._fit(data)`, który z niego korzysta:
+1. Dla `nu0 != 0`: `variances`, `dof` =
+   [[calib_data#oob_variance_stats]] dla `n_prior` próbek; `nu0 = "auto"` → `nu0`, `sigma0_2` z
    [[#fit_variance_prior]], liczba → `sigma0_2 = median(variances)`. Brak `X_train` albo
    próbek z dwoma drzewami OOB → `ValueError`.
-2. `super().fit(...)` — wyjścia OOB do kalibracji, `delta`, `pi_adj`, mnożniki i próg
+2. `super()._fit(data)` — wyjścia OOB do kalibracji, `delta`, `pi_adj`, mnożniki i próg
    ([[regression#sum_sq_threshold]] uwzględnia `nu0`, `sigma0_2`).
 
 ### OwnRegression._multiplier
@@ -72,8 +74,8 @@ danych — staje każda próbka albo żadna.
 `nu0 = 0` → [[regression#_worst_case_pi]] jak w `IBRegression` (metoda jest wtedy
 identyczna z archiwalnym `ib_reg`), inaczej [[#own_level]] na ścieżkach trybu `calibrate`
 ([[#scaled_normal_paths]] albo [[regression#_oob_paths]]). Wynik jest liczony raz na las
-([[base#forest_memo]], klucz: `calibrate`, `pi`, `t_min`, `nu0`, `sigma0_2`, `delta`
-i [[base#array_key]] danych kalibracji), więc wariant `_rand` dzieli go z wariantem o stałej
+([[memo#forest_memo]], klucz: `calibrate`, `pi`, `t_min`, `nu0`, `sigma0_2`, `delta`
+i [[memo#array_key]] danych kalibracji), więc wariant `_rand` dzieli go z wariantem o stałej
 kolejności.
 
 ## Szczegóły implementacji

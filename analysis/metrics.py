@@ -9,9 +9,9 @@ import pandas as pd
 from sklearn.metrics import (accuracy_score, f1_score, mean_absolute_error, precision_score,
                              r2_score, recall_score, root_mean_squared_error)
 
-from benchmark import ARRAY_COLS, INDEX_COLS, PROBA_COLS, run_columns
+from benchmark.storage import ARRAY_COLS, INDEX_COLS, PROBA_COLS, run_columns
 from quick_inference import FullAveraging, FullVoting, SklearnRF
-from quick_inference.base import FloatArray, IntArray, Labels
+from quick_inference.types import FloatArray, IntArray, Labels
 
 REF_RF = SklearnRF.name
 REF_FULL = FullVoting.name                      # w regresji: REF_FULL_REG

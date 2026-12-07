@@ -38,7 +38,7 @@ def default_min_votes(alpha, interval="wald") -> int
 Minimalna liczba odpytanych drzew przed stopem. `"wald"`: wartość z artykułu (rozdz. II-C,
 dobrana tam symulacją) — `15` dla `alpha ≥ 1e-2`, `30` dla `≥ 1e-3`, inaczej `45` (dla
 pośrednich wartości — ostrzejsza). `"exact"`: `1`. Używana też przez
-[[regression#GleeRegression]] (`t_min`).
+[[glee_regression#GleeRegression]] (`t_min`).
 
 ## glee_table
 ```python
@@ -64,7 +64,7 @@ Tablica ma tylko `T//2 + 1` wierszy — druga klasa nie może mieć więcej niż
 
 Wynik jest w cache po argumentach (`lru_cache(maxsize=64)`): wszystkie metody GLEE i OWN
 z regułą GLEE o tych samych `T`, `alpha` i opcjach dostają **tę samą** tablicę, oznaczoną
-[[base#readonly]] (zapis → `ValueError`), więc żadna nie może jej zmienić pozostałym.
+[[memo#readonly]] (zapis → `ValueError`), więc żadna nie może jej zmienić pozostałym.
 
 ## soft_stop
 ```python
@@ -81,6 +81,24 @@ odpytanych drzew, `S2 (m, l, l)` — sumy iloczynów `p pᵀ`.
 
 Tablica progów nie wchodzi w grę (stan jest ciągły), więc reguła jest liczona po każdym drzewie.
 
+## GleeRule
+```python
+@dataclass(frozen=True)
+class GleeRule:
+    threshold: IntArray     # glee_table z min_votes = 1
+    n_min: int              # min_votes albo default_min_votes
+    @classmethod
+    def build(cls, T, pi, min_votes=None, interval="wald", fpc=True, one_sided=True)
+    def stop(self, votes) -> BoolArray
+    def stop_one(self, votes) -> bool
+```
+Reguła stopu GLEE wspólna dla [[#Glee]] i [[own#Own]] (`glee=True`), żeby obie kopie nie
+mogły się rozjechać. `build`: `alpha` z [[#alpha_from_pi]], `n_min = min_votes` albo
+[[#default_min_votes]], `threshold = glee_table(T, alpha, 1, fpc, one_sided, interval)`.
+`stop`: [[base#stop_top]] z `k = 2` (przedział patrzy tylko na lidera i drugą klasę) i suma
+głosów (wszystkie odpytane drzewa, jak w artykule) `>= n_min`; `stop_one` analogicznie
+([[base#stop_top_one]]).
+
 ## Glee
 [[base#SequentialPruning]]; nazwa `GLEE_pi{pi}` + `_cp` dla `interval="exact"` + `_soft` dla
 `voting="soft"` + przyrostek kolejności (domyślnie `_rand`).
@@ -94,20 +112,19 @@ Glee(pi=0.99, min_votes=None, fpc=True, one_sided=True, name=None, order="random
 `voting="soft"` z `interval="exact"` → `ValueError` (Clopper-Pearson potrzebuje liczby
 głosów). `seed=0` → powtarzalne wyniki przy kolejności losowej.
 
-### Glee.fit
-`super().fit(rf)`, `n_min = min_votes` (albo [[#default_min_votes]]) i
-`threshold = glee_table(T, alpha, 1, …)`. Nie potrzebuje danych — tylko liczby drzew.
+### Glee._fit
+`super()._fit(data)`, `rule = GleeRule.build(T, pi, min_votes, interval, fpc, one_sided)`
+([[#GleeRule]]). Nie potrzebuje danych — tylko liczby drzew.
 
 ### Glee._stop_batch / _stop_one
-[[base#stop_pair]] / [[base#stop_pair_one]] — przedział patrzy tylko na lidera i drugą
-klasę; do tego suma głosów (wszystkie odpytane drzewa, jak w artykule) `>= n_min`.
-Tylko `voting="hard"`.
+`rule.stop` / `rule.stop_one` ([[#GleeRule]]). Tylko `voting="hard"`; `voting="soft"` bierze
+z reguły tylko `n_min` ([[#soft_stop]]).
 
 ### Glee._votes_batch / _votes_one
 `voting="hard"`: kod z [[base#SequentialPruning]] (`super()`). `voting="soft"`: ta sama pętla
-wczesnego stopu, ale drzewa zwracają [[base#FastTree.predict_proba]] (przy `order="random"`
-przez [[base#_ask_trees]] z `proba=True`), a metoda zbiera `S1` i `S2` i woła [[#soft_stop]].
-Zwraca `S1` jako „głosy”: `predict_batch` z `SequentialPruning` bierze argmax średnich
+[[base#ActiveSet]], ale z `proba=True` drzewa zwracają [[trees#FastTree.predict_proba]],
+a metoda zbiera `S1` i `S2` (kompaktowane przy stopie) i woła [[#soft_stop]].
+Zwraca `S1` jako „głosy”: `predict_batch` z [[base#ClassificationMethod]] bierze argmax średnich
 prawdopodobieństw (przybliżenie `rf.predict`, więc właściwa miara to `agree_rf`),
 a `predict_proba_batch` dzieli przez `n_used` bez zmian. Koszt: `S2` ma `l²` liczb na próbkę.
 
@@ -172,7 +189,7 @@ liczby klas ani od danych.
   (`default_min_votes`, rozdz. II-C, dobrana tam symulacją): 15, 30 i 45 dla `alpha` = 1e-2,
   1e-3 i 1e-4; dla pośrednich `alpha` brana jest wartość ostrzejsza (`pi = 0,98` daje 15).
   `Glee` liczy tablicę z `min_votes = 1` i sprawdza minimum osobno na sumie głosów
-  (`n_min`); w samej `glee_table` parametr dotyczy `t_1 + t_2`.
+  (`GleeRule.n_min`); w samej `glee_table` parametr dotyczy `t_1 + t_2`.
 - Dlaczego minimum tak często decyduje: przy jednomyślnych głosach (`p^ = 1`) przedział
   Walda ma szerokość 0, więc każda jednomyślna próbka staje dokładnie na `min_votes`.
   W `classification_all.parquet` (`pi = 0,98`) na łatwych zbiorach binarnych 70–100% próbek
@@ -192,7 +209,7 @@ liczby klas ani od danych.
 - Dla `alpha = 0` (`pi = 1`) kwantyl jest nieskończony i w obliczeniach pojawia się `nan`.
   Porównanie z `nan` daje fałsz, więc taka metoda nigdy nie przerywa.
 
-Odczyt: `stop_pair` używa `np.partition`, żeby wyciągnąć dwie największe liczby
+Odczyt: `stop_top` z `k = 2` używa `np.partition`, żeby wyciągnąć dwie największe liczby
 głosów bez pełnego sortowania.
 
 ### Soft voting (`voting = "soft"`)

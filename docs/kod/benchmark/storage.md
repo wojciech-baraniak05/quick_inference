@@ -12,6 +12,8 @@ z plikiem) i **odczyt** ([[#read_results]], [[#iter_runs]], [[#read_identity]],
 [[#StoredRuns]], [[#proba_matrix]]). Plik to
 wszystkie przebiegi w jednym Parquet (kompresja `zstd`), wiersz = (przebieg, scenariusz,
 metoda), tylko dane surowe. Do 2026-12-03 `BenchmarkSuite` był w osobnym module `suite.py`.
+Warstwy pomiaru ([[measure]]) nie importuje: [[#add]] dostaje gotową ramkę. Dzięki temu
+czytniki dla `analysis/` nie ładują sklearn ani metod.
 
 ## Kolumny
 
@@ -49,8 +51,8 @@ def check_format(path) -> None
 ```
 `file_format` czyta wersję ze schematu (bez danych). `check_format` zgłasza `ValueError`
 („use a new out_file”), gdy wersja różni się od `FORMAT_VERSION`. Wołane przez
-[[#store_runs]], [[#StoredRuns]] i konstruktor [[#BenchmarkSuite]] — ten ostatni sprawdza
-plik i części **na starcie**, więc błąd nie wychodzi dopiero przy scalaniu po całym
+[[#store_runs]], [[#StoredRuns]] i [[#recover]] — ten ostatni sprawdza plik i części
+**na starcie**, więc błąd nie wychodzi dopiero przy scalaniu po całym
 benchmarku. Uzasadnienie: [[Decyzje projektowe#Wersja formatu pliku wyników]].
 
 ## is_run_column / run_columns / order_columns
@@ -60,9 +62,13 @@ def run_columns(df) -> list[str]
 def order_columns(df) -> pd.DataFrame
 ```
 `is_run_column`: czy kolumna należy do tożsamości przebiegu (spoza `METHOD_COLS`,
-`TIME_COLS`, tablic i `PROVENANCE_COLS`). `run_columns`: takie kolumny `df`; używana przez
+`TIME_COLS`, tablic i `PROVENANCE_COLS`). Nazwę formatu 1 ocenia według `LEGACY_NAMES`
+(tam `date` to pochodzenie), więc ta sama reguła działa dla pliku dowolnego formatu i dla
+ramki po [[#read_results]]; wszystkie miejsca, które wybierają kolumny przebiegu
+(`StoredRuns`, `store_runs`, `iter_runs`, `read_identity`, [[evaluation#load_metrics]]),
+korzystają tylko z niej. Do 2026-12-06 dwie z nich same tłumaczyły nazwy, a dwie nie. `run_columns`: takie kolumny `df`; używana przez
 [[metrics#compute_metrics]], [[summary#group_columns]]. `order_columns`: kolumny w kolejności
-`COLUMNS`, nieznane na końcu; stosowana przy każdym zapisie.
+`COLUMNS`, nieznane na końcu; stosowana do ramek źródłowych [[#store_runs]].
 
 ## read_results
 ```python
@@ -85,11 +91,11 @@ stored.has(run, mode, method) -> bool
 ```
 Tożsamości wierszy zapisanych w pliku: czyta tylko kolumny przebiegu oraz `mode`
 i `method` (bez tablic, więc szybko nawet dla pliku setek MB). `has` mówi, czy wiersz
-o metadanych przebiegu `run` (jak `Benchmark.metadata`; kolumny spoza przebiegu, np.
+o metadanych przebiegu `run` ([[run#run_metadata]]; kolumny spoza przebiegu, np.
 `config` i `git_rev`, są pomijane), scenariuszu i metodzie już jest — czyli czy
 `store_runs` by go zastąpił. Brak pliku = pusty zbiór; plik innego formatu → `ValueError`.
 Używane przez [[run]] z `--resume` / `skip_existing`, z tożsamością złożoną przed
-treningiem lasu przez [[measure#run_settings]].
+treningiem lasu przez [[run#run_metadata]].
 
 ## code_version
 ```python
@@ -110,8 +116,11 @@ Tożsamość wiersza jako krotka wartości `cols`. `reindex` dodaje brakujące k
 ```python
 def store_runs(path, frames) -> Path
 ```
-Dopisuje przebiegi do pliku; `frames` to ramki ([[measure#to_frame]]) albo ścieżki plików
-części (tak woła [[#save]]). Zapis **strumieniowy**: pamięć nie rośnie z rozmiarem pliku.
+Dopisuje przebiegi do pliku; `frames` to ramki albo ścieżki plików części (tak woła
+[[#save]]). Tą samą funkcją [[#add]] zapisuje pojedynczą część (`store_runs(część, [ramka])`
+— nowy plik z jednym przebiegiem), więc plik wyników i części mają jeden zapis: kolejność
+kolumn, `qi_format`, podmiana przez plik tymczasowy. Do 2026-12-06 części zapisywał osobny
+`_write_parquet`. Zapis **strumieniowy**: pamięć nie rośnie z rozmiarem pliku.
 1. Plik innego formatu → `ValueError` ([[#file_format / check_format]]). Brak źródeł →
    `ValueError`.
 2. Z istniejącego pliku (jeśli jest) i z każdego źródła czyta tylko kolumny tożsamości (bez
@@ -139,8 +148,8 @@ def iter_runs(path, columns=None) -> Iterator[pd.DataFrame]
 ```
 Plik wyników przebieg po przebiegu (ramka na przebieg, nazwy jak w [[#read_results]]),
 bez wczytywania całości; `columns` zawęża kolumny (kolumny przebiegu dochodzą zawsze).
-Tożsamość przebiegu liczona jest z nazw po `LEGACY_NAMES` (w formacie 1 `date` to
-pochodzenie). Plik zapisany przez [[#store_runs]] ma przebieg w jednej grupie wierszy;
+Kolumny przebiegu wybiera [[#is_run_column / run_columns / order_columns|is_run_column]]
+(z nazwami formatu 1). Plik zapisany przez [[#store_runs]] ma przebieg w jednej grupie wierszy;
 w starszym układzie czytane są razem kolejne grupy, które dzielą jakiś przebieg (plik
 z jedną grupą wierszy — w całości). Używają go [[evaluation#load_metrics]] i [[summary]].
 
@@ -163,9 +172,17 @@ strumieniowym przepisaniem. Wyników nie trzyma w pamięci.
 BenchmarkSuite(out_file)
 ```
 `out_file` jako `Path`, katalog części `parts_dir = <out_file>.parts`, licznik
-`n_runs = 0`, lista `_unsaved` przebiegów, których części nie udało się zapisać. Sprawdza
-format pliku wyników i części ([[#file_format / check_format]]). Jeśli w `parts_dir`
-zostały części po przerwanym przebiegu, od razu je scala ([[#save]]), z komunikatem.
+`n_runs = 0`, lista `_unsaved` przebiegów, których części nie udało się zapisać. Bez
+operacji na plikach.
+
+### recover
+```python
+def recover() -> None
+```
+Woła ją [[run#BenchmarkRun]] przed pierwszym przebiegiem. Sprawdza format pliku wyników
+i części ([[#file_format / check_format]]). Jeśli w `parts_dir` zostały części po
+przerwanym przebiegu, od razu je scala ([[#save]]), z komunikatem. Do 2026-12-06 robił to
+konstruktor.
 
 ### parts
 ```python
@@ -176,11 +193,12 @@ zapisanym zerami z przodu).
 
 ### add
 ```python
-def add(b: Benchmark) -> Self
+def add(frame: pd.DataFrame) -> None
 ```
-1. [[measure#to_frame]] → do `_unsaved`, `n_runs += 1`.
-2. Zapis zaległych ramek jako kolejnych części (numer po ostatniej istniejącej części,
-   przez plik tymczasowy i podmianę, w formacie pliku wyników). `OSError` **nie przerywa**
+1. Ramka przebiegu ([[measure#measure_forest]] z kolumnami przebiegu z
+   [[run#run_metadata]]) → do `_unsaved`, `n_runs += 1`.
+2. Zapis zaległych ramek jako kolejnych części (numer po ostatniej istniejącej części)
+   przez [[#store_runs]]. `OSError` **nie przerywa**
    benchmarku: komunikat, a przebieg czeka do następnego `add()` albo `save()`.
 
 ### save
@@ -231,6 +249,6 @@ wyników, a foldy jednego seeda są osobnymi przebiegami. `test_idx` do tożsamo
 
 `BenchmarkSuite` niczego nie pomija. Pomijanie już policzonych metod robi [[run#todo_methods]]
 z `--resume` (albo `skip_existing = true`) na podstawie [[#StoredRuns]], po scaleniu
-części przerwanego przebiegu w konstruktorze.
+części przerwanego przebiegu w [[#recover]].
 
 Formaty plików wynikowych: [[Formaty danych#Plik wyników]].

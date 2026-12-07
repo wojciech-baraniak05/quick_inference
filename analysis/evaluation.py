@@ -27,9 +27,8 @@ import pandas as pd
 import pyarrow.parquet as pq
 from analysis.metrics import REF_FULL, REF_FULL_REG, REF_RF
 from analysis.tradeoff import families
-from benchmark import (ARRAY_COLS, INDEX_COLS, PROBA_COLS, iter_runs, proba_matrix,
-                       read_identity, read_results, run_columns)
-from benchmark.storage import LEGACY_NAMES, is_run_column
+from benchmark.storage import (ARRAY_COLS, INDEX_COLS, LEGACY_NAMES, PROBA_COLS, is_run_column,
+                               iter_runs, proba_matrix, read_identity, read_results, run_columns)
 from benchmark.paths import ROOT
 
 REFS = (REF_RF, REF_FULL, REF_FULL_REG)
@@ -522,7 +521,7 @@ def load_metrics(paths: Iterable[str | Path], eps: float = 0.01, atol: float = 0
     fam = family_labels(ids)
     # klasy zbiorów: y_true i y_pred odniesień (jeden-dwa wiersze na przebieg)
     refs = [pd.read_parquet(p, columns=[c for c in pq.read_schema(p).names
-                                        if is_run_column(LEGACY_NAMES.get(c, c))
+                                        if is_run_column(c)
                                         or c in ("mode", "method")]
                             + ["y_true", "y_pred"],
                             filters=[("mode", "==", "batch"),

@@ -6,14 +6,14 @@ import time
 from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, NamedTuple, Self
+from typing import ClassVar, NamedTuple
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
-from sklearn.ensemble import RandomForestClassifier
+from numpy.typing import ArrayLike
 
-from .base import (BoolArray, IntArray, Multiclass, Order, SequentialPruning, check_multiclass,
-                   pi_tag, stop_top, stop_top_one, top_k)
+from .base import FitData, SequentialPruning, stop_top, stop_top_one
+from .params import check_multiclass, multiclass_suffix, pi_tag, top_k
+from .types import BoolArray, IntArray, Multiclass, Order, Suffix
 
 Votes = tuple[int, ...]         # liczba głosów na każdą klasę
 # tablice progów dostarczane z pakietem (T{T}_L{l}_pi{pi}.npz)
@@ -105,14 +105,7 @@ def generate_table(T: int, l: int, pi: float, out_dir: str | Path | None = None)
     path = table_path(T, l, pi, out)
     # klucz "prog" w pliku zostaje dla zgodności z tablicami w repozytorium
     np.savez_compressed(path, prog=threshold, T=T, l=l, pi=pi, time=elapsed)
-    print(f"saved {path}: shape {threshold.shape}, {elapsed:.2f} s")
     return path
-
-
-def stop_ib_one(votes: Iterable[int], threshold: NDArray[np.integer[Any]]) -> bool:
-    """Czy przy tych głosach (klasy w dowolnej kolejności) można przerwać głosowanie."""
-    t = sorted(map(int, votes), reverse=True)
-    return bool(t[0] >= threshold[tuple(t[1:])])
 
 
 @lru_cache(maxsize=None)
@@ -134,16 +127,12 @@ def load_table(table: str | Path, hint: str = "") -> IBTable:
     return _load_npz(str(path))
 
 
-def stop_ib(votes: IntArray, threshold: IntArray) -> BoolArray:
-    t = -np.sort(-votes, axis=1)                    # głosy malejąco w każdym wierszu
-    return t[:, 0] >= threshold[tuple(t[:, 1:].T)]
-
-
 class IBPruning(SequentialPruning):
     """Stop, gdy klasa prowadząca wygra pełne głosowanie z prawdopodobieństwem >= pi.
     multiclass=k ("pair" = 2): tablica dla k klas, czytana dla lidera i k - 1 najsilniejszych
     rywali; pozostałe klasy są pomijane, więc liczba klas lasu nie jest ograniczona."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {"multiclass": multiclass_suffix}
     threshold: IntArray
     k: int                      # liczba klas tablicy (l dla multiclass="full")
 
@@ -167,10 +156,8 @@ class IBPruning(SequentialPruning):
         base = f"IB_pi{pi_tag(self.pi)}" if self.pi is not None else "ib_pruning"
         return base + self._suffix("multiclass", "order")
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
         k = top_k(self.multiclass, self.l)
         self.k = l = self.l if k is None else k     # liczba klas, dla której jest tablica
         # przy multiclass=k tablica jest dla min(k, l) klas
@@ -181,7 +168,7 @@ class IBPruning(SequentialPruning):
             loaded = load_table(
                 table_path(self.T, l, self.pi),
                 f"; create it with generate_table(T={self.T}, l={l}, pi={self.pi}) "
-                f"from methods.ib_pruning{hint}")
+                f"(from quick_inference import generate_table){hint}")
             threshold, table_Tl = loaded.threshold, (loaded.T, loaded.l)
         else:
             threshold, table_Tl = self._threshold, self._table_Tl
@@ -196,7 +183,6 @@ class IBPruning(SequentialPruning):
             self.threshold = fit_table(threshold, self.T, l)
         except ValueError as e:
             raise ValueError(f"{self.name}: {e}{need}") from None
-        return self
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
         return stop_top(votes, self.threshold, self.k)

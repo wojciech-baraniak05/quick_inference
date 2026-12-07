@@ -98,7 +98,7 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
   dla lidera i `k − 1` najsilniejszych rywali (`multiclass = k`, `"pair"` = 2, dowolna liczba
   klas) dla IB, HYPER i `own`;
   GLEE i MARGIN działają dla dowolnej liczby klas — [[ib_pruning]], [[hyper]], [[glee]],
-  [[margin]], [[base]] (`stop_top`, `stop_pair`);
+  [[margin]], [[base]] (`stop_top`);
 - regresja: kryterium stabilizacji średniej w tolerancji `delta` / `delta_std` z ufnością `pi`
   (`glee_reg`, `own_reg`; `ib_reg` w [[archive]]) — [[regression]], [[calibration]], [[own_regression]];
 - format predykcji zgodny z pełnym zespołem (etykiety klas / wartości `float`), sprawdzane
@@ -109,7 +109,7 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 |---|---|---|---|
 | IB pruning | Hernández-Lobato i in., TPAMI 2009 | `IBPruning` (`src/quick_inference/ib_pruning.py:98`) | regresja: `ib_reg` (`IBRegression`, wycofana, `archive.py`), wiele klas: `multiclass = k` |
 | HYPER | Soto i in., NIPS 2016 | `Hyper` (`src/quick_inference/hyper.py:207`) | wiele klas: `multiclass = k` (`rivals`), kalibracja `calib = "val"` |
-| GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/quick_inference/glee.py:49`) | regresja: `glee_reg` (`GleeRegression`, `regression.py:302`) |
+| GLEE | Basilico i in., ICDM 2011 (COMET) | `Glee` (`src/quick_inference/glee.py:49`) | regresja: `glee_reg` (`GleeRegression`, `glee_regression.py`) |
 | MARGIN | Barbareschi, Emmanuele, DSN-W 2025 | `MarginEarlyStop` (`src/quick_inference/margin.py:102`) | kalibracja `calib = "val"`; warianty własne `MarginPi` (`margin_pi`) i `MarginWorstCase` (`margin_wc`) |
 
 - sekwencyjna ewaluacja drzew i zatrzymanie: `SequentialPruning` (`src/quick_inference/base.py`),
@@ -202,7 +202,7 @@ Ponad wymaganie: test dwumianowy `agree_full ≥ pi` (9.1 w `binary.py`) i TOST 
 accuracy / balanced accuracy.
 
 ### WF-08 — Klasyfikacja wieloetykietowa ➖
-Poza MVP; nie zaimplementowano (`FastTree` odrzuca drzewa wielowyjściowe, `base.py:44`).
+Poza MVP; nie zaimplementowano (`FastTree` odrzuca drzewa wielowyjściowe, `trees.py`).
 Reguła `multiclass = k` dotyczy wielu klas, nie wielu etykiet.
 
 ---
@@ -260,7 +260,7 @@ z założeń nie była potrzebna. Uwaga: `rf_sklearn` to soft voting, `full_voti
 Tabela dotyczy plików wyników sprzed 2026-12-02, w których `rf_sklearn` wołał
 `rf.predict` (walidacja + joblib, ok. 12,8 ms na próbkę przy 501 drzewach). Od 2026-12-02
 `rf_sklearn` liczy ten sam soft voting na `FastTree` (ok. 1,4 ms na próbkę,
-[[voting#SklearnRF]]), więc w nowych wynikach stosunek `full_voting` / `rf_sklearn` porównuje
+[[reference#SklearnRF]]), więc w nowych wynikach stosunek `full_voting` / `rf_sklearn` porównuje
 hard i soft voting w tej samej implementacji (online ok. 0,7×), a nie narzut wywołania
 scikit-learn. Narzut samego `rf.predict` względem `FastTree` pokazują liczby powyżej.
 

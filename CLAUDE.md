@@ -57,11 +57,13 @@ There is no linter or build step. `requirements.txt` holds the runtime packages 
 The layers are strictly separated:
 
 - **`quick_inference`**: how to predict. Doesn't know about config or result
-  files. Each method subclasses `InferenceMethod` (`base.py`): `fit(rf, X_train, y_train, X_val,
-  y_val)`, `predict_batch(X) -> (y_pred, n_used)`, `predict_one(x) -> (y, n_used)`, and
-  for classification `predict_proba_batch/one` (the vote distribution of the queried
-  trees; its argmax must equal the hard prediction, or the benchmark raises an error).
-  Shortcuts: `SequentialPruning` (only implement `_stop_batch(votes)`; the shared batch
+  files. Each method subclasses `ClassificationMethod` or `RegressionMethod` (`base.py`,
+  both under `InferenceMethod`): `fit(rf, X_train, y_train, X_val, y_val)`,
+  `predict_batch(X) -> (y_pred, n_used)`, `predict_one(x) -> (y, n_used)`, and for
+  classification `predict_votes_batch/one` and `predict_proba_batch/one` (the vote
+  distribution of the queried trees; its argmax must equal the hard prediction, or the
+  benchmark raises an error). A subclass implements only the hooks: `_votes_batch/_votes_one`
+  (votes, n_used) for classification, `_mean_batch/_mean_one` for regression. Shortcuts: `SequentialPruning` (only implement `_stop_batch(votes)`; the shared batch
   loop iterates trees over a shrinking set of active samples) and `FixedVoting` (set
   `self.voters` in `fit`). New methods are registered in `METHOD_TYPES` in `registry.py`;
   a `[[methods]]` block in the TOML maps to constructor kwargs (`build_method`). The
@@ -69,9 +71,12 @@ The layers are strictly separated:
 - **`benchmark`**: how to measure. The measuring part (`measure.py`, `storage.py`,
   `data.py`, `modes.py`) doesn't know about the config or metrics.
   `ForestMethods` (in `measure.py`) fits methods to one forest and `run()` returns a
-  stateless `ModeResult`; `Benchmark` runs the `batch`/`online` scenarios (`modes.py`) and
-  keeps the results. `storage.py` owns everything about the results file: the column
-  groups and order (`COLUMNS`), the format version (`qi_format` in the Parquet metadata;
+  stateless `ModeResult`; `measure_forest` runs the `batch`/`online` scenarios (`modes.py`)
+  and returns the result rows without run columns. `run.run_metadata` builds the whole run
+  identity once, before training (used by `--resume` and appended to the rows);
+  `run.plan_forests` alone decides which forests a split gets and which methods each runs.
+  `storage.py` imports nothing from `measure.py` and owns everything about the results
+  file: the column groups and order (`COLUMNS`), the format version (`qi_format` in the Parquet metadata;
   writing into a file of another format raises), `BenchmarkSuite` (part files in
   `<out_file>.parts/`, merged once in `save()`), `store_runs` (a streaming merge: identity
   columns only, then rows rewritten run by run, one Parquet row group per run), and the
@@ -81,6 +86,9 @@ The layers are strictly separated:
   that way, since a 5-seed agreement file is ~17 GB in pandas.
   `benchmark/methods.py` holds the config-dependent part of method building
   (`build_methods`, `rf_sklearn` via `sklearn_soft_voting`, `methods_for_forest`).
+  `benchmark/__init__.py` re-exports nothing: import from the module
+  (`from benchmark.storage import iter_runs`), so `benchmark.paths` and the storage readers
+  stay light.
 - **`analysis/`** (repo root, not installed; a package with absolute imports,
   `from analysis.metrics import ...`): computes all metrics from the results file,
   so a new metric also covers old runs. `stat_tests.py` holds every statistical test;
@@ -111,10 +119,11 @@ Things that aren't obvious from a single file:
 - `FastTree` exists because sklearn's per-call validation dominated single-sample timing.
   The forest trains with `n_jobs=-1`, then predicts single-threaded (`n_jobs=None`) for
   fair timing.
-- Calibration (HYPER, OWN, MARGIN*) uses out-of-bag data (`oob.py`, which reads the
-  private sklearn attributes `rf._get_estimators_indices()` and `rf._n_samples`) or a
-  validation set (`validation.py`, `calib = "val"`, needs `val_size > 0`). Results shared
-  by the methods of one forest are computed once through `base.forest_memo` and are
+- Calibration (HYPER, OWN, MARGIN*) uses out-of-bag data or a validation set
+  (`calib = "val"`, needs `val_size > 0`), both in `calib_data.py` (`calibration_votes` /
+  `calibration_set` pick the source; the out-of-bag path reads the private sklearn
+  attributes `rf._get_estimators_indices()` and `rf._n_samples`). Results shared
+  by the methods of one forest are computed once through `memo.forest_memo` and are
   read-only (writing to them raises `ValueError`).
 - IB threshold tables are precomputed `.npz` files in `src/quick_inference/tables/` (`T{trees}_L{classes}_pi{pi}`).
   The table/recursion size grows like `C(T+l, l)`, so at `T=501` only `l <= 3` is

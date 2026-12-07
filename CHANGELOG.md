@@ -1,3 +1,121 @@
+# Changes: first timing config, real binary datasets (2026-12-07)
+
+- **New config `configs/time/binary/real.toml`.** The first config of the time target: the
+  11 real binary UCI datasets, 1 seed × 5 folds, `batch` and `online` (`n_online = 500`),
+  `n_repeats = 5`, `rf_sklearn` on, no validation set, forests as in the agreement target
+  (501 trees, depth 5). 16 method blocks at `pi = 0.98`, all with tree order `fixed` and
+  out-of-bag calibration: `full_voting`, `IB_pi98`, `HYPER_pi98`, `HYPER_pi98_bal`,
+  `OWN_lam{0.25,0.5,0.75}_pi98`, `GLEE_pi98`, `MARGIN_k{-1,0,1,2}` and
+  `MARGINWC_k{-1,0,1,2}_norm`. Results go to `data/results/time/binary_real.parquet`; run
+  it in one session without `--resume`. Docs: `configs/time/README.md`, `docs/Badania.md`,
+  `docs/Konfiguracja.md`.
+
+# Changes: `quick_inference` structural cleanup (2026-12-06)
+
+Behavior-preserving unless stated: for every method variant in `configs/agreement/*/all.toml`
+on small forests (binary, 3- and 5-class, regression), names, `params`, predictions, `n_used`,
+votes and probabilities are bit-identical to the previous code.
+
+- **Fixes.** The missing-IB-table error told users to import `generate_table` from
+  `methods.ib_pruning`, a module that no longer exists; it now says
+  `from quick_inference import generate_table`. Library errors no longer mention the
+  benchmark config (`benchmark.val_size > 0`); the benchmark adds that hint itself when it
+  skips a `calib = "val"` method because `val_size = 0`. `generate_table` no longer prints.
+- **Removed dead code.** `stop_ib` (was exported), `stop_ib_one`, `stop_pair`,
+  `stop_pair_one` (use `stop_top(votes, threshold, k)`), `Hyper.expected_trees` and the
+  never-overridden `Hyper._adjust_threshold` hook.
+- **Module layout.** `base.py` is split: type aliases in `types.py`, parameter validation
+  and name suffixes in `params.py`, `FastTree`/`FastRegTree` in `trees.py`, `forest_memo`
+  in `memo.py`. `RegressionMethod` moved to `base.py`; all reference methods
+  (`FullVoting`, `SklearnRF`, `FullAveraging`, `SklearnRFReg`) live in `reference.py`
+  (was `voting.py`); `GleeRegression` has its own `glee_regression.py`. Top-level imports
+  are unchanged; deep imports changed (e.g. `quick_inference.types.Task`,
+  `quick_inference.trees.fast_trees`). Docs: new notes `types`, `params`, `trees`, `memo`,
+  `reference` (was `voting`), `glee_regression`.
+- **Task base classes.** `InferenceMethod` keeps only what both tasks share; methods subclass
+  `ClassificationMethod` or `RegressionMethod` (both exported). A classification method
+  implements only `_votes_batch` / `_votes_one` (votes and `n_used`); `predict_batch`,
+  `predict_one`, `predict_votes_*` and `predict_proba_*` are written once in
+  `ClassificationMethod` instead of in `FixedVoting`, `SequentialPruning` and `SklearnRF`
+  each. Regression methods implement `_mean_batch` / `_mean_one`, no longer carry
+  `classes = []` and `l = 0`, and no longer have `predict_votes_*` / `predict_proba_*`
+  (they raised `NotImplementedError`; now `AttributeError`).
+- **`fit` is a template method.** `InferenceMethod.fit` binds the forest (`_bind_forest` of
+  the task class) and calls `_fit(data)` with a `FitData(X_train, y_train, X_val, y_val)`;
+  subclasses override `_fit` only, instead of repeating the five-argument `fit` signature.
+  `FitData.train` / `labelled_train` / `train_target` / `val` / `labelled_val` raise one
+  uniformly worded `ValueError` when data is missing (`{method}: {purpose} needs {what} in
+  fit(rf, X_train, y_train, X_val, y_val)`); the seven hand-written messages are gone.
+  `OwnRegression` no longer needs an `isinstance` guard to compute its prior before the
+  forest is bound.
+- **Calibration data in one module.** `oob.py`, `validation.py` and MARGIN's calibration-set
+  helpers are merged into `calib_data.py`. `calibration_votes` (HYPER, OWN) and
+  `calibration_set` (MARGIN*) pick the out-of-bag or validation source from `calib`, so
+  that dispatch and its missing-data errors exist once. Renamed:
+  `margin.calibration_predictions` → `calib_data.oob_calibration_set`,
+  `validation.val_predictions` → `calib_data.val_calibration_set`;
+  `votes_from_predictions` moved from `margin.py`. Docs: `oob` and `validation` notes merged
+  into `calib_data`.
+- **HYPER urn strategies.** The prior shape (`multiclass`, `rivals`) is an `Urn` object
+  (`FullUrn`, `TopKUrn`, `SubsetUrn` in `hyper.py`) with `prior`, `uniform`, `table`, `stop`
+  and `stop_one`, replacing the `_mode` if-chains in `Hyper._fit`, `_stop_batch`, `_stop_one`
+  and `Own._adjust_prior`. `subsets` and `keys` moved from `Hyper` to `SubsetUrn`
+  (`method.urn.subsets`).
+- **One GLEE stop rule.** `GleeRule(threshold, n_min)` in `glee.py` (`build`, `stop`,
+  `stop_one`) is used by `Glee` and by `Own(glee=True)`, which re-implemented it.
+  `Glee.threshold` / `Glee.n_min` are now `Glee.rule.threshold` / `.n_min`;
+  `Own.glee_threshold` / `glee_n_min` became `Own.glee_rule`.
+- **Name suffixes per class.** The global `NAME_SUFFIX` table in `params.py` is gone: each
+  class declares the suffixes of its own options in `SUFFIXES` (`TreeOrder`: `order`, `Hyper`:
+  `multiclass`, `rivals`, `smooth_mode`, `prior_balance`, `calib`, and so on), and `_suffix`
+  looks a parameter up along the MRO. `CALIB_SUFFIX` (in `types.py`) is shared by HYPER/OWN
+  and MARGIN*. Default names are byte-identical.
+- **One early-stop batch loop.** `ActiveSet` (`base.py`) replaces the six copies of the
+  active-sample loop (`SequentialPruning` fixed and random, GLEE soft voting, and
+  `SequentialRegression` fixed and random): `predict(k)` returns one prediction per active
+  sample for any tree order, and `drop(stop, k, *state)` records `n_used` and compacts the
+  loop state. `TreeOrder._ask_trees`, `_votes_batch_random` and `_predict_batch_random` are
+  gone. Predictions are bit-identical. Batch timing changes: on a 51-tree scratch run the
+  fixed-order regression path is unchanged, classification batch is 9-13% faster and GLEE
+  soft voting 31-44% faster (loop state is compacted on stop instead of gathered every
+  step), so batch times of GLEE soft from before this change are not comparable.
+- **Registry.** `method_type` looks the exact class up in one dict instead of looping over
+  `METHOD_TYPES` with a `SklearnRF` special case.
+
+# Changes: `benchmark/` structural cleanup (2026-12-06)
+
+Behavior-preserving: on small check configs (binary with separate and shared validation
+forests, forest variants, CV, multiclass, regression) the results files are identical to
+the previous code in every column except timings and provenance, and `--resume` against
+files written by the previous code skips every stored run.
+
+- **Measurement.** The `Benchmark` class is replaced by `measure.measure_forest(...)`,
+  which returns the result rows without run columns. `run_settings` is gone:
+  `run.run_metadata` builds the whole run identity once, before training, and is used both
+  by `--resume` and for the stored rows; `run_forest` raises if the trained forest's `T`
+  or `l` differ from it. `ForestMethods`: required constructor arguments, no unused
+  `index()`, `add_method` returns `None`, one batch and one online branch in `_predict`,
+  explicit prediction dtype.
+- **Forests.** `run.plan_forests` returns `{train_set: method names}` and is the only
+  owner of that decision (the `split_methods` flag and `methods.TRAIN_SETS` are gone);
+  `iter_splits` builds only the planned train sets.
+- **Storage.** `BenchmarkSuite.add` takes a DataFrame, so `storage.py` no longer imports
+  `measure.py`; part files are written by `store_runs` (`_write_parquet` is gone); the
+  leftover-part merge moved from the constructor to `BenchmarkSuite.recover()`.
+  `is_run_column` maps format-1 names itself (`iter_runs`, `read_identity` and
+  `analysis/evaluation.py` no longer do it separately).
+- **Config.** Forest keys are always tuples; `forest_variants` returns `ForestSpec`
+  dataclasses instead of dicts. `task` is validated (a typo used to surface as "no methods
+  selected"); `task`, `val_forest` and `class_weight` use the library's `check_choice`.
+  The regression `class_weight` check runs on parsed values, so `class_weight = ["none"]`
+  is no longer rejected for regression.
+- **Package.** `benchmark/__init__.py` no longer re-exports names; `analysis/` imports
+  from `benchmark.storage` / `benchmark.config`. `import benchmark.paths` no longer loads
+  sklearn or the library.
+- **Docs.** `docs/kod/benchmark/{measure,run,storage,config,methods,modes}.md`,
+  `docs/Architektura.md`, `docs/Decyzje projektowe.md`, `docs/Dodawanie metody.md`,
+  `docs/Start.md`, `CLAUDE.md`.
+
 # Changes: independent binary analysis `analysis2/binary_analysis` (2026-12-05)
 
 - **Analysis.** New top-level package `analysis2/` (not installed, imports nothing from

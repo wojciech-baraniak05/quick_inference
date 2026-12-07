@@ -47,7 +47,7 @@ Zdefiniowane w [[base]].
   - `fixed` — kolejność `rf.estimators_`,
   - `shuffled` — jedna losowa permutacja lasu dla wszystkich próbek (w `fit`),
   - `random` — każda próbka ma własną permutację (przy predykcji).
-  Przyrostki nazw: `""`, `_shuf`, `_rand` (`NAME_SUFFIX` w [[base]]).
+  Przyrostki nazw: `""`, `_shuf`, `_rand` (`TreeOrder.SUFFIXES`, [[base#SUFFIXES]]).
 - **`multiclass = k`** — zamiast tablicy dla wszystkich `l` klas: tablica dla lidera
   i `k − 1` najsilniejszych rywali, pozostałe klasy pomijane. Działa przy dowolnej liczbie
   klas; przyrostek `_top{k}`. `k = 2` (dawniej `"pair"`) to „lider kontra druga klasa”.
@@ -55,8 +55,8 @@ Zdefiniowane w [[base]].
   lidera, rywale bez tożsamości; `"identified"`: a priori dla każdego podzbioru `k` klas
   (przyrostek `_id`, liczy się długo).
 - **Kalibracja (`calib`)** — skąd metoda bierze dane do oszacowań:
-  - `oob` — głosy drzew, które nie widziały próbki uczącej ([[oob]]),
-  - `val` — osobny zbiór walidacyjny, którego las nie widział ([[validation]]); wymaga
+  - `oob` — głosy drzew, które nie widziały próbki uczącej ([[calib_data]]),
+  - `val` — osobny zbiór walidacyjny, którego las nie widział ([[calib_data#Zbiór walidacyjny]]); wymaga
     `val_size > 0`. Przyrostek nazwy `_val`.
 - **Out-of-bag (OOB)** — w bootstrapie każde drzewo nie widzi ok. 37% próbek uczących;
   ich predykcje są „uczciwe” jak na danych testowych.

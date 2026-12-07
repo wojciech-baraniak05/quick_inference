@@ -126,4 +126,4 @@ projektu. Poniżej to, co kod robi inaczej albo dopowiada.
 - [[archive]] — `IBRegression` (wycofana)
 - [[calibration]] — `oob_paths`, `calib_paths`, `stop_error_rate`, `calibrated_level`
 - [[own_regression]] — `OwnRegression`, `fit_variance_prior`
-- [[oob#oob_variance_stats]] — wariancje wyjść OOB
+- [[calib_data#oob_variance_stats]] — wariancje wyjść OOB

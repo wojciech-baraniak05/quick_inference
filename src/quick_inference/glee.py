@@ -2,18 +2,18 @@
 Munson, Kolda, Dixon, Kegelmeyer, "COMET: A Recipe for Learning and Using Large Ensembles
 on Massive Data" (ICDM 2011, arXiv:1103.2068), rozdz. II-C. Opis: docs/metody/Metoda GLEE.md, kod:
 docs/kod/methods/glee.md."""
+from dataclasses import dataclass
 from functools import lru_cache
-from typing import Literal, Self, get_args
+from typing import ClassVar, Literal, get_args
 
 import numpy as np
-from numpy.typing import ArrayLike
 from scipy.special import ndtri
 from scipy.stats import binom
-from sklearn.ensemble import RandomForestClassifier
 
-from .base import (BoolArray, Features, FloatArray, IntArray, Order, SequentialPruning,
-                   check_at_least, check_choice, check_pi, pi_tag, readonly, stop_pair,
-                   stop_pair_one)
+from .base import ActiveSet, FitData, SequentialPruning, stop_top, stop_top_one
+from .memo import readonly
+from .params import check_at_least, check_choice, check_pi, pi_tag
+from .types import BoolArray, Features, FloatArray, IntArray, Order, Suffix
 
 # przedział dla odsetka głosów lidera: "wald" jak w artykule | "exact" Clopper-Pearson,
 # sugestia własna (przy jednomyślnych głosach Wald ma szerokość 0 i decyduje samo min_votes)
@@ -74,6 +74,33 @@ def glee_table(T: int, alpha: float, min_votes: int | None = None, fpc: bool = T
     return readonly(threshold.astype(np.min_scalar_type(T + 1)))
 
 
+@dataclass(frozen=True)
+class GleeRule:
+    """Reguła stopu GLEE (wspólna dla Glee i Own z glee=True): stop, gdy głosy lidera
+    i drugiej klasy (t_1, t_2) spełniają t_1 >= threshold[t_2] i odpytano co najmniej n_min
+    drzew (minimum liczone na wszystkich odpytanych drzewach, jak w artykule)."""
+
+    threshold: IntArray         # glee_table z min_votes = 1
+    n_min: int                  # min_votes albo default_min_votes
+
+    @classmethod
+    def build(cls, T: int, pi: float, min_votes: int | None = None,
+              interval: Interval = "wald", fpc: bool = True,
+              one_sided: bool = True) -> "GleeRule":
+        alpha = alpha_from_pi(pi)
+        n_min = min_votes if min_votes is not None else default_min_votes(alpha, interval)
+        return cls(glee_table(T, alpha, 1, fpc, one_sided, interval), n_min)
+
+    def stop(self, votes: IntArray) -> BoolArray:
+        stop = stop_top(votes, self.threshold, 2)
+        if self.n_min > 1:
+            stop &= votes.sum(axis=1) >= self.n_min
+        return stop
+
+    def stop_one(self, votes: IntArray) -> bool:
+        return bool(votes.sum() >= self.n_min) and stop_top_one(votes, self.threshold, 2)
+
+
 def soft_stop(S1: FloatArray, S2: FloatArray, n: int, T: int, alpha: float,
               min_votes: int, fpc: bool = True, one_sided: bool = True) -> BoolArray:
     """GLEE na soft votingu po n drzewach: S1 (m, l) to sumy prawdopodobieństw klas drzew,
@@ -104,9 +131,12 @@ class Glee(SequentialPruning):
     voting="soft" (sugestia własna): odsetek lidera z prawdopodobieństw klas w liściach drzew
     (soft_stop), predykcja = argmax średnich prawdopodobieństw, czyli przybliżenie rf.predict."""
 
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {
+        "interval": {"wald": "", "exact": "_cp"},
+        "voting": {"hard": "", "soft": "_soft"},
+    }
     pi: float
-    threshold: IntArray
-    n_min: int                  # minimum odpytanych drzew (min_votes albo default_min_votes)
+    rule: GleeRule
 
     def __init__(self, pi: float = 0.99, min_votes: int | None = None, fpc: bool = True,
                  one_sided: bool = True, name: str | None = None,
@@ -129,58 +159,43 @@ class Glee(SequentialPruning):
     def _default_name(self) -> str:
         return f"GLEE_pi{pi_tag(self.pi)}{self._suffix('interval', 'voting', 'order')}"
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
-        self.n_min = (self.min_votes if self.min_votes is not None
-                      else default_min_votes(self.alpha, self.interval))
-        self.threshold = glee_table(self.T, self.alpha, 1, self.fpc, self.one_sided,
-                                    self.interval)
-        return self
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        self.rule = GleeRule.build(self.T, self.pi, self.min_votes, self.interval, self.fpc,
+                                   self.one_sided)
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
-        stop = stop_pair(votes, self.threshold)
-        if self.n_min > 1:
-            stop &= votes.sum(axis=1) >= self.n_min
-        return stop
+        return self.rule.stop(votes)
 
     def _stop_one(self, votes: IntArray) -> bool:
-        return bool(votes.sum() >= self.n_min) and stop_pair_one(votes, self.threshold)
+        return self.rule.stop_one(votes)
 
     # --- voting="soft": "głosy" to sumy prawdopodobieństw klas (n, l), więc predict_batch
     # (argmax) i predict_proba_batch (podział przez n_used) z SequentialPruning działają bez zmian
 
     def _soft_stop(self, S1: FloatArray, S2: FloatArray, n: int) -> BoolArray:
-        return soft_stop(S1, S2, n, self.T, self.alpha, self.n_min, self.fpc, self.one_sided)
+        return soft_stop(S1, S2, n, self.T, self.alpha, self.rule.n_min, self.fpc,
+                         self.one_sided)
 
     def _votes_batch(self, X: Features) -> tuple[FloatArray, IntArray]:
         if self.voting == "hard":
             return super()._votes_batch(X)
-        n = len(X)
-        S1 = np.zeros((n, self.l))
-        S2 = np.zeros((n, self.l, self.l))
-        n_used = np.full(n, self.T)
-        perm = self._random_orders(n) if self.order == "random" else None
-        active = np.arange(n)                       # próbki jeszcze niezdecydowane
-        X_active = X                                # ich cechy (przy kolejności wspólnej)
+        out = np.empty((len(X), self.l))
+        S1 = np.zeros((len(X), self.l))             # sumy próbek aktywnych
+        S2 = np.zeros((len(X), self.l, self.l))
+        active = ActiveSet(self, X, proba=True)
         for k in range(self.T):
-            if perm is None:
-                asked = [(active, self.trees[k].predict_proba(X_active))]
-            else:
-                asked = self._ask_trees(X, active, perm[active, k], proba=True)
-            for group, p in asked:
-                S1[group] += p
-                S2[group] += p[:, :, None] * p[:, None, :]
-            stop = self._soft_stop(S1[active], S2[active], k + 1)
+            p = active.predict(k)
+            S1 += p
+            S2 += p[:, :, None] * p[:, None, :]
+            stop = self._soft_stop(S1, S2, k + 1)
             if stop.any():
-                n_used[active[stop]] = k + 1
-                active = active[~stop]
-                if len(active) == 0:
+                out[active.idx[stop]] = S1[stop]
+                S1, S2 = active.drop(stop, k, S1, S2)
+                if not active:
                     break
-                if perm is None:
-                    X_active = X_active[~stop]
-        return S1, n_used
+        out[active.idx] = S1
+        return out, active.n_used
 
     def _votes_one(self, x: Features) -> tuple[FloatArray, int]:
         if self.voting == "hard":

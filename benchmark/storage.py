@@ -4,19 +4,18 @@ docs/kod/benchmark/storage.md).
 Wiersz na (przebieg, scenariusz, metoda); tylko dane surowe. Metryki liczy analysis/.
 Moduł definiuje format (grupy i kolejność kolumn, wersja), zapisuje go (BenchmarkSuite:
 części po każdym przebiegu; store_runs: strumieniowe scalanie z plikiem) i czyta
-(read_results, iter_runs, read_identity, StoredRuns, proba_matrix)."""
+(read_results, iter_runs, read_identity, StoredRuns, proba_matrix). Warstwy pomiaru nie
+importuje: BenchmarkSuite dostaje gotowe ramki."""
 import subprocess
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Self
+from typing import Any
 
 import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 from numpy.typing import NDArray
-
-from .measure import Benchmark
 
 # ------------------------------------------------------------------------------------------
 # format: grupy kolumn w kolejności zapisu
@@ -57,8 +56,9 @@ LEGACY_NAMES = {"forest_data": "train_set", "date": "finished_at"}
 
 def is_run_column(name: str) -> bool:
     """Czy kolumna należy do tożsamości przebiegu (spoza METHOD_COLS, TIME_COLS, tablic
-    i PROVENANCE_COLS)."""
-    return name not in _NOT_RUN
+    i PROVENANCE_COLS). Nazwę formatu 1 ocenia według LEGACY_NAMES (tam "date" to
+    pochodzenie, nie przebieg), więc ta sama reguła działa dla pliku dowolnego formatu."""
+    return LEGACY_NAMES.get(name, name) not in _NOT_RUN
 
 
 def run_columns(df: pd.DataFrame) -> list[str]:
@@ -91,15 +91,10 @@ def check_format(path: str | Path) -> None:
                          f"format {FORMAT_VERSION}: use a new out_file (analysis reads both)")
 
 
-def _write_parquet(df: pd.DataFrame, path: Path) -> None:
-    """Zapis z kolumnami w kolejności COLUMNS i wersją formatu, przez plik tymczasowy
-    i podmianę (przerwany zapis nie psuje pliku)."""
-    table = pa.Table.from_pandas(order_columns(df), preserve_index=False)
-    table = table.replace_schema_metadata({**(table.schema.metadata or {}),
-                                           FORMAT_KEY: str(FORMAT_VERSION).encode()})
-    tmp = path.with_name(path.name + ".tmp")
-    pq.write_table(table, tmp, compression="zstd")
-    tmp.replace(path)
+def _row_group_starts(pf: pq.ParquetFile) -> NDArray[np.int64]:
+    """Indeks pierwszego wiersza każdej grupy wierszy pliku, na końcu liczba wierszy."""
+    return np.cumsum([0, *(pf.metadata.row_group(i).num_rows
+                           for i in range(pf.num_row_groups))])
 
 
 # ------------------------------------------------------------------------------------------
@@ -186,14 +181,12 @@ class _Source:
             self.schema = self.file.schema_arrow
             cols = [c for c in self.schema.names if is_run_column(c)] + ["mode", "method"]
             self.ids = self.file.read(columns=cols).to_pandas()
-            sizes = [self.file.metadata.row_group(i).num_rows
-                     for i in range(self.file.num_row_groups)]
+            self.starts = _row_group_starts(self.file)
         else:
             self.table = pa.Table.from_pandas(order_columns(item), preserve_index=False)
             self.schema = self.table.schema
             self.ids = item.reset_index(drop=True)
-            sizes = [len(item)]
-        self.starts = np.cumsum([0, *sizes])
+            self.starts = np.array([0, len(item)])
         self._cached: tuple[int, pa.Table] | None = None
 
     def _row_group(self, i: int) -> pa.Table:
@@ -295,14 +288,12 @@ def iter_runs(path: str | Path, columns: Sequence[str] | None = None) -> Iterato
     pf = pq.ParquetFile(path)
     try:
         names = pf.schema_arrow.names
-        # tożsamość według nazw po LEGACY_NAMES (w formacie 1 "date" to pochodzenie, nie przebieg)
-        run_cols = [c for c in names if is_run_column(LEGACY_NAMES.get(c, c))]
+        run_cols = [c for c in names if is_run_column(c)]
         if columns is not None:
             columns = [*run_cols, *[c for c in columns if c in names and c not in run_cols]]
         ids = _row_ids(pf.read(columns=run_cols).to_pandas(), run_cols)
         last = {rid: i for i, rid in enumerate(ids)}            # ostatni wiersz przebiegu
-        starts = np.cumsum([0, *(pf.metadata.row_group(i).num_rows
-                                 for i in range(pf.num_row_groups))])
+        starts = _row_group_starts(pf)
         first, need = 0, -1
         for g in range(pf.num_row_groups):
             lo, hi = int(starts[g]), int(starts[g + 1])
@@ -325,8 +316,7 @@ def read_identity(path: str | Path, extra: Sequence[str] = ()) -> pd.DataFrame:
     """Kolumny przebiegu, mode, method i extra (bez tablic, więc tanio) całego pliku, z nazwami
     jak w read_results."""
     names = pq.read_schema(path).names
-    cols = [c for c in names
-            if is_run_column(LEGACY_NAMES.get(c, c)) or c in ("mode", "method", *extra)]
+    cols = [c for c in names if is_run_column(c) or c in ("mode", "method", *extra)]
     return pd.read_parquet(path, columns=cols).rename(columns=LEGACY_NAMES)
 
 
@@ -335,14 +325,18 @@ class BenchmarkSuite:
     wyników (<out_file>.parts/), a save() scala części z plikiem wyników jednym zapisem.
     Plik wyników (nawet setki MB) nie jest więc czytany i przepisywany po każdym przebiegu.
     Części po przerwanym przebiegu są scalane przy następnym utworzeniu BenchmarkSuite dla
-    tego pliku. Wyników nie trzyma: metryki liczy analysis/."""
+    tego pliku (recover). Wyników nie trzyma: metryki liczy analysis/."""
 
     def __init__(self, out_file: str | Path) -> None:
         self.out_file = Path(out_file)
         self.parts_dir = self.out_file.with_name(self.out_file.name + ".parts")
         self.n_runs = 0
         self._unsaved: list[pd.DataFrame] = []      # przebiegi, których części nie zapisano
-        # inny format wychodzi teraz, a nie dopiero przy scalaniu po całym benchmarku
+
+    def recover(self) -> None:
+        """Przed benchmarkiem: sprawdza format pliku wyników i części (inny format wychodzi
+        teraz, a nie dopiero przy scalaniu po całym benchmarku) i scala części pozostałe po
+        przerwanym przebiegu."""
         for path in [self.out_file, *self.parts()]:
             if path.exists():
                 check_format(path)
@@ -356,16 +350,16 @@ class BenchmarkSuite:
         """Zapisane, jeszcze nie scalone części, w kolejności dodania."""
         return sorted(self.parts_dir.glob("*.parquet"))
 
-    def add(self, b: Benchmark) -> Self:
-        """Zapisuje przebieg jako część. Błąd zapisu nie przerywa benchmarku: przebieg czeka
-        w pamięci i jest zapisywany przy następnym add() albo w save()."""
-        self._unsaved.append(b.to_frame())
+    def add(self, frame: pd.DataFrame) -> None:
+        """Zapisuje przebieg (wiersze measure.measure_forest) jako część. Błąd zapisu nie
+        przerywa benchmarku: przebieg czeka w pamięci i jest zapisywany przy następnym add()
+        albo w save()."""
+        self._unsaved.append(frame)
         self.n_runs += 1
         try:
             self._write_parts()
         except OSError as e:
             print(f"  run not written ({e}); retried on next add()/save()")
-        return self
 
     def _write_parts(self) -> None:
         self.parts_dir.mkdir(parents=True, exist_ok=True)
@@ -374,7 +368,7 @@ class BenchmarkSuite:
             # numer po ostatniej części (także po przerwanym przebiegu): kolejność = kolejność
             # dodania, więc przy scalaniu późniejszy przebieg wygrywa
             n = int(existing[-1].stem) + 1 if existing else 0
-            _write_parquet(self._unsaved[0], self.parts_dir / f"{n:06d}.parquet")
+            store_runs(self.parts_dir / f"{n:06d}.parquet", self._unsaved[:1])
             self._unsaved.pop(0)
 
     def save(self) -> Path:

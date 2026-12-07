@@ -8,8 +8,10 @@ aliases: [regression.py]
 
 > Opis metody: [[Metody regresyjne]]
 
-Wczesny stop w regresji: metody odniesienia, mnożniki, wspólna pętla i regresyjny wariant
-GLEE (regresyjny IB pruning jest w [[archive]]). Predykcją lasu jest **średnia** wyjść drzew; próbka kończy, gdy
+Wczesny stop w regresji: mnożniki i wspólna pętla `SequentialRegression`. Metody są
+w osobnych modułach ([[glee_regression]], [[own_regression]]; wycofany regresyjny IB pruning:
+[[archive]]), baza `RegressionMethod` w [[base#RegressionMethod]], a metody odniesienia
+`FullAveraging` i `SklearnRFReg` w [[reference]]. Predykcją lasu jest **średnia** wyjść drzew; próbka kończy, gdy
 przedział dla średniej pełnego lasu jest węższy niż tolerancja `delta`:
 
 ```
@@ -20,25 +22,6 @@ Mnożnik `c[t]` jest liczony dla **skalibrowanego** poziomu `pi_adj >= pi` (patr
 [[calibration#Kalibracja poziomu]]): warunek sprawdzany po każdym drzewie z poziomem `pi` daje w chwili
 stopu błąd większy niż `1 - pi`. Ścieżki wyjść drzew w symulacji kalibracji są domyślnie
 losowane z wyjść out-of-bag (`calibrate = "oob"`).
-
-## RegressionMethod
-Baza metod regresyjnych (`task = "regression"`).
-
-### RegressionMethod.fit
-Odrzuca las inny niż `RandomForestRegressor`; ustawia `trees` z
-[[base#fast_reg_trees]], `classes = []`, `l = 0`, `T`, `n_features`.
-
-## FullAveraging
-Nazwa `full_averaging`: średnia wyjść wszystkich drzew liczona drzewo po drzewie
-(regresyjny odpowiednik [[voting#FullVoting]]).
-
-## SklearnRFReg
-Nazwa `rf_sklearn`: predykcja lasu ze scikit-learn (`rf.predict`), `n_used = T`. Podklasa
-[[#FullAveraging]]: `rf.predict` lasu regresyjnego to ta sama średnia wyjść drzew (suma
-w kolejności `rf.estimators_`, potem podział przez `T`), więc wynik jest identyczny. Od
-2026-12-02 liczona na `FastRegTree` zamiast przez `rf.predict`, z tego samego powodu co
-[[voting#SklearnRF]]: walidacja i joblib scikit-learn dominowały czas w scenariuszu
-`online`. `method_type` zostaje `rf_sklearn` ([[registry#method_type]]).
 
 ## Funkcje mnożników
 
@@ -63,7 +46,7 @@ def student_multiplier(T, pi, t_min=2, nu0=0.0) -> FloatArray
 def normal_multiplier(T, pi, t_min=2, fpc=True) -> FloatArray
 ```
 `c[t] = z_{(1+pi)/2} * rho[t] / sqrt(t)`; `inf` dla `t < max(t_min, 2)` (odchylenie
-wymaga dwóch wyjść). Używana przez [[#GleeRegression]].
+wymaga dwóch wyjść). Używana przez [[glee_regression#GleeRegression]].
 
 ### sum_sq_threshold
 ```python
@@ -88,7 +71,7 @@ def worst_case_level(kind, T, pi, t_min, fpc=True) -> float
 ```
 [[calibration#worst_case_on_paths]] na [[calibration#calib_paths]] (tryb `"normal"`, bez
 danych) dla mnożnika `kind = "student"` ([[#student_multiplier]], [[archive#IBRegression]]) albo
-`"normal"` ([[#normal_multiplier]], [[#GleeRegression]]). Zostaje w tym module, bo wybiera
+`"normal"` ([[#normal_multiplier]], [[glee_regression#GleeRegression]]). Zostaje w tym module, bo wybiera
 mnożnik konkretnej metody. Wynik w cache per `(kind, T, pi, t_min, fpc)`; ok. 2,5 s dla
 `T = 501`.
 
@@ -102,12 +85,12 @@ SequentialRegression(pi=0.99, delta=None, delta_std=None, t_min=None, name=None,
                      seed=None, calibrate="oob", n_calib=CALIB_ROWS)
 ```
 Dokładnie jedno z `delta` (jednostki celu) i `delta_std` (w odchyleniach std `y_train`);
-tolerancja > 0, `t_min ≥ 1` ([[base#check_at_least]]), `order` ([[base#_set_order]]),
+tolerancja > 0, `t_min ≥ 1` ([[params#check_at_least]]), `order` ([[base#_set_order]]),
 `calibrate` przez [[calibration#check_calibrate]]. `n_calib` — ile próbek uczących daje
 wyjścia out-of-bag dla trybu `"oob"`.
 
 `t_min=None` → `_default_t_min(pi)`, domyślnie atrybut klasy `DEFAULT_T_MIN` (2;
-[[archive#IBRegression]]: 10, [[#GleeRegression]]: [[glee#default_min_votes]]).
+[[archive#IBRegression]]: 10, [[glee_regression#GleeRegression]]: [[glee#default_min_votes]]).
 
 Nazwa (`_default_name`): `{PREFIX}_pi{pi}_` + `_name_tail()`, czyli `d{delta}` albo
 `ds{delta_std}` + przyrostek kolejności + przyrostek kalibracji (`""`, `_ncal`, `_nocal`).
@@ -124,47 +107,39 @@ def _worst_case_pi(self, kind, fpc=True) -> float
 ```
 `pi_adj` mnożnika bez a priori dla `t_min ≥ 2`: [[#worst_case_level]] w trybie `"normal"`,
 [[calibration#worst_case_on_paths]] na [[calibration#oob_paths]]`(standardize=True)` i [[calibration#scale_grid]] w trybie
-`"oob"`. Wynik trybu `"oob"` jest liczony raz na las ([[base#forest_memo]], klucz: `kind`,
-`pi`, `t_min`, `fpc`, `delta` i [[base#array_key]] `outputs`), więc warianty różniące się
+`"oob"`. Wynik trybu `"oob"` jest liczony raz na las ([[memo#forest_memo]], klucz: `kind`,
+`pi`, `t_min`, `fpc`, `delta` i [[memo#array_key]] `outputs`), więc warianty różniące się
 tylko kolejnością drzew (`_rand`, `_shuf`) nie kalibrują się ponownie.
 
 ### _oob_paths
 ```python
 def _oob_paths(self, standardize) -> (S, D)
 ```
-[[calibration#oob_paths]] dla `self.outputs`, raz na las ([[base#forest_memo]]): ścieżki
+[[calibration#oob_paths]] dla `self.outputs`, raz na las ([[memo#forest_memo]]): ścieżki
 nie zależą od `pi`, `delta` ani metody, więc np. `ib_reg` z różnymi `pi` liczy je raz,
 a `own_reg` (`standardize=False`) ma osobny wpis.
 
-### SequentialRegression.fit
-1. `super().fit(rf)`; dla `calibrate = "oob"`: `outputs` = [[oob#oob_outputs]] dla
-   `n_calib` próbek (brak `X_train` → `ValueError`).
-2. `delta` wprost albo `delta_std * std(y_train)` (brak `y_train` albo zerowe odchylenie →
-   `ValueError`).
+### SequentialRegression._fit
+1. `super()._fit(data)`; dla `calibrate = "oob"`: `outputs` = [[calib_data#oob_outputs]] dla
+   `n_calib` próbek (`data.train`, [[base#FitData]]; brak `X_train` → `ValueError`).
+2. `delta` wprost albo `delta_std * std(y_train)` (`data.train_target`; brak `y_train`
+   albo zerowe odchylenie → `ValueError`).
 3. [[base#_init_order]] (`rng`, permutacja drzew dla `shuffled`).
 4. `pi_adj = _calibrated_pi()` (albo `pi`); `RuntimeWarning`, gdy `pi_adj = 1 > pi`
    (metoda nie przerwie przed `T`: zwiększ `t_min` albo `delta`),
    `multiplier = _multiplier(pi_adj)`,
    `threshold_S = sum_sq_threshold(...)`, kopia jako lista dla szybkiej wersji skalarnej.
 
-### SequentialRegression.predict_batch
-Jak [[base#SequentialPruning]], ale zamiast głosów aktualizuje średnią i `S` (Welford):
-`d = y - mean; mean += d/(k+1); S += d*(y - mean)`; stop, gdy `S <= threshold_S[k+1]`.
-Zatrzymane próbki zapisują `mean` jako predykcję.
+### SequentialRegression._mean_batch
+Hak [[base#_mean_batch / _mean_one|_mean_batch]]. Pętla [[base#ActiveSet]] dla każdej
+kolejności drzew, jak [[base#SequentialPruning._votes_batch]], ale zamiast głosów aktualizuje
+średnią i `S` (Welford) próbek aktywnych: `y = active.predict(k)`, `d = y - mean;
+mean += d/(k+1); S += d*(y - mean)`; stop, gdy `S <= threshold_S[k+1]`. Zatrzymane próbki
+zapisują `mean` jako predykcję.
 
-### SequentialRegression._predict_batch_random
-Kolejność losowa per próbka: [[base#_random_orders]] i [[base#_ask_trees]], jak
-w [[base#_votes_batch_random]].
-
-### SequentialRegression.predict_one
+### SequentialRegression._mean_one
 Pętla skalarna na floatach Pythona i liście progów (bez narzutu numpy na pojedyncze
 liczby).
-
-## GleeRegression
-`PREFIX = "GLEEREG"`. Mnożnik: [[#normal_multiplier]]. `t_min=None` →
-[[glee#default_min_votes]] (15/30/45), bo przybliżenie normalne jest słabe dla małych `t`.
-Kalibracja: [[#_worst_case_pi]]`("normal")` (tryb `"normal"`, `T = 501`, `pi = 0.98`,
-`t_min = 15`: `pi_adj ≈ 0.9895`).
 
 ## Wynik kalibracji na danych
 
@@ -233,8 +208,8 @@ a predykcja po `t` drzewach `y_t` jest zgodna z pełną, gdy `|y_t - y_T| <= del
 
 ### Klasy
 
-- `RegressionMethod`: baza. `fit` wymaga lasu regresyjnego i ustawia `trees` na listę
-  `FastRegTree`. Kontrakt predykcji jest ten sam co w [[base#Typy i kontrakt metody|base: Typy i kontrakt metody]], tylko `y_pred` to liczby.
+- `RegressionMethod` ([[base#RegressionMethod]]): baza. `fit` wymaga lasu regresyjnego i ustawia `trees` na listę
+  `FastRegTree`. Kontrakt predykcji jest ten sam co w [[base#Kontrakt metody|base: Kontrakt metody]], tylko `y_pred` to liczby.
 - `SklearnRFReg` (`rf_sklearn`): to samo co `rf.predict` (podklasa `FullAveraging`,
   liczona na `FastRegTree`).
 - `FullAveraging` (`full_averaging`): średnia wszystkich drzew, liczona drzewo po drzewie.
@@ -242,7 +217,7 @@ a predykcja po `t` drzewach `y_t` jest zgodna z pełną, gdy `|y_t - y_T| <= del
   z przerywania, a nie różnice implementacji.
 - `SequentialRegression`: wspólne pętle wczesnego stopu. Podklasa podaje tylko tablicę
   mnożników `_multiplier()`.
-- `GleeRegression` (`glee_reg`) tutaj, `IBRegression` (dawniej `ib_reg`) w [[archive]], `OwnRegression`
+- `GleeRegression` (`glee_reg`) w [[glee_regression]], `IBRegression` (dawniej `ib_reg`) w [[archive]], `OwnRegression`
   (`own_reg`) w `own_regression.py` ([[own_regression#OwnRegression — IB z a priori wariancji wyjść|own_regression: OwnRegression — IB z a priori wariancji wyjść]]). Kalibracja poziomu ([[calibration#Kalibracja poziomu pi_adj|calibration: Kalibracja poziomu pi_adj]])
   jest w `calibration.py`.
 
@@ -275,8 +250,8 @@ bez pierwiastka i dzielenia. Konwencje tablicy:
   predykcję i `n_used <= T`,
 - ujemny próg przy `nu0 > 0` oznacza, że samo a priori wyklucza stop po tylu drzewach.
 
-Pętle `predict_batch` (kolejność `fixed` i `shuffled`), `_predict_batch_random`
-i `predict_one` mają tę samą budowę co w `SequentialPruning` ([[base#Pętle wczesnego stopu (SequentialPruning)|base: Pętle wczesnego stopu (SequentialPruning)]]), ze stanem
+Pętla `_mean_batch` (wspólna [[base#ActiveSet]] dla każdej kolejności drzew) i `_mean_one`
+mają tę samą budowę co w `SequentialPruning` ([[base#Pętle wczesnego stopu (SequentialPruning)|base: Pętle wczesnego stopu (SequentialPruning)]]), ze stanem
 `(srednia, S)` zamiast macierzy głosów. Kolejność drzew obie klasy biorą ze wspólnego
 mixinu `TreeOrder` (`base.py`).
 

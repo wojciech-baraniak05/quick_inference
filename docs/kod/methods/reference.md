@@ -1,14 +1,14 @@
 ---
 tags: [moduł, methods, odniesienie]
-źródło: src/quick_inference/voting.py
-aliases: [voting.py]
+źródło: src/quick_inference/reference.py
+aliases: [reference.py, voting]
 ---
 
-# voting — `src/quick_inference/voting.py`
+# reference — `src/quick_inference/reference.py`
 
 > Opis: [[Przegląd metod#Metody odniesienia]]
 
-Metody odniesienia dla klasyfikacji: pełny las bez przyspieszania. Ich wyniki są punktem
+Metody odniesienia dla klasyfikacji i regresji: pełny las bez przyspieszania. Ich wyniki są punktem
 odniesienia dla `agree_*` i `speedup_vs_*` w [[metrics]].
 
 ## mean_proba
@@ -32,10 +32,10 @@ głosowania (501 drzew, `max_depth = 5`: 12,8 ms zamiast 1,4 ms na próbkę; w b
 mierzył głównie wywołanie scikit-learn. Teraz porównuje reguły głosowania przy tej samej
 implementacji drzew.
 
-### SklearnRF.predict_votes_batch / predict_votes_one
-`classes[argmax(mean_proba(X))]`, `n_used = T`, a w miejscu głosów rozkład z
-[[#mean_proba]] ([[base#predict_votes_batch]]). Benchmark mierzy właśnie to wywołanie
-([[measure#ForestMethods.run]]). `predict_batch` / `predict_one` odrzucają rozkład.
+### SklearnRF._votes_batch / _votes_one
+W miejscu głosów rozkład z [[#mean_proba]], `n_used = T`
+([[base#_votes_batch / _votes_one]]), więc predykcja `classes[argmax]` to `rf.predict`.
+Benchmark mierzy `predict_votes_*` ([[measure#ForestMethods.run]]).
 
 ### SklearnRF.proba_from_votes
 Zwraca `votes` bez zmian: średnia prawdopodobieństw drzew to już rozkład, a nie liczby
@@ -46,4 +46,16 @@ Nazwa: `full_voting`. Hard voting wszystkich drzew — dziedziczy całą logikę
 [[base#FixedVoting]] (`voters` = wszystkie drzewa). To główne odniesienie: metody wczesnego
 stopu obiecują zgodność właśnie z nim (z prawdopodobieństwem `pi`).
 
-Regresyjne odpowiedniki: [[regression#SklearnRFReg]], [[regression#FullAveraging]].
+Regresyjne odpowiedniki: [[reference#SklearnRFReg]], [[reference#FullAveraging]].
+
+## FullAveraging
+Nazwa `full_averaging`: średnia wyjść wszystkich drzew liczona drzewo po drzewie
+(regresyjny odpowiednik [[#FullVoting]]).
+
+## SklearnRFReg
+Nazwa `rf_sklearn`: predykcja lasu ze scikit-learn (`rf.predict`), `n_used = T`. Podklasa
+[[#FullAveraging]]: `rf.predict` lasu regresyjnego to ta sama średnia wyjść drzew (suma
+w kolejności `rf.estimators_`, potem podział przez `T`), więc wynik jest identyczny. Od
+2026-12-02 liczona na `FastRegTree` zamiast przez `rf.predict`, z tego samego powodu co
+[[#SklearnRF]]: walidacja i joblib scikit-learn dominowały czas w scenariuszu
+`online`. `method_type` zostaje `rf_sklearn` ([[registry#method_type]]).

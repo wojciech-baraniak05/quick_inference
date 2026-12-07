@@ -58,22 +58,25 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
 ## Jeden przebieg krok po kroku
 
 1. [[config#load_config]] — walidacja ustawień, `forest_variants(dataset)` daje lasy
-   jednego podziału (`n_trees`, `max_depth`, `class_weight`; lista wartości = osobny las).
+   jednego podziału ([[config#ForestSpec]]: `n_trees`, `max_depth`, `class_weight`; lista
+   wartości = osobny las).
 2. [[methods#build_methods]] — tworzy niedopasowane metody z bloków `[[methods]]`
-   (najpierw raz, tylko żeby zwalidować config).
+   (najpierw raz, żeby zwalidować config; [[run#plan_forests]] ustala z nich lasy podziału
+   i metody każdego lasu).
 3. [[data#find_datasets]] → lista plików `.parquet`.
 4. Dla każdego pliku: [[data#load_dataset]] → `X, y`.
 5. Dla każdego seeda i foldu: [[data#make_splits]] (walidacja krzyżowa albo podział
    train/test, w klasyfikacji stratyfikowane) → (opcjonalnie) odłożenie zbioru
    walidacyjnego ([[data#val_split]]).
 6. Dla każdego lasu (`train` / `train_no_val`, patrz [[run#Wybór lasów]]):
-   1. [[data#train_forest]] — trening równoległy, potem `n_jobs=None` (predykcja w jednym wątku).
-   2. Nowe instancje metod, [[methods#methods_for_forest]] dzieli je między lasy.
-   3. [[measure#add_method]] → `method.fit(rf, X_train, y_train, X_val, y_val)`.
-      Kalibracja: [[oob]] albo [[validation]]; wyniki wspólne dla metod lasu liczone raz
-      ([[base#forest_memo]]).
-   4. [[measure#Benchmark.run]] → [[measure#ForestMethods.run]] dla każdego scenariusza z [[modes#Scenariusze]].
-   5. [[storage#add]] → [[measure#to_frame]] → plik części `<out_file>.parts/`.
+   1. [[run#run_metadata]] — cała tożsamość przebiegu, przed treningiem.
+   2. Nowe instancje metod tego lasu ([[run#todo_methods]]).
+   3. [[data#train_forest]] — trening równoległy, potem `n_jobs=None` (predykcja w jednym wątku).
+   4. [[measure#add_method]] → `method.fit(rf, X_train, y_train, X_val, y_val)`.
+      Kalibracja: [[calib_data]] albo [[calib_data#Zbiór walidacyjny]]; wyniki wspólne dla metod lasu liczone raz
+      ([[memo#forest_memo]]).
+   5. [[measure#measure_forest]] → [[measure#ForestMethods.run]] dla każdego scenariusza z [[modes#Scenariusze]].
+   6. [[storage#add]] (wiersze z kolumnami przebiegu z kroku 1) → plik części `<out_file>.parts/`.
    (Z `--resume` przed treningiem: metody już zapisane w pliku są pomijane, a las bez
    niczego do policzenia nie powstaje — [[storage#StoredRuns]].)
 7. [[storage#save]] → [[storage#store_runs]]: wszystkie części scalone z plikiem wyników
@@ -96,7 +99,7 @@ sequenceDiagram
   participant D as benchmark<br/>data
   participant F as ForestMethods
   participant M as InferenceMethod<br/>×9
-  participant B as Benchmark
+  participant B as measure_forest
   participant S as BenchmarkSuite
 
   Note over T: cfg = load_config(path)<br/>config.py czyta config.toml (tomllib)<br/>do task, datasets, seeds, modes,<br/>n_trees, max_depth, methods …
@@ -105,6 +108,7 @@ sequenceDiagram
   T->>D: find_datasets(cfg.datasets)
   D-->>T: ścieżki data/generated/binary/*.parquet
   T->>S: BenchmarkSuite(out_file = data/results/binary.parquet)
+  T->>S: recover()
 
   loop każdy plik .parquet
     T->>D: load_dataset(path, cfg.drop_columns)
@@ -116,19 +120,19 @@ sequenceDiagram
         T->>D: val_split(train_idx, y, val_size, 1/5, seed)
         Note over T: X_val, y_val odłożone z treningu<br/>(inaczej None)
       end
+      Note over T: metadata = run_metadata(...)<br/>tożsamość przebiegu przed treningiem
       T->>D: train_forest(X_train, y_train, 501, 5, seed, cfg.task)
       D-->>T: rf (RandomForestClassifier)
       T->>R: build_methods(...)
       R-->>T: nowe instancje metod
-      T->>F: ForestMethods(rf, [], X_train, y_train, X_val, y_val)
+      T->>F: ForestMethods(rf, X_train, y_train, X_val, y_val)
       loop każda metoda
         T->>F: add_method(method)
         F->>M: fit(rf, X_train, y_train, X_val, y_val)
         Note over M: IB czyta src/quick_inference/tables/T501_L2_pi98.npz<br/>HYPER, OWN, MARGIN* kalibrują się na głosach OOB<br/>(calib = "val": na X_val, y_val)<br/>GLEE liczy tablicę z T i pi
         M-->>F: dopasowana metoda z progami stopu
       end
-      T->>B: Benchmark(m, X_test, y_test, metadane, n_online, n_repeats, save_proba)
-      T->>B: run(cfg.modes)
+      T->>B: measure_forest(fm, X_test, y_test, test_idx, cfg.modes, n_online, n_repeats, save_proba)
       loop scenariusz batch, online
         B->>F: run(pierwsze n wierszy X_test, mode, n_repeats, proba)
         F->>M: predict_votes_batch(X) albo predict_votes_one(x) (regresja: predict_*)
@@ -139,9 +143,8 @@ sequenceDiagram
         end
         F-->>B: ModeResult(y_pred, n_used, times, proba)
       end
-      T->>S: add(b)
-      S->>B: to_frame()
-      B-->>S: surowe wiersze, po jednym na scenariusz i metodę
+      B-->>T: surowe wiersze, po jednym na scenariusz i metodę
+      T->>S: add(wiersze + kolumny przebiegu z metadata)
       Note over S: zapis ramki jako pliku części (out_file.parts/)
     end
   end
@@ -173,13 +176,14 @@ sequenceDiagram
 | `Config` (`task`, `datasets`, `seeds`, `modes`, `n_trees`, `max_depth`, `methods`, …) | [[config#load_config]] z `config.toml` | tylko [[run]]; `methods` i pomiar w `benchmark` nie czytają configu |
 | `list[InferenceMethod]` (niedopasowane) | [[methods#build_methods]]: blok `[[methods]]` = wywołanie konstruktora; `rf_sklearn` na początku przy `sklearn_soft_voting = true`; bloki z `enabled = false` i drugiego zadania pomijane | [[measure#add_method]] |
 | `X, y` | [[data#load_dataset]] z `.parquet` | [[data#make_splits]] |
-| `train_idx`, `test_idx` | [[data#make_splits]]: indeksy wierszy; `test_idx` permutowane | `X[test_idx]` → `Benchmark`, zapis w kolumnie `test_idx` |
+| `train_idx`, `test_idx` | [[data#make_splits]]: indeksy wierszy; `test_idx` permutowane | `X[test_idx]` → [[measure#measure_forest]], zapis w kolumnie `test_idx` |
 | `X_val, y_val` | [[data#val_split]] części uczącej przy `val_size > 0` (inaczej `None`); las ich nie widzi | `fit` metod z `calib = "val"` |
 | `rf` | [[data#train_forest]] na `X_train, y_train` | `ForestMethods`, potem `fit` każdej metody |
 | progi stopu (`threshold`, `voters`) | `fit` metody: IB z pliku `.npz`, HYPER / OWN / MARGIN z predykcji OOB na `X_train` (albo na `X_val`), GLEE z `T` i `pi` | `predict_batch` / `predict_one` |
-| `ModeResult(y_pred, n_used, times, proba)` (wiersz na metodę) | [[measure#ForestMethods.run]] na `X_test` | `Benchmark.results` → [[measure#to_frame]] |
-| rozkład głosów `proba` (klasyfikacja, `save_proba = true`) | [[measure#ForestMethods.run]] z głosów mierzonego `predict_votes_*`, poza pomiarem czasu (`proba_from_votes`) | [[measure#to_frame]] (kolumny `y_proba`, `proba_classes`) |
-| surowe wiersze | `Benchmark.to_frame()` | [[storage#store_runs]] → plik `.parquet` |
+| `ModeResult(y_pred, n_used, times, proba)` (wiersz na metodę) | [[measure#ForestMethods.run]] na `X_test` | [[measure#measure_forest]] |
+| rozkład głosów `proba` (klasyfikacja, `save_proba = true`) | [[measure#ForestMethods.run]] z głosów mierzonego `predict_votes_*`, poza pomiarem czasu (`proba_from_votes`) | [[measure#measure_forest]] (kolumny `y_proba`, `proba_classes`) |
+| metadane przebiegu (tożsamość + pochodzenie) | [[run#run_metadata]] przed treningiem | `--resume` ([[storage#StoredRuns]]) i kolumny przebiegu wierszy |
+| surowe wiersze | [[measure#measure_forest]] + metadane przebiegu | [[storage#add]] → [[storage#store_runs]] → plik `.parquet` |
 | tabela metryk | [[metrics#compute_metrics]] z pliku | [[summary]], własna analiza |
 
 ## Kontrakt metody
@@ -219,5 +223,5 @@ classDiagram
   SequentialRegression <|-- OwnRegression
 ```
 
-Notatki: [[base]], [[voting]], [[ib_pruning]], [[hyper]], [[glee]], [[margin]], [[own]],
+Notatki: [[base]], [[reference]], [[ib_pruning]], [[hyper]], [[glee]], [[margin]], [[own]],
 [[regression]], [[calibration]], [[own_regression]], [[archive]] (metody wycofane).

@@ -1,74 +1,21 @@
-"""Wczesny stop w regresji: metody odniesienia, mnożniki c[t], wspólna pętla oraz regresyjny
-wariant GLEE (regresyjny IB pruning: archive.py). Kalibracja poziomu pi_adj: calibration.py.
+"""Wczesny stop w regresji: mnożniki c[t] i wspólna pętla SequentialRegression (metody:
+glee_regression.py, own_regression.py; wycofany regresyjny IB pruning: archive.py; metody
+odniesienia: reference.py). Kalibracja poziomu pi_adj: calibration.py.
 Opis: docs/metody/Metody regresyjne.md, kod: docs/kod/methods/regression.md."""
 import warnings
 from functools import lru_cache
-from typing import Any, Self
+from typing import ClassVar
 
 import numpy as np
-from numpy.typing import ArrayLike
 from scipy.special import ndtri, stdtrit
-from sklearn.ensemble import RandomForestRegressor
 
-from .base import (FastRegTree, Features, FloatArray, InferenceMethod, Order, Prediction, Task,
-                   TreeOrder, array_key, check_at_least, check_pi, fast_reg_trees, forest_memo,
-                   pi_tag)
-from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths,
-                          check_calibrate, oob_paths, scale_grid, worst_case_on_paths)
-from .glee import alpha_from_pi, default_min_votes
-from .oob import oob_outputs
-
-
-class RegressionMethod(InferenceMethod):
-    """Bazowa klasa metod dla lasu regresyjnego: predykcją jest średnia wyjść drzew."""
-
-    task: Task = "regression"
-    rf: RandomForestRegressor
-    trees: list[FastRegTree]
-
-    def fit(self, rf: RandomForestRegressor, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        if not isinstance(rf, RandomForestRegressor):
-            raise ValueError(f"{self.name}: regression method, "
-                             f"but the forest is {type(rf).__name__}")
-        self.rf = rf
-        self.trees = fast_reg_trees(rf)
-        self.classes = np.empty(0)
-        self.T = len(self.trees)
-        self.l = 0
-        self.n_features = rf.n_features_in_
-        return self
-
-
-class FullAveraging(RegressionMethod):
-    """Średnia wyjść wszystkich drzew, liczona drzewo po drzewie."""
-
-    name = "full_averaging"
-
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        X = self._X32(X)
-        total = np.zeros(len(X))
-        for tree in self.trees:
-            total += tree.predict(X)
-        return total / self.T, np.full(len(X), self.T)
-
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        x = self._X32(x)
-        total = 0.0
-        for tree in self.trees:
-            total += tree.predict(x)[0]
-        return total / self.T, self.T
-
-
-class SklearnRFReg(FullAveraging):
-    """Predykcja lasu regresyjnego ze scikit-learn (rf.predict): średnia wyjść wszystkich drzew,
-    czyli to samo co FullAveraging (suma w kolejności rf.estimators_, potem podział przez T).
-    Liczona na FastRegTree, a nie przez rf.predict: wynik jest ten sam, ale bez walidacji
-    wejścia i joblib, które w scenariuszu online kosztują wielokrotnie więcej niż samo
-    uśrednianie (jak SklearnRF w voting.py)."""
-
-    name = "rf_sklearn"
+from .base import ActiveSet, FitData, RegressionMethod, TreeOrder
+from .calib_data import oob_outputs
+from .calibration import (CALIB_ROWS, CalibMode, Multiplier, calib_paths, check_calibrate,
+                          oob_paths, scale_grid, worst_case_on_paths)
+from .memo import array_key, forest_memo
+from .params import check_at_least, check_pi, pi_tag
+from .types import Features, FloatArray, Order, Prediction, Suffix
 
 
 def fpc_correction(T: int) -> FloatArray:
@@ -141,6 +88,8 @@ class SequentialRegression(TreeOrder, RegressionMethod):
 
     PREFIX = "REG"
     DEFAULT_T_MIN = 2           # najmniej drzew przed stopem (s_t wymaga dwóch wyjść)
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {
+        "calibrate": {"oob": "", "normal": "_ncal", "none": "_nocal"}}
     pi: float
     pi_adj: float               # poziom użyty w mnożniku (= pi bez kalibracji)
     delta: float
@@ -213,21 +162,16 @@ class SequentialRegression(TreeOrder, RegressionMethod):
         key = ("oob_paths", standardize, self.T, *array_key(self.outputs))
         return forest_memo(self.rf, key, lambda: oob_paths(self.outputs, self.T, standardize))
 
-    def fit(self, rf: RandomForestRegressor, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf)
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
         if self.calibrate == "oob":
-            if X_train is None:
-                raise ValueError(f"{self.name}: calibrate='oob' needs the forest's training data "
-                                 f"in fit(rf, X_train) (or use calibrate='normal')")
-            self.outputs = oob_outputs(rf, X_train, self.n_calib)
+            X_train = data.train(self.name, "calibrate='oob'",
+                                 " (or use calibrate='normal')")
+            self.outputs = oob_outputs(self.rf, X_train, self.n_calib)
         if self._delta is not None:
             self.delta = self._delta
         else:
-            if y_train is None:
-                raise ValueError(f"{self.name}: delta_std needs y_train "
-                                 f"in fit(rf, X_train, y_train)")
+            y_train = data.train_target(self.name, "delta_std")
             assert self.delta_std is not None
             self.delta = self.delta_std * float(np.std(np.asarray(y_train, dtype=float)))
             if self.delta <= 0:
@@ -238,60 +182,31 @@ class SequentialRegression(TreeOrder, RegressionMethod):
         if self.pi_adj >= 1 > self.pi:
             warnings.warn(f"{self.name}: calibration gives pi_adj = 1, so the method never "
                           f"stops before T = {self.T} trees (increase t_min or delta)",
-                          RuntimeWarning, stacklevel=2)
+                          RuntimeWarning, stacklevel=3)
         self.multiplier = self._multiplier(self.pi_adj)
         self.threshold_S = sum_sq_threshold(self.multiplier, self.delta, self.nu0, self.sigma0_2)
         self._threshold_list: list[float] = self.threshold_S.tolist()
-        return self
 
-    def predict_batch(self, X: ArrayLike) -> Prediction:
-        X = self._X32(X)
-        if self.order == "random":
-            return self._predict_batch_random(X)
-        y_pred = np.empty(len(X))
-        n_used = np.full(len(X), self.T)
-        active = np.arange(len(X))                  # próbki jeszcze niezdecydowane
-        X_active = X                                # ich cechy, średnie i sumy kwadratów
-        mean = np.zeros(len(X))
-        S = np.zeros(len(X))
-        for k, tree in enumerate(self.trees):
-            y = tree.predict(X_active)
+    def _mean_batch(self, X: Features) -> Prediction:
+        out = np.empty(len(X))
+        mean = np.zeros(len(X))                     # średnia i suma kwadratów odchyleń
+        S = np.zeros(len(X))                        # (Welford) próbek aktywnych
+        active = ActiveSet(self, X)
+        for k in range(self.T):
+            y = active.predict(k)
             d = y - mean
             mean += d / (k + 1)
             S += d * (y - mean)
             stop = S <= self.threshold_S[k + 1]
             if stop.any():
-                y_pred[active[stop]] = mean[stop]
-                n_used[active[stop]] = k + 1
-                active = active[~stop]
-                if len(active) == 0:
+                out[active.idx[stop]] = mean[stop]
+                mean, S = active.drop(stop, k, mean, S)
+                if not active:
                     break
-                X_active, mean, S = X_active[~stop], mean[~stop], S[~stop]
-        return y_pred, n_used
+        out[active.idx] = mean
+        return out, active.n_used
 
-    def _predict_batch_random(self, X: Features) -> Prediction:
-        n = len(X)
-        n_used = np.full(n, self.T)
-        mean = np.zeros(n)
-        S = np.zeros(n)
-        y = np.empty(n)
-        perm = self._random_orders(n)
-        active = np.arange(n)
-        for k in range(self.T):
-            for group, pred in self._ask_trees(X, active, perm[active, k]):
-                y[group] = pred
-            d = y[active] - mean[active]
-            mean[active] += d / (k + 1)
-            S[active] += d * (y[active] - mean[active])
-            stop = S[active] <= self.threshold_S[k + 1]
-            n_used[active[stop]] = k + 1
-            active = active[~stop]
-            if len(active) == 0:
-                break
-        return mean, n_used
-
-    def predict_one(self, x: ArrayLike) -> tuple[Any, int]:
-        x = self._X32(x)
+    def _mean_one(self, x: Features) -> tuple[float, int]:
         threshold = self._threshold_list
         mean, S, t = 0.0, 0.0, 0
         for tree in self._trees_for_one():
@@ -303,30 +218,3 @@ class SequentialRegression(TreeOrder, RegressionMethod):
             if S <= threshold[t]:
                 break
         return mean, t
-
-
-class GleeRegression(SequentialRegression):
-    """Regresyjny GLEE: dwustronny przedział normalny dla średniej pełnego lasu,
-    c[t] = z_{(1+pi)/2} * rho[t] / sqrt(t), rho to poprawka na populację skończoną.
-    t_min=None: jak min_votes w klasyfikacyjnym GLEE (15, 30 albo 45), bo przybliżenie
-    normalne jest słabe dla małych t."""
-
-    PREFIX = "GLEEREG"
-
-    def __init__(self, pi: float = 0.99, delta: float | None = None,
-                 delta_std: float | None = None, t_min: int | None = None, fpc: bool = True,
-                 name: str | None = None, order: Order = "fixed",
-                 seed: int | None = None, calibrate: CalibMode | bool = "oob",
-                 n_calib: int | None = CALIB_ROWS) -> None:
-        self.fpc = fpc
-        super().__init__(pi=pi, delta=delta, delta_std=delta_std, t_min=t_min, name=name,
-                         order=order, seed=seed, calibrate=calibrate, n_calib=n_calib)
-
-    def _default_t_min(self, pi: float) -> int:
-        return default_min_votes(alpha_from_pi(pi))
-
-    def _multiplier(self, p: float) -> FloatArray:
-        return normal_multiplier(self.T, p, self.t_min, self.fpc)
-
-    def _calibrated_pi(self) -> float:
-        return self._worst_case_pi("normal", self.fpc)

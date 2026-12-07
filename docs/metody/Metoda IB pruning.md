@@ -102,6 +102,6 @@ Nową tablicę generuje `generate_table(T, l, pi)` ([[ib_pruning#generate_table]
 
 ## W kodzie
 
-- [[ib_pruning]] — `win_probability`, `p_same`, `sorted_states`, `generate_table`, `IBPruning`, `stop_ib`
+- [[ib_pruning]] — `win_probability`, `p_same`, `sorted_states`, `generate_table`, `IBPruning`
 - [[base#SequentialPruning]] — wspólna pętla wczesnego stopu
 - Tablice w repozytorium: `T501_L2_pi98.npz`, `T501_L3_pi98.npz`, `T51_L2_pi95.npz`

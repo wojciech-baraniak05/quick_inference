@@ -1,15 +1,13 @@
 """Metoda własna dla klasyfikacji: HYPER z a priori zmieszanym z rozkładem jednostajnym,
 opcjonalnie z regułą GLEE (regresja: own_regression.py). Opis: docs/metody/Metoda własna OWN.md,
 kod: docs/kod/methods/own.md."""
-from typing import Self
+from typing import ClassVar
 
-from numpy.typing import ArrayLike
-from sklearn.ensemble import RandomForestClassifier
-
-from .base import (BoolArray, Calib, FloatArray, IntArray, Multiclass, Order, check_at_least,
-                   check_choice, check_pi, pi_tag, stop_pair, stop_pair_one)
-from .glee import INTERVALS, Interval, alpha_from_pi, default_min_votes, glee_table
-from .hyper import Hyper, PriorBalance, Rivals, SmoothMode, uniform_prior
+from .base import FitData
+from .glee import INTERVALS, Glee, GleeRule, Interval
+from .hyper import Hyper, PriorBalance, Rivals, SmoothMode
+from .params import check_at_least, check_choice, check_pi, pi_tag
+from .types import BoolArray, Calib, FloatArray, IntArray, Multiclass, Order, Suffix
 
 
 class Own(Hyper):
@@ -18,8 +16,8 @@ class Own(Hyper):
     i interval jak w Glee). calib="val": P_OOB zastępuje a priori z głosów na zbiorze
     walidacyjnym. smooth_mode i prior_balance jak w Hyper."""
 
-    glee_threshold: IntArray    # tablica glee_table (glee=True)
-    glee_n_min: int             # minimum odpytanych drzew dla reguły GLEE
+    SUFFIXES: ClassVar[dict[str, Suffix]] = {"interval": Glee.SUFFIXES["interval"]}
+    glee_rule: GleeRule         # glee=True
 
     def __init__(self, pi: float = 0.99, lam: float = 0.5, glee: bool = False,
                  pi_glee: float | None = None, min_votes: int | None = None,
@@ -48,33 +46,18 @@ class Own(Hyper):
         return f"OWN_lam{self.lam:g}_pi{pi_tag(self.pi)}{glee}{self._variant_suffix()}"
 
     def _adjust_prior(self, prior: FloatArray) -> FloatArray:
-        mode = self._mode
-        if mode == "full":
-            uniform = uniform_prior(self.T, self.l)
-        elif mode == "anonymous":                   # format topk_prior: osobno każda klasa
-            uniform = uniform_prior(self.T, self.l, self.k)
-        else:                                       # subset_priors: każdy podzbiór k klas
-            uniform = uniform_prior(self.T, self.k)
-        return self.lam * prior + (1 - self.lam) * uniform
+        return self.lam * prior + (1 - self.lam) * self.urn.uniform()
 
-    def fit(self, rf: RandomForestClassifier, X_train: ArrayLike | None = None,
-            y_train: ArrayLike | None = None, X_val: ArrayLike | None = None,
-            y_val: ArrayLike | None = None) -> Self:
-        super().fit(rf, X_train, y_train, X_val, y_val)
-        if self.glee:                               # jak Glee.fit: minimum osobno, na wszystkich
-            alpha = alpha_from_pi(self.pi_glee)     # odpytanych drzewach
-            self.glee_n_min = (self.min_votes if self.min_votes is not None
-                               else default_min_votes(alpha, self.interval))
-            self.glee_threshold = glee_table(self.T, alpha, 1, interval=self.interval)
-        return self
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        if self.glee:
+            self.glee_rule = GleeRule.build(self.T, self.pi_glee, self.min_votes, self.interval)
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
         stop = super()._stop_batch(votes)
         if self.glee:
-            stop |= stop_pair(votes, self.glee_threshold) & (votes.sum(axis=1) >= self.glee_n_min)
+            stop |= self.glee_rule.stop(votes)
         return stop
 
     def _stop_one(self, votes: IntArray) -> bool:
-        return super()._stop_one(votes) or (
-            self.glee and bool(votes.sum() >= self.glee_n_min)
-            and stop_pair_one(votes, self.glee_threshold))
+        return super()._stop_one(votes) or (self.glee and self.glee_rule.stop_one(votes))
