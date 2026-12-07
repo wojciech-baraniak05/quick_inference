@@ -1,4 +1,5 @@
-"""Cała analiza binarna: plik wyników -> pliki CSV w data/results/analysis2/binary/.
+"""Cała analiza binarna wybranych wariantów (data.METHODS): plik zgodności i plik czasów ->
+pliki CSV w data/results/analysis2/binary/.
 
     python -m analysis2.binary_analysis              (z katalogu głównego repozytorium)
     python -m analysis2.binary_analysis --rebuild    (liczniki od nowa, bez cache/)
@@ -17,6 +18,8 @@ from benchmark.paths import RESULTS_DIR
 PP = re.compile(r"^(d_acc|d_bal_acc|mean_diff|diff_lo|diff_hi)(_|$)")
 PERCENT = re.compile(r"^(acc|bal_acc|agree|dis|wr|worst_agree|share|minority_share)(_|$)")
 KEEP_EXACT = {"p", "p_holm", "min_possible_p"}           # p-wartości bez zaokrąglania
+# pliki poprzedniej wersji analysis2 (rodziny, widoki A / B / C): usuwane z katalogu wyjściowego
+OBSOLETE = ["C_configs.csv", "A_tuned_runs.csv", "T4_fixed_budget.csv", "T5_defaults.csv"]
 
 
 def readable(table: pd.DataFrame) -> pd.DataFrame:
@@ -38,8 +41,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m analysis2.binary_analysis")
     parser.add_argument("--results", type=Path, default=RESULTS_DIR / "agreement" / "binary.parquet")
     parser.add_argument("--out", type=Path, default=RESULTS_DIR / "analysis2" / "binary")
+    parser.add_argument("--time-results", type=Path,
+                        default=RESULTS_DIR / "time" / "binary_real.parquet",
+                        help="timing results file (configs/time/binary/real.toml)")
     parser.add_argument("--target", type=float, default=0.98,
-                        help="agreement required when choosing a variant (View A)")
+                        help="required agreement with the full forest (S4_sensitivity)")
     parser.add_argument("--loss", type=float, default=0.005,
                         help="practical accuracy loss (0.005 = 0.5 pp)")
     parser.add_argument("--alpha", type=float, default=0.05)
@@ -68,31 +74,34 @@ def main() -> None:
         print(f"  WARNING: sanity check failed: {check}")
     save(tables.datasets_t1(ds, m), "T1_datasets.csv")
 
-    print("view C (bootstrap CIs take a while)")
-    c = tables.view_c(m, args.alpha)
-    save(c, "C_configs.csv")
-
-    print(f"view A: leave-one-fold-out, agreement >= {args.target:g}")
-    tuned = tables.view_a(m, args.target)
-    save(tuned, "A_tuned_runs.csv")
-    tuned_and_full = tables.with_full_forest(tuned, m)
-    summary = tables.tuned_summary(tuned_and_full, args.alpha)
-    save(summary, "T2_main.csv")
+    print("T2: methods on every cell (bootstrap CIs take a while)")
+    t2 = tables.main_table(m, args.alpha)
+    save(t2, "T2_main.csv")
 
     print("step 3: tests")
-    friedman, ranks = tables.rank_tests(summary, args.alpha)
+    friedman, ranks = tables.rank_tests(t2, args.alpha)
     save(friedman, "T3_friedman.csv")
     save(ranks, "T3_ranks.csv")
-    save(tables.wilcoxon_vs_proposed(summary, args.alpha), "T3_wilcoxon.csv")
-    within = tables.within_dataset(tuned_and_full, args.alpha)
+    save(tables.wilcoxon_vs_proposed(t2, args.alpha), "T3_wilcoxon.csv")
+    within = tables.within_dataset(m, args.alpha)
     save(within, "T3_within_dataset.csv")
     save(tables.win_tie_loss(within), "T3_wtl.csv")
 
-    print("view B and step 4")
-    save(tables.view_b(c), "T4_fixed_budget.csv")
-    save(tables.recommended(tuned, c, args.target), "T5_defaults.csv")
-    save(tables.sensitivity(c, args.target, args.loss), "S4_sensitivity.csv")
-    save(tables.pi_target(c), "S4_pi_target.csv")
+    print("step 4")
+    save(tables.sensitivity(t2, args.target, args.loss), "S4_sensitivity.csv")
+    save(tables.pi_target(t2), "S4_pi_target.csv")
+
+    print("T6: prediction speed")
+    if args.time_results.exists():
+        speed = data.speed(args.time_results)
+        save(tables.speed_summary(speed), "T6_speed.csv")
+        save(tables.speed_per_dataset(speed), "T6_speed_per_dataset.csv")
+    else:
+        print(f"  WARNING: no timing file {args.time_results}, T6 skipped")
+        for name in ["T6_speed.csv", "T6_speed_per_dataset.csv"]:
+            (out / name).unlink(missing_ok=True)
+    for name in OBSOLETE:
+        (out / name).unlink(missing_ok=True)
     print(f"done: {out}")
 
 

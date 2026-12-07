@@ -1,3 +1,22 @@
+# Changes: analysis2 binary view narrowed to 12 variants, prediction speed (2026-12-07)
+
+- **`analysis2/binary_analysis` compares 12 chosen variants instead of 7 families.** At
+  `pi = 0.98`, tree order `fixed`, out-of-bag calibration (`data.METHODS`): `IB_pi98`,
+  `HYPER_pi98`, `HYPER_pi98_bal`, `OWN_lam{0.25,0.5,0.75}_pi98`, `GLEE_pi98`,
+  `MARGIN_k{-1,0,1,2}`, `MARGINWC_k2_norm`, plus `full_voting`. Each variant is its own
+  method in every table and test; the pairwise reference is `OWN_lam0.5_pi98`. Views A/B
+  (leave-one-fold-out tuning, fixed budget) are gone: `C_configs`, `A_tuned_runs`,
+  `T4_fixed_budget` and `T5_defaults` are no longer written (and are deleted from the
+  output folder). `T2_main` is now the per-method mean over 25 runs per cell;
+  `S4_sensitivity` is per method. A variant missing from the results file is an error.
+- **New T6: prediction speed vs the full forest.** From the timing file
+  (`data/results/time/binary_real.parquet`, `--time-results`): per forest, speedup =
+  `full_voting` time / method time, then mean, median, Q1, Q3 and IQR over the 55 forests,
+  for `batch` and `online`, with `rf_sklearn` as a second reference (`T6_speed.csv`,
+  `T6_speed_per_dataset.csv`). `view.py` shows it as an IQR/median/mean plot on a log axis.
+- **`view.py`**: table of analysed variants, colour by family and marker by variant.
+  Docs: `docs/kod/analysis2/binary_analysis.md`, `docs/Decyzje projektowe.md`.
+
 # Changes: first timing config, real binary datasets (2026-12-07)
 
 - **New config `configs/time/binary/real.toml`.** The first config of the time target: the

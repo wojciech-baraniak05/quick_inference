@@ -1,11 +1,12 @@
-"""Dane wejściowe analizy: metody, zbiory i metryki przebiegów.
+"""Dane wejściowe analizy: wybrane metody, zbiory, metryki przebiegów i czasy predykcji.
 
 Plik zgodności ma ~17 GB po wczytaniu do pandas, więc czytamy go las po lesie
 (benchmark.storage.iter_runs) i z tablic y_true / y_pred / n_used zostawiamy same liczniki
-na (las, metoda). Liczniki trzymamy w cache/, a metryki liczymy z nich.
+na (las, metoda). Liczniki trzymamy w cache/ (dla wszystkich metod pliku), a metryki liczymy
+z nich tylko dla wybranych wariantów (METHODS) i pełnego lasu.
 
-Rodzina metody = method_type. Warianty w configu zmieniają jedną opcję naraz względem
-wariantu domyślnego rodziny, więc parametr wariantu to opcje, którymi się od niego różni."""
+Jednostką porównania jest wariant (metoda o konkretnych opcjach), nie rodzina: rodzina
+(method_type) służy tylko do grupowania kolorów na wykresach."""
 import json
 from pathlib import Path
 
@@ -14,17 +15,22 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from benchmark.paths import DATA_DIR, GENERATED_DIR
-from benchmark.storage import iter_runs
+from benchmark.storage import iter_runs, read_identity
 
-FULL = "full_voting"                # pełny las: odniesienie każdego porównania
+FULL = "full_voting"                # pełny las (głosowanie twarde): odniesienie porównań
 SKLEARN = "rf_sklearn"              # rf.predict (głosowanie miękkie)
 FAMILIES = {"ib_pruning": "IB", "hyper": "HYPER", "glee": "GLEE", "margin": "MARGIN",
             "margin_pi": "MARGIN_PI", "margin_wc": "MARGIN_WC", "own": "OWN"}
 FAMILY_ORDER = list(FAMILIES.values())
-PROPOSED = "OWN"                    # metoda własna: porównania parami są względem niej
-FAMILY_DEFAULT = {"IB": "IB_pi98", "HYPER": "HYPER_pi98", "GLEE": "GLEE_pi98_rand",
-                  "MARGIN": "MARGIN_k0", "MARGIN_PI": "MARGINPI_pi98",
-                  "MARGIN_WC": "MARGINWC_pi98", "OWN": "OWN_lam0.5_pi98"}
+# analizowane warianty (pi = 0.98, kolejność drzew "fixed", kalibracja out-of-bag);
+# kolejność listy = kolejność w tabelach i na wykresach
+METHODS = ["IB_pi98",
+           "HYPER_pi98", "HYPER_pi98_bal",                                # prior_balance
+           "OWN_lam0.25_pi98", "OWN_lam0.5_pi98", "OWN_lam0.75_pi98",     # lambda, bez GLEE
+           "GLEE_pi98",                                                   # min_votes = 15
+           "MARGIN_k-1", "MARGIN_k0", "MARGIN_k1", "MARGIN_k2",           # k
+           "MARGINWC_k2_norm"]                                            # WC, reguła normal
+PROPOSED = "OWN_lam0.5_pi98"        # metoda własna: porównania parami są względem niej
 CELL = ["dataset", "class_weight"]                       # komórka: zbiór i wariant lasu
 FOREST = [*CELL, "seed", "fold", "train_set"]            # las = jeden przebieg benchmarku
 
@@ -116,30 +122,26 @@ def counts(results: Path, minority: dict, cache: Path, rebuild: bool) -> pd.Data
 # metody i metryki
 # ------------------------------------------------------------------------------------------
 def variants(c: pd.DataFrame) -> pd.DataFrame:
-    """Wiersz na metodę: rodzina, czy wariant domyślny, parametr wariantu (opcje różne od
-    wariantu domyślnego, nazwy i wartości złączone średnikiem)."""
-    first = c.drop_duplicates("method").set_index("method")
-    params = first["params"].map(json.loads)
-    rows = []
-    for method, r in first.iterrows():
-        family = FAMILIES.get(r["method_type"])
-        name, value = "reference", ""
-        if family is not None:
-            default = params[FAMILY_DEFAULT[family]]
-            changed = [k for k in sorted(set(params[method]) | set(default))
-                       if params[method].get(k) != default.get(k)]
-            name = "; ".join(changed) or "default"
-            value = "; ".join(str(params[method].get(k)) for k in changed)
-        rows.append({"method": method, "family": family,
-                     "is_default": method == FAMILY_DEFAULT.get(family),
-                     "param_name": name, "param_value": value})
-    return pd.DataFrame(rows)
+    """Wiersz na metodę: jej rodzina (etykieta z FAMILIES, None dla pełnego lasu)."""
+    first = c.drop_duplicates("method")
+    return pd.DataFrame({"method": first["method"],
+                         "family": first["method_type"].map(FAMILIES)})
+
+
+def selected(c: pd.DataFrame) -> pd.DataFrame:
+    """Liczniki tylko wybranych wariantów i pełnego lasu, na lesie z całej części uczącej
+    (wybrane warianty kalibrują się out-of-bag). Brak któregoś wariantu w pliku = błąd."""
+    missing = [m for m in METHODS if m not in set(c["method"])]
+    if missing:
+        raise ValueError(f"methods missing from the results file: {missing}")
+    return c[c["method"].isin([*METHODS, FULL]) & (c["train_set"] == "train")]
 
 
 def run_metrics(c: pd.DataFrame, ds: pd.DataFrame) -> pd.DataFrame:
-    """Metryki przebiegu (wiersz na las i metodę):
+    """Metryki przebiegu wybranych wariantów i pełnego lasu (wiersz na las i metodę):
     acc, acc_full, d_acc = acc - acc_full, agree (zgodność z pełnym lasem), dis = 1 - agree,
     wr = 1 - średnie n_used / T (work reduction), bal_acc, mcc i ich różnice z pełnym lasem."""
+    c = selected(c)
     m = c.merge(variants(c), on="method").merge(ds[["dataset", "type"]], on="dataset")
     m["acc"] = m["correct"] / m["n"]
     m["acc_full"] = m["correct_full"] / m["n"]
@@ -157,3 +159,26 @@ def run_metrics(c: pd.DataFrame, ds: pd.DataFrame) -> pd.DataFrame:
     m["d_bal_acc"] = m["bal_acc"] - m["bal_acc_full"]
     m["d_mcc"] = m["mcc"] - m["mcc_full"]
     return m
+
+
+# ------------------------------------------------------------------------------------------
+# czasy predykcji
+# ------------------------------------------------------------------------------------------
+def speed(results: Path) -> pd.DataFrame:
+    """Czasy z pliku celu CZAS (configs/time/binary/real.toml: time_s = mediana z n_repeats
+    uruchomień). Wiersz na (scenariusz, las, metoda) dla wybranych wariantów, pełnego lasu
+    i rf_sklearn: speedup = czas full_voting / czas metody na tym samym lesie i scenariuszu,
+    us_per_sample = czas na próbkę w mikrosekundach (batch: n_test próbek, online: n_online)."""
+    t = read_identity(results, extra=["time_s"])
+    missing = [m for m in METHODS if m not in set(t["method"])]
+    if missing:
+        raise ValueError(f"methods missing from the timing file: {missing}")
+    t = t[t["method"].isin([*METHODS, FULL, SKLEARN])].copy()
+    key = ["mode", *CELL, "seed", "fold", "train_set"]
+    t["class_weight"] = t["class_weight"].fillna("none")
+    full = t[t["method"] == FULL].set_index(key)["time_s"].rename("time_full")
+    t = t.join(full, on=key)
+    t["speedup"] = t["time_full"] / t["time_s"]
+    n = np.where(t["mode"] == "online", t["n_online"], t["n_test"])    # n_online <= n_test
+    t["us_per_sample"] = t["time_s"] / n * 1e6
+    return t[[*key, "method", "time_s", "time_full", "speedup", "us_per_sample"]]

@@ -342,7 +342,16 @@ jest dostępna jako `own_reg` z `nu0 = 0` (w agreement configu: `OWNREG_nu0`).
 nowa z liczników pliku wyników i nie dzieli kodu z `analysis/`, więc może służyć do
 sprawdzenia tamtej warstwy. Czytelność ma pierwszeństwo przed szybkością.
 
-**Strojenie leave-one-fold-out.** Plik zgodności ma predykcje tylko na foldach testowych,
+**12 wybranych wariantów zamiast rodzin (2026-12-07).** Analiza obejmuje tylko warianty
+przy `pi = 0.98`, z kolejnością drzew `fixed` i kalibracją out-of-bag: `IB_pi98`,
+`HYPER_pi98` i `_bal`, `OWN_lam{0.25,0.5,0.75}_pi98` (bez reguły GLEE), `GLEE_pi98`
+(`min_votes = 15`), `MARGIN_k{-1,0,1,2}` i `MARGINWC_k2_norm`. Każdy wariant jest osobną
+metodą w tabelach i testach, żeby było widać wpływ `prior_balance`, lambdy i `k`; to ten sam
+zestaw co w `configs/time/binary/real.toml`. Odniesieniem testów par jest
+`OWN_lam0.5_pi98`. Strojenie leave-one-fold-out i stały budżet (niżej) dotyczą
+wcześniejszej wersji z rodzinami i nie są już liczone.
+
+**Strojenie leave-one-fold-out (do 2026-12-07).** Plik zgodności ma predykcje tylko na foldach testowych,
 bez osobnej części walidacyjnej (`val_size = 0.1` służy tylko wariantom `calib = "val"`).
 Wariant dla foldu f jest więc wybierany na pozostałych foldach tego samego seeda: wybór
 i ocena są na rozłącznych próbkach, a zbiór oceny się nie zmniejsza (podział testu na pół,
@@ -352,14 +361,18 @@ jak w `analysis.evaluation.calibrate`, zmniejszałby go o połowę).
 z pełnym lasem, a ΔAcc może być bliskie 0 przy dużej niezgodności, bo błędy metody
 i pełnego lasu się znoszą. ΔAcc jest raportowane obok.
 
-**Stały budżet bez interpolacji.** Front Pareto rodziny ma 2–4 punkty, a często jeden
+**Stały budżet bez interpolacji (do 2026-12-07).** Front Pareto rodziny ma 2–4 punkty, a często jeden
 wariant dominuje wszystkie pozostałe (np. `wr = 0.98` przy `d_acc ≥ 0`). Interpolacja
 liniowa między punktem pełnego lasu a takim wariantem dawałaby wartości dla wariantów,
 których nie ma. Dlatego „strata przy WR = w” to najlepsza wartość wśród wariantów
 z `wr ≥ w`.
 
-**Bez czasu.** W `configs/agreement/` `n_repeats = 1`, więc `time_s` to pojedynczy pomiar.
-Koszt jest mierzony liczbą drzew, a czas dojdzie z `configs/time/`.
+**Czas tylko z pliku celu CZAS.** W `configs/agreement/` `n_repeats = 1`, więc `time_s` to
+pojedynczy pomiar i analiza go nie używa. Tabela T6 (2026-12-07) bierze czasy
+z `data/results/time/binary_real.parquet` (mediana z 5 uruchomień, jedna sesja), więc
+obejmuje tylko 11 zbiorów rzeczywistych i 5 foldów. Przyspieszenie jest liczone na każdym
+lesie osobno (czas `full_voting` / czas metody na tym samym podziale), a potem uśredniane;
+obok średniej jest mediana i IQR, bo kilka zbiorów z bardzo wczesnym stopem zawyża średnią.
 
 **Mały zakres, mało kodu.** Pierwsza wersja (~2100 linii) liczyła też:
 - hiperobjętość frontu Pareto;
