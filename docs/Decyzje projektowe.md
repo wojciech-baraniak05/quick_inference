@@ -340,7 +340,11 @@ skończoną.
   [[regression#Przed poprawką]]), stąd domyślne `t_oob = 5`.
 - **Mnożnik GLEE.** Metoda ma być `glee_reg` z innym liczeniem rozrzutu; po kalibracji
   `pi_adj` kwantyl t-Studenta i normalny różnią się o kilka procent ([[#Metody wycofane]],
-  `ib_reg`), a `t_oob = 0` daje dokładnie `glee_reg` z `t_min = 2`.
+  `ib_reg`), a `t_oob = 0` daje dokładnie `glee_reg` z tym samym `t_min`.
+- **`t_min = 15` domyślnie** (jak `min_votes` GLEE przy `pi ≤ 0,99`, stałe dla każdego
+  `pi`). Wartość startowa sama stabilizuje rozrzut, więc wcześniej było 2; 15 trzyma
+  `own_reg` przy tej samej ochronie przed przypadkowym stopem po kilku drzewach co
+  `glee_reg`, a wariant `_tmin2` w agreement configu pokazuje, ile kosztuje.
 - **Mediana, nie wariancja połączona** (`Σ S_i / Σ d_i`): średnią podnoszą próbki, na
   których drzewa bardzo się nie zgadzają.
 - **`t_oob` i `n_prior` to różne rzeczy.** `t_oob` to waga wartości startowej w wyjściach

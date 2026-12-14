@@ -36,10 +36,12 @@ class OwnRegression(GleeRegression):
     sigmaoob_2 = mediana wariancji wyjść drzew out-of-bag n_prior próbek uczących, a próbka
     testowa zaczyna tak, jakby miała już t_oob wyjść o tej wariancji:
     sigma_t^2 = (t_oob * sigmaoob_2 + S_t) / (t_oob + t - 1). Mnożnik jak w GLEE (kwantyl
-    normalny, poprawka na populację skończoną). t_oob = 0: GleeRegression z t_min = 2.
-    Kalibracja pi uśrednia błąd po próbkach uczących."""
+    normalny, poprawka na populację skończoną). t_min domyślnie 15 dla każdego pi.
+    t_oob = 0: GleeRegression z tym samym t_min. Kalibracja pi uśrednia błąd po próbkach
+    uczących."""
 
     PREFIX = "OWNREG"
+    DEFAULT_T_MIN = 15          # jak min_votes GLEE dla pi <= 0.99, ale stałe dla każdego pi
     variances: FloatArray       # wariancje wyjść out-of-bag (sigmaoob_2, kalibracja "normal")
 
     def __init__(self, pi: float = 0.99, delta: float | None = None,
@@ -58,7 +60,6 @@ class OwnRegression(GleeRegression):
                          n_calib=n_calib)
 
     def _default_t_min(self, pi: float) -> int:
-        # wartość startowa stabilizuje rozrzut po kilku drzewach, więc nie ma progu GLEE 15/30/45
         return self.DEFAULT_T_MIN
 
     def _default_name(self) -> str:

@@ -42,7 +42,7 @@ każdej z `n_prior` próbek uczących liczy wariancję wyjść drzew, które jej
 (out-of-bag); `sigmaoob²` to mediana tych wariancji. W inferencji próbka startuje tak,
 jakby miała już `t_oob` wyjść o wariancji `sigmaoob²`, i dokłada do nich wyjścia swoich
 drzew. Przy małym `t` dominuje wiedza z danych uczących, potem rozrzut tej próbki.
-`t_oob = 0` to dokładnie `glee_reg` z `t_min = 2` (po kalibracji zwykle pełny las). Rozrzut
+`t_oob = 0` to dokładnie `glee_reg` z tym samym `t_min`. Rozrzut
 nie spada do zera, więc dwa przypadkowo równe wyjścia nie zatrzymują próbki.
 
 **Kalibracja poziomu `pi_adj`.** Przedział z poziomem `pi` jest poprawny dla *ustalonego*
@@ -70,11 +70,11 @@ przy którym błąd w chwili stopu ≤ `1 − pi`, i to z nim liczy `c[t]`:
 | `pi` | `0.99` | ufność, że pełna średnia jest w tolerancji | `pi` rośnie | `_pi98` | wszystkie |
 | `delta` | — | tolerancja w jednostkach zmiennej celu (jak w dokumencie) | `delta` maleje | `_d5` | wszystkie (dokładnie jedno z `delta`, `delta_std`) |
 | `delta_std` | — | tolerancja w odchyleniach standardowych `y_train`; jeden blok configu ma sens na zbiorach o różnej skali | `delta_std` maleje | `_ds0.05` | wszystkie, **sugestia własna** |
-| `t_min` | `ib_reg`: 10, `glee_reg`: 15 / 30 / 45 (jak `min_votes` GLEE), `own_reg`: 2 | najmniej drzew przed stopem | rośnie | — | wszystkie |
+| `t_min` | `ib_reg`: 10, `glee_reg`: 15 / 30 / 45 (jak `min_votes` GLEE), `own_reg`: 15 | najmniej drzew przed stopem | rośnie | — | wszystkie |
 | `calibrate` | `"oob"` | skąd ścieżki do kalibracji `pi_adj`: `"oob"` — wyjścia OOB próbek uczących (prawdziwa skośność i ogony); `"normal"` — symulacja `N(0, 1)`, bez danych; `"none"` / `false` — `pi_adj = pi` | `"oob"` / `"normal"` (zwykle) | `_ncal`, `_nocal` | wszystkie |
 | `n_calib` | `5000` | ile próbek uczących do kalibracji `"oob"` | — | — | wszystkie |
 | `fpc` | `true` | poprawka na populację skończoną | `false` | — | `glee_reg`, `own_reg` |
-| `t_oob` | `5` | waga wartości startowej rozrzutu w wyjściach drzew: próbka startuje z `t_oob` wyjściami o wariancji `sigmaoob²` (mediana wariancji OOB); `0` = `glee_reg` z `t_min = 2` | zależy od próbki: próbki o rozrzucie większym niż `sigmaoob²` stają wcześniej, o mniejszym — później | `_toob5` | `own_reg` |
+| `t_oob` | `5` | waga wartości startowej rozrzutu w wyjściach drzew: próbka startuje z `t_oob` wyjściami o wariancji `sigmaoob²` (mediana wariancji OOB); `0` = `glee_reg` z tym samym `t_min` | zależy od próbki: próbki o rozrzucie większym niż `sigmaoob²` stają wcześniej, o mniejszym — później | `_toob5` | `own_reg` |
 | `n_prior` | `20000` | ile próbek uczących do mediany `sigmaoob²` (tylko dokładność, koszt w `fit`) | — | — | `own_reg` |
 | `order`, `seed` | `"fixed"`, `None` | kolejność drzew | — | `_shuf`, `_rand` | wszystkie, [[Opcje wspólne#order]] |
 | `name` | auto | własna nazwa | — | — | wszystkie |
@@ -102,7 +102,7 @@ projektu. Poniżej to, co kod robi inaczej albo dopowiada.
 | Dokument projektu | Tutaj | Rodzaj | Wpływ na wyniki |
 |---|---|---|---|
 | przedział z poziomem `pi`, sprawdzany po każdym drzewie | poziom `pi_adj ≥ pi` dobrany symulacją błędu w chwili stopu | **poprawka** (wielokrotne testowanie) | bez niej `agree_full` średnio 0,970 przy `pi = 0.98` |
-| `t_min ≥ 2` | domyślnie `ib_reg`: 10, `glee_reg`: 15 / 30 / 45, `own_reg`: 2 | decyzja kodu | głębokie drzewa: 2–4% par drzew daje identyczne wyjście, `S_2 = 0` zatrzymywało próbkę po 2 drzewach (75–80% z błędem > `delta`); `glee_reg` z `t_min = 2`: `agree_full` 0,80–0,94 |
+| `t_min ≥ 2` | domyślnie `ib_reg`: 10, `glee_reg`: 15 / 30 / 45, `own_reg`: 15 | decyzja kodu | głębokie drzewa: 2–4% par drzew daje identyczne wyjście, `S_2 = 0` zatrzymywało próbkę po 2 drzewach (75–80% z błędem > `delta`); `glee_reg` z `t_min = 2`: `agree_full` 0,80–0,94 |
 | tolerancja `delta` w jednostkach celu | dodatkowo `delta_std` | **sugestia własna** | przeliczona wartość w kolumnie `delta` wyników |
 | a priori wariancji (`nu0`, `sigma0²`), kwantyl t-Studenta, `nu0` strojone na zbiorze walidacyjnym | wartość startowa `t_oob · sigmaoob²` (mediana wariancji OOB), stałe `t_oob` z configu, kwantyl normalny GLEE | zmiana | wcześniejsza wersja z empirycznym Bayesem dawała praktycznie to samo co stałe `nu0 = 5` ([[regression#Przed poprawką]]) |
 | warunek `c[t] · s_t ≤ delta` | przekształcony do progu sumy kwadratów `S_t ≤ threshold_S[t]` | implementacja | brak (te same decyzje), szybsza pętla |

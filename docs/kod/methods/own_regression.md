@@ -20,7 +20,7 @@ i kalibracji (`fpc = false` wymaga `name` w configu, jak w `glee_reg`).
 Pomysł: oszacowanie rozrzutu wyjść drzew po kilku drzewach jest bardzo niepewne, więc
 liczenie zaczyna się już przed inferencją. Próbka testowa startuje tak, jakby miała już
 `t_oob` wyjść o wariancji `sigmaoob_2`, i dokłada do nich wyjścia swoich drzew.
-`t_oob = 0` → [[glee_regression#GleeRegression]] z `t_min = 2`.
+`t_oob = 0` → [[glee_regression#GleeRegression]] z tym samym `t_min`.
 
 ## scaled_normal_paths
 ```python
@@ -45,10 +45,10 @@ OwnRegression(pi=0.99, delta=None, delta_std=None, t_oob=5.0, t_min=None, fpc=Tr
               n_prior=20000, name=None, order="fixed", seed=None, calibrate="oob",
               n_calib=CALIB_ROWS)
 ```
-`t_oob`: liczba `≥ 0` (`bool` i napisy → `ValueError`). `t_min` domyślnie `2`, a nie
-15 / 30 / 45 jak w `glee_reg`: próg GLEE chroni przed niestabilnym `s_t` po kilku
-drzewach, a tę rolę przejmuje wartość startowa. Mniej niż 2 się nie da
-([[regression#normal_multiplier]]).
+`t_oob`: liczba `≥ 0` (`bool` i napisy → `ValueError`). `t_min` domyślnie `15`
+(`DEFAULT_T_MIN`) dla każdego `pi`: tyle co `min_votes` GLEE przy `pi ≤ 0,99`, ale bez
+podnoszenia do 30 / 45 przy wyższym `pi` jak w `glee_reg`. Mniej niż 2 się nie da
+([[regression#normal_multiplier]]); agreement config ma wariant `_tmin2`.
 
 ### OwnRegression._fit
 Las jest już związany i sprawdzony ([[base#InferenceMethod.fit]]), więc wartość startowa
@@ -104,10 +104,11 @@ liczenie na danych uczących:
   startowej w wyjściach drzew: przy `t = t_oob + 1` start i własne wyjścia próbki ważą
   tyle samo. `t_oob → inf`: stałe `sigma = sqrt(sigmaoob_2)`, czyli brak adaptacji (każda
   próbka staje po tej samej liczbie drzew).
-- `t_oob = 0` to dokładnie `GleeRegression(t_min=2)` (reguła i kalibracja). Kalibracja
-  najgorszego przypadku daje wtedy zwykle `pi_adj = 1`, czyli pełny las (`reg_check`,
-  `reg_outliers`, `reg_hard_nonlinear`, depth 5), więc ma to sens tylko z większym
-  `t_min`; agreement config nie ma tego wariantu.
+- `t_oob = 0` to dokładnie `GleeRegression` z tym samym `t_min` (reguła i kalibracja),
+  przy domyślnym `t_min = 15` i `pi ≤ 0,99` to domyślny `glee_reg`, więc agreement config
+  nie ma tego wariantu. Z `t_min = 2` kalibracja najgorszego przypadku daje zwykle
+  `pi_adj = 1`, czyli pełny las (`reg_check`, `reg_outliers`, `reg_hard_nonlinear`,
+  depth 5).
 - Kwantyl jest normalny, jak w GLEE: niepewności samego `sigma_t` nie uwzględnia (wcześniej
   t-Studenta, [[Decyzje projektowe#own_reg: GLEE z wartością startową z OOB zamiast a priori odwrotnego chi-kwadrat|decyzja]]);
   `pi_adj` z kalibracji to wyrównuje.

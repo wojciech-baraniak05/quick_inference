@@ -9,11 +9,12 @@
   inverse chi-square prior is gone: no `fit_variance_prior`, no empirical Bayes, no Student
   quantile, no `nu0 = "auto"`.
 - **Parameters.** `nu0` is replaced by `t_oob` (a number >= 0, default 5); new `fpc`
-  (default `true`, as in `glee_reg`); `t_min` still defaults to 2. Default names are
+  (default `true`, as in `glee_reg`); `t_min` now defaults to 15 for every `pi` (was 2;
+  the agreement config has a `_tmin2` variant instead of `_tmin10`). Default names are
   `OWNREG_toob{t_oob}_...` (was `OWNREG_nu{nu0}_...` / `OWNREG_nuEB_...`), so old results
   keep their old names and the regression agreement config has to be rerun for `own_reg`.
-  `t_oob = 0` is exactly `glee_reg` with `t_min = 2` (calibration then usually gives
-  `pi_adj = 1`, the full forest).
+  `t_oob = 0` is exactly `glee_reg` with the same `t_min` (with `t_min = 2` the
+  calibration usually gives `pi_adj = 1`, the full forest).
 - **Renames in the shared regression code.** `SequentialRegression.nu0` / `.sigma0_2` and the
   `sum_sq_threshold` arguments are now `t_oob` / `sigmaoob_2`; `own_level` takes `t_oob`,
   `sigmaoob_2`. `student_multiplier` lost its `nu0` argument (only the archived
@@ -25,9 +26,11 @@
   `test_own_reg_prior_and_rule` checks the median and the GLEE rule with the starting spread;
   `test_calibrated_guarantee` uses `OwnRegression(t_oob=0, t_min=10)`.
 - **Quick check** (`reg_check`, `reg_outliers`, `reg_hard_nonlinear`, seed 1, 501 trees,
-  depth 5, `pi = 0.98`, `delta_std = 0.05`, batch): `OWNREG_toob5` mean `agree_full` 0.980
-  with 111 trees per sample vs `GLEEREG` 0.988 with 139; 2 of 3 runs at 0.976 (the guarantee
-  is on average). Docs: `docs/kod/methods/own_regression.md`, `docs/metody/Metody
+  depth 5, `pi = 0.98`, `delta_std = 0.05`, batch): `OWNREG_toob5` mean `agree_full` 0.972
+  with 109 trees per sample vs `GLEEREG` 0.984 with 137; per dataset 0.960 / 0.984 / 0.973
+  (the guarantee is only on average, and with `order = "fixed"` one forest varies by
+  1-2 pp). `t_min = 2` and `15` give identical results there: no sample stops before 15
+  trees. Docs: `docs/kod/methods/own_regression.md`, `docs/metody/Metody
   regresyjne.md`, `docs/Decyzje projektowe.md`.
 # Changes: Bayesian hyperparameter tuning of the forest (2026-12-14)
 

@@ -265,8 +265,7 @@ pi = 0.98                           # (nazwa: OWNREG_toob5_pi98_ds0.05)
 delta_std = 0.05
 # t_oob = 5                         # waga wartości startowej rozrzutu w wyjściach drzew: próbka
                                     # zaczyna tak, jakby miała t_oob wyjść o wariancji sigmaoob_2
-                                    # (mediana wariancji wyjść OOB); 0 = glee_reg z t_min = 2
-                                    # (kalibracja daje wtedy zwykle pi_adj = 1, pełny las)
-# t_min = 2                         # minimalna liczba drzew przed stopem
+                                    # (mediana wariancji wyjść OOB); 0 = glee_reg z tym samym t_min
+# t_min = 15                        # minimalna liczba drzew przed stopem (najmniej 2)
 # fpc = true
 # n_prior = 20000                   # ile próbek uczących do mediany wariancji OOB

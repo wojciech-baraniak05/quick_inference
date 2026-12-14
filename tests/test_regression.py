@@ -76,8 +76,9 @@ def test_own_reg_prior_and_rule(regression):
         return np.sqrt((t_oob * sigmaoob_2 + (t - 1) * o.var(ddof=1)) / (t_oob + t - 1))
 
     y, n_used = method.predict_batch(regression.X_test)
+    assert method.t_min == 15                   # domyślne t_min (docs/metody/Metody regresyjne.md)
     check_rule(reg_tree_outputs(rf, regression.X_test), y, n_used, lambda t: glee_c(t, pi),
-               sigma, 2, DELTA)
+               sigma, 15, DELTA)
     assert n_used.mean() < 0.9 * T
 
 

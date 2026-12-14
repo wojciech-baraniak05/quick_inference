@@ -185,11 +185,11 @@ n_calib = 1000
 name = "OWNREG_toob5_pi98_ds0.05_nc1000"
 
 [[methods]]
-type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05_tmin10
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05_tmin2
 pi = 0.98
 delta_std = 0.05
-t_min = 10
-name = "OWNREG_toob5_pi98_ds0.05_tmin10"
+t_min = 2
+name = "OWNREG_toob5_pi98_ds0.05_tmin2"
 
 [[methods]]
 type = "own_reg"                    # OWNREG_toob20_pi98_ds0.05
