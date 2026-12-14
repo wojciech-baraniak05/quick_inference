@@ -418,6 +418,41 @@ obok średniej jest mediana i IQR, bo kilka zbiorów z bardzo wczesnym stopem za
 Usunięte, żeby kod był krótki i czytelny (~800 linii). Zamiast plików `*_fmt.csv` główne
 pliki CSV mają od razu jednostki w nazwach kolumn (`[%]`, `[pp]`).
 
+## Strojenie hiperparametrów
+
+**Tylko raport (2026-12-14).** [[tuning]] szuka najlepszych parametrów lasu (501 drzew)
+dla każdego zbioru, ale ich nie wpisuje do configów: lasy benchmarku zostają takie, jak
+w `[forest]`. Dzięki temu strojenie na całym zbiorze nie przecieka do walidacji 5 × 5
+benchmarku. Wynik CV najlepszego trialu jest optymistyczny (maksimum z 50 ocen na tych
+samych foldach), więc służy do porównania z `default_score`, a nie jako oszacowanie jakości.
+
+**Optuna z TPE, nie proces gaussowski.** TPE radzi sobie z przestrzenią warunkową
+(`max_depth = None` albo liczba) i kategoriami (`class_weight`), a Optuna daje pruning
+i zapis triali do SQLite, czyli wznawianie. scikit-optimize (GP) jest praktycznie porzucony.
+
+**Wewnętrzna walidacja 3-fold, nie OOB.** Wynik out-of-bag kosztuje jeden las na trial,
+ale zależy od `max_samples` (inna liczba drzew OOB na próbkę przy różnych triali), więc
+porównanie triali byłoby nierówne. Trzy foldy to trzy lasy; `MedianPruner` przerywa słabe
+triale po pierwszym albo drugim foldzie, co oddaje część kosztu.
+
+**Te same foldy i ziarno lasu we wszystkich trialach.** Triale różnią się wtedy tylko
+parametrami (wspólne liczby losowe), więc różnice wyników nie są szumem podziału.
+
+**Przycięcie do 50 000 wierszy.** Zbiory po 100–500 tys. wierszy przy 501 drzewach i 150
+lasach na zbiór liczyłyby się wielokrotnie dłużej niż reszta razem; 50 000 wierszy wystarcza
+do porównania ustawień.
+
+**Domyślny las jako pierwszy trial.** Raport ma wtedy zawsze odniesienie (`default_score`)
+z tej samej walidacji, a najlepszy wynik nie jest gorszy od domyślnego.
+
+**Zadanie wynika z metryki.** Config podaje tylko `metric` (nazwa scorera sklearn), a
+`task` jest z niej wyznaczany: osobny klucz `task` wymagał sprawdzania zgodności z metryką,
+a niezgodnej pary nie da się teraz w ogóle zapisać.
+
+**Bez flagi `--resume`.** Wznawianie robi baza SQLite: zbiór z kompletem triali tylko
+odtwarza wiersz raportu. Flaga pomijająca zbiory obecne w CSV oszczędzałaby jedynie
+wczytanie danych, a przy większym `n_trials` po cichu nie doliczyłaby triali.
+
 ## Testy biblioteki
 
 **Nowy zestaw testów tylko dla biblioteki (2026-12-02).** Poprzednie testy (164 przypadki)

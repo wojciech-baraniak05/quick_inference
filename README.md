@@ -64,6 +64,7 @@ python -m benchmark configs/agreement/binary/all.toml   # cel zgodności (wszyst
 python -m benchmark configs/agreement/binary/all.toml --resume  # bez zapisanych
 python -m analysis.summary                              # metryki z pliku wyników, kontrola agree_full >= pi
 python -m analysis.report                               # raport z testami (data/results/agreement/*.parquet)
+python -m tuning configs/tuning/binary.toml             # strojenie hiperparametrów lasu (Optuna), raport CSV
 ```
 
 Configi mają dwa cele. **Zgodność** — `configs/agreement/{binary,multiclass,regression}/all.toml`:
@@ -149,6 +150,7 @@ src/quick_inference/       BIBLIOTEKA (instalowana): metody inferencji, moduł n
 benchmark/                 config, pętla benchmarku (run.py), pomiar batch / online, zapis wyników, paths.py
 data_generate/             generowanie i pobieranie zbiorów
 analysis/                  metryki, podsumowanie, porównanie przy tej samej zgodności, raport, testy statystyczne
+tuning/                    bayesowskie strojenie hiperparametrów lasu (Optuna), tylko raport
 tests/                     pytest: biblioteka quick_inference (docs/Testy.md)
 docs/                      dokumentacja (vault Obsidiana)
 ```

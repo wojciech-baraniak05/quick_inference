@@ -43,6 +43,9 @@ python -m analysis.report         # statistical report from data/results/agreeme
 python -m analysis2.binary_analysis          # independent binary analysis -> CSVs in data/results/analysis2/binary/
 python -m analysis2.binary_analysis.view     # notebook (# %% cells) that displays those CSVs
 
+# hyperparameter tuning (Optuna TPE, 501 trees, 3-fold CV) -> data/results/tuning/<task>.csv (+ .db)
+python -m tuning configs/tuning/binary.toml
+
 # data
 python -m data_generate.generate
 python -m data_generate.download
@@ -98,6 +101,14 @@ The layers are strictly separated:
   written for readability over speed. `analysis2/binary_analysis/` reads the binary agreement
   file forest by forest into counts (cached in `<out>/cache/`) and writes only CSVs in
   readable units (`[%]`, `[pp]` in column names); `view.py` displays them. Doc: `docs/kod/analysis2/binary_analysis.md`.
+- **`tuning/`** (repo root, not installed): Bayesian search of random forest hyperparameters
+  per dataset (Optuna TPE, `max_depth`/`min_samples_leaf`/`max_features`/`max_samples`/
+  `class_weight`, objective F1 of class 1 / macro-F1 / R² by inner CV). Report only: it
+  never changes configs or the benchmark's forests. Own TOML format (`configs/tuning/`,
+  `[tuning]`), trials stored in SQLite next to the CSV so an interrupted run resumes; the
+  study records its settings and refuses to resume with others (no `--resume` flag; the
+  task follows from `metric`). Imports only `benchmark.data`, `benchmark.paths`,
+  `benchmark.config.config_path` and `quick_inference.params` / `.types`. Doc: `docs/kod/tuning/tuning.md`.
 - **`benchmark/config.py`**: `load_config(path) -> Config` (frozen dataclass, lower-case
   fields like `cfg.folds`) reads and validates a TOML file; nothing happens at import time.
   Only `benchmark/run.py` uses it. `run.py` (`python -m benchmark`) is the
@@ -134,7 +145,7 @@ Things that aren't obvious from a single file:
   `finished_at`, `test_idx` and `y_proba` are not part of the identity. `--resume` relies on this.
 - Use an odd number of trees for binary tasks (ties: `full_voting` picks the lower index,
   IB/HYPER count a tie as a leader loss).
-- Tests cover only the `quick_inference` library (`benchmark/`, `analysis/`,
+- Tests cover only the `quick_inference` library (`benchmark/`, `analysis/`, `tuning/`,
   `data_generate/` and the configs are not tested). Every expected value must come from a
   source independent of the code under test (sklearn public API, a formula from the paper
   computed with scipy, brute force, a hand-worked case, the docs, or a method's guarantee
