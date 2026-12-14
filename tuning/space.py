@@ -13,7 +13,8 @@ MAX_FEATURES_RANGE = (0.05, 1.0)        # ułamek cech losowanych w węźle
 
 def suggest_params(trial: optuna.Trial, task: Task) -> dict[str, Any]:
     """Argumenty lasu dla jednego trialu. max_depth jest warunkowy: depth_limited = False
-    to drzewa bez limitu głębokości (None)."""
+    to drzewa bez limitu głębokości (None). Parametry Optuny (trial.params) to inne kodowanie
+    niż argumenty lasu, dlatego cv_objective zapisuje te argumenty w trialu."""
     limited = trial.suggest_categorical("depth_limited", [True, False])
     params: dict[str, Any] = {
         "max_depth": trial.suggest_int("max_depth", 2, 40, log=True) if limited else None,
@@ -39,13 +40,3 @@ def default_params(task: Task, n_features: int) -> dict[str, Any]:
         params["class_weight"] = None
     return params
 
-
-def forest_params(params: dict[str, Any], task: Task) -> dict[str, Any]:
-    """Argumenty lasu z parametrów Optuny (np. FrozenTrial.params): odwrotność kodowania
-    max_depth w suggest_params."""
-    out = {k: v for k, v in params.items() if k != "depth_limited"}
-    if not params["depth_limited"]:
-        out["max_depth"] = None
-    if task == "classification":
-        out.setdefault("class_weight", None)
-    return out

@@ -106,8 +106,9 @@ The layers are strictly separated:
   `class_weight`, objective F1 of class 1 / macro-F1 / R² by inner CV). Report only: it
   never changes configs or the benchmark's forests. Own TOML format (`configs/tuning/`,
   `[tuning]`), trials stored in SQLite next to the CSV so an interrupted run resumes; the
-  study records its settings and refuses to resume with others. Imports only
-  `benchmark.data`, `benchmark.paths` and `benchmark.config.config_path`. Doc: `docs/kod/tuning/tuning.md`.
+  study records its settings and refuses to resume with others (no `--resume` flag; the
+  task follows from `metric`). Imports only `benchmark.data`, `benchmark.paths`,
+  `benchmark.config.config_path` and `quick_inference.params` / `.types`. Doc: `docs/kod/tuning/tuning.md`.
 - **`benchmark/config.py`**: `load_config(path) -> Config` (frozen dataclass, lower-case
   fields like `cfg.folds`) reads and validates a TOML file; nothing happens at import time.
   Only `benchmark/run.py` uses it. `run.py` (`python -m benchmark`) is the

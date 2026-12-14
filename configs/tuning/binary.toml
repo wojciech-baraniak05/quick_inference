@@ -1,18 +1,17 @@
 # Strojenie hiperparametrów lasu (Optuna, TPE): wszystkie zbiory zadania, las 501 drzew,
 # trial = wewnętrzna walidacja krzyżowa. Wynik to tylko raport (CSV), nie zmienia configów.
-# Uruchomienie z katalogu głównego (--resume pomija zbiory już w raporcie; przerwane strojenie
-# zbioru i tak wznawia się z bazy SQLite obok raportu):
+# Uruchomienie z katalogu głównego (przerwane strojenie wznawia się z bazy SQLite obok
+# raportu, zbiory z kompletem triali nie są liczone ponownie):
 #   python -m tuning configs/tuning/binary.toml
 # Opis kluczy: docs/Konfiguracja.md.
 
 seed = 1   # przycięcie zbioru, foldy, próbnik TPE i las
 
 [tuning]
-task = "classification"
 datasets = ["generated/binary", "real_data/binary"]
 drop_columns = ["year", "CO"]
 out_file = "results/tuning/binary.csv"   # baza Optuny: results/tuning/binary.db
-metric = "f1"                 # F1 klasy 1 (etykiety 0/1)
+metric = "f1"                 # F1 klasy 1 (etykiety 0/1); zadanie wynika z metryki
 n_trees = 501
 folds = 3
 n_trials = 50          # zakończone triale (ukończone + ucięte przez MedianPruner) na zbiór

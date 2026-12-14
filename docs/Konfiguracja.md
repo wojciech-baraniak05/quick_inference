@@ -220,11 +220,10 @@ poza nim. Starsze pliki wyników
 ```toml
 seed = 1                              # przycięcie zbioru, foldy, próbnik TPE i las
 [tuning]
-task = "classification"
 datasets = ["generated/binary", "real_data/binary"]
 drop_columns = ["year", "CO"]
 out_file = "results/tuning/binary.csv"   # baza Optuny obok: results/tuning/binary.db
-metric = "f1"                         # "f1" (klasa 1) | "f1_macro" | "r2"
+metric = "f1"                         # "f1" (klasa 1) | "f1_macro" | "r2"; wyznacza zadanie
 n_trees = 501
 folds = 3
 n_trials = 50
@@ -234,10 +233,9 @@ max_rows = 50000
 | Klucz | Znaczenie |
 |---|---|
 | `seed` | ziarno przycięcia, foldów, próbnika TPE i lasu (to samo we wszystkich trialach) |
-| `task` | `classification` / `regression` |
 | `datasets`, `drop_columns` | jak w `[benchmark]` |
 | `out_file` | raport `.csv` względem `data/`; baza SQLite Optuny ma tę samą nazwę z `.db` |
-| `metric` | `f1` (F1 klasy 1, etykiety `{0, 1}`), `f1_macro` (macro-F1), `r2` (tylko regresja) |
+| `metric` | nazwa scorera sklearn: `f1` (F1 klasy 1, etykiety `{0, 1}`), `f1_macro` (macro-F1) → las klasyfikacyjny; `r2` → las regresyjny. Klucza `task` nie ma: zadanie wynika z metryki |
 | `n_trees` | liczba drzew lasu w każdym trialu (nie jest strojona) |
 | `folds` | foldy wewnętrznej walidacji krzyżowej jednego trialu (domyślnie 3, ≥ 2) |
 | `n_trials` | zakończone triale (ukończone + ucięte) na zbiór |

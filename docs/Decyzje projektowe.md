@@ -413,6 +413,14 @@ do porównania ustawień.
 **Domyślny las jako pierwszy trial.** Raport ma wtedy zawsze odniesienie (`default_score`)
 z tej samej walidacji, a najlepszy wynik nie jest gorszy od domyślnego.
 
+**Zadanie wynika z metryki.** Config podaje tylko `metric` (nazwa scorera sklearn), a
+`task` jest z niej wyznaczany: osobny klucz `task` wymagał sprawdzania zgodności z metryką,
+a niezgodnej pary nie da się teraz w ogóle zapisać.
+
+**Bez flagi `--resume`.** Wznawianie robi baza SQLite: zbiór z kompletem triali tylko
+odtwarza wiersz raportu. Flaga pomijająca zbiory obecne w CSV oszczędzałaby jedynie
+wczytanie danych, a przy większym `n_trials` po cichu nie doliczyłaby triali.
+
 ## Testy biblioteki
 
 **Nowy zestaw testów tylko dla biblioteki (2026-12-02).** Poprzednie testy (164 przypadki)
