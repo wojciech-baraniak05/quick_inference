@@ -1,0 +1,19 @@
+# Strojenie hiperparametrów lasu (Optuna, TPE): wszystkie zbiory zadania, las 501 drzew,
+# trial = wewnętrzna walidacja krzyżowa. Wynik to tylko raport (CSV), nie zmienia configów.
+# Uruchomienie z katalogu głównego (--resume pomija zbiory już w raporcie; przerwane strojenie
+# zbioru i tak wznawia się z bazy SQLite obok raportu):
+#   python -m tuning configs/tuning/multiclass.toml
+# Opis kluczy: docs/Konfiguracja.md.
+
+seed = 1   # przycięcie zbioru, foldy, próbnik TPE i las
+
+[tuning]
+task = "classification"
+datasets = ["generated/multiclass", "real_data/multiclass"]
+drop_columns = ["year", "CO"]
+out_file = "results/tuning/multiclass.csv"   # baza Optuny: results/tuning/multiclass.db
+metric = "f1_macro"           # macro-F1
+n_trees = 501
+folds = 3
+n_trials = 50          # zakończone triale (ukończone + ucięte przez MedianPruner) na zbiór
+max_rows = 50000       # większe zbiory przycięte (w klasyfikacji warstwowo) na czas strojenia

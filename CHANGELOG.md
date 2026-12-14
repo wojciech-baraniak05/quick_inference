@@ -1,3 +1,23 @@
+# Changes: Bayesian hyperparameter tuning of the forest (2026-12-14)
+
+- **New package `tuning/`** (`python -m tuning configs/tuning/<task>.toml [--resume]`).
+  For every dataset of a task (`generated/<task>` and `real_data/<task>`), Optuna's TPE
+  sampler searches `max_depth` (or none), `min_samples_leaf`, `max_features` (fraction),
+  `max_samples` and, for classification, `class_weight`, for a 501-tree forest. A trial is
+  scored by 3-fold inner cross-validation (same folds and forest seed for all trials,
+  `MedianPruner` after each fold): F1 of class 1 (binary), macro-F1 (multiclass), R²
+  (regression). 50 trials per dataset, datasets above 50 000 rows subsampled (stratified).
+  Trial 0 is the sklearn default forest (`default_score`).
+- **Report only.** One CSV row per dataset (`data/results/tuning/<task>.csv`): best
+  parameters, mean and std of the metric over folds, default score, trial counts, time.
+  Configs and the benchmark's forests are unchanged.
+- **Resumable.** Trials are stored in SQLite next to the report (`<task>.db`); a rerun
+  continues an interrupted study up to `n_trials`, and refuses a study made with other
+  settings (`seed`, `metric`, `n_trees`, `folds`, `max_rows`, `drop_columns`).
+- New configs `configs/tuning/{binary,multiclass,regression}.toml`; new dependency
+  `optuna==5.1.0` in `requirements-dev.txt`. Docs: `docs/kod/tuning/tuning.md`,
+  `docs/Konfiguracja.md`, `docs/Formaty danych.md`, `docs/Decyzje projektowe.md`.
+
 # Changes: analysis2 binary view narrowed to 12 variants, prediction speed (2026-12-07)
 
 - **`analysis2/binary_analysis` compares 12 chosen variants instead of 7 families.** At

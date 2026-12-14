@@ -106,6 +106,11 @@ Dokumentacja ma trzy poziomy:
 |---|---|---|
 | [[binary_analysis]] | `analysis2/binary_analysis/` | analiza zgodności binarnej od nowa (bez kodu `analysis/`): widoki A (strojenie leave-one-fold-out) / B (stały budżet) / C (wszystkie warianty), testy rangowe, tylko pliki CSV + notatnik `view.py` |
 
+### Strojenie (`tuning/`)
+| Notatka | Plik | Rola |
+|---|---|---|
+| [[tuning]] | `tuning/` | bayesowskie strojenie hiperparametrów lasu (Optuna, TPE, 3-fold CV) na każdym zbiorze, raport CSV |
+
 ### Dane (`data_generate/`)
 | Notatka | Plik | Rola |
 |---|---|---|

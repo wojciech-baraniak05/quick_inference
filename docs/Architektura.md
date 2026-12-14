@@ -53,6 +53,7 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
 | benchmark | `benchmark/` | *jak mierzyć*: predykcje, liczby drzew, czasy do pliku wyników; nie liczy metryk; config i pętla ([[run]]) łączą ustawienia z pomiarem |
 | analiza | `analysis/` | metryki z pliku wyników, podsumowanie, koszt przy tej samej zgodności, raport i testy statystyczne |
 | analiza niezależna | `analysis2/` | ta sama warstwa napisana od nowa, bez kodu `analysis/` ([[binary_analysis]]): pliki CSV z pliku wyników |
+| strojenie | `tuning/` | bayesowskie strojenie hiperparametrów lasu (Optuna), raport CSV; nie zmienia benchmarku ([[tuning]]) |
 | dane | `data_generate/` | generowanie i pobieranie zbiorów |
 
 ## Jeden przebieg krok po kroku

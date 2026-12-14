@@ -157,3 +157,21 @@ Regresja:
 
 Kolumny porównania (`*_rf`, `*_full`) są tylko wtedy, gdy metoda odniesienia jest
 w przebiegu: brak kolumny jest bezpieczniejszy niż wartość, która nic nie znaczy.
+
+## Raport strojenia
+
+[[tuning]] zapisuje `data/<out_file>` (`results/tuning/<zadanie>.csv`): wiersz na zbiór,
+zastępowany przy ponownym strojeniu tego samego `dataset_path`. Obok leży baza SQLite
+Optuny `<out_file>.db` ze wszystkimi trialami (study na zbiór, nazwa = `dataset_path`); da
+się ją czytać `optuna.load_study(study_name=..., storage="sqlite:///...")`.
+
+| Kolumna | Znaczenie |
+|---|---|
+| `dataset`, `dataset_path`, `task`, `metric` | zbiór, zadanie, metryka celu (`f1` klasy 1 / `f1_macro` / `r2`) |
+| `n_rows`, `n_rows_used`, `n_features` | wiersze pliku, wiersze po przycięciu do `max_rows`, liczba cech |
+| `n_trials`, `n_pruned` | zakończone triale (ukończone + ucięte), w tym ucięte przez pruner |
+| `best_trial`, `score_mean`, `score_std` | numer najlepszego trialu, średnia i odchylenie standardowe (ddof = 1) metryki po foldach |
+| `default_score` | ta sama walidacja dla domyślnego lasu sklearn (trial 0) |
+| `max_depth`, `min_samples_leaf`, `max_features`, `max_samples`, `class_weight` | najlepsze parametry; `none` = brak limitu / wag, `max_features` jako ułamek cech; `class_weight` tylko w klasyfikacji |
+| `n_trees`, `folds`, `seed` | ustawienia strojenia |
+| `time_s` | łączny czas zakończonych triali, także z przerwanych przebiegów |
