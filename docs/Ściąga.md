@@ -23,5 +23,6 @@ aliases: [Cheatsheet]
 | raport z dokumentu wymagań | `python -m analysis.report <pliki> --target 0.98` |
 | zachować wynik powtórzenia z tymi samymi ustawieniami | inny `out_file`; inne ustawienia dopisują się same |
 | odtworzyć zbiory | `python -m data_generate.generate` (seed z `config.toml`), `python -m data_generate.download` |
+| znaleźć najlepsze hiperparametry lasu | `python -m tuning configs/tuning/binary.toml` → `data/results/tuning/binary.csv` ([[tuning]]) |
 | uruchomić testy | `pytest` ([[Testy]]) |
 | dodać metodę | [[Dodawanie metody]] |

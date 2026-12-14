@@ -1,0 +1,18 @@
+# Strojenie hiperparametrów lasu (Optuna, TPE): wszystkie zbiory zadania, las 501 drzew,
+# trial = wewnętrzna walidacja krzyżowa. Wynik to tylko raport (CSV), nie zmienia configów.
+# Uruchomienie z katalogu głównego (przerwane strojenie wznawia się z bazy SQLite obok
+# raportu, zbiory z kompletem triali nie są liczone ponownie):
+#   python -m tuning configs/tuning/regression.toml
+# Opis kluczy: docs/Konfiguracja.md.
+
+seed = 1   # przycięcie zbioru, foldy, próbnik TPE i las
+
+[tuning]
+datasets = ["generated/regression", "real_data/regression"]
+drop_columns = ["year", "CO"]
+out_file = "results/tuning/regression.csv"   # baza Optuny: results/tuning/regression.db
+metric = "r2"                 # R², las regresyjny; zadanie wynika z metryki
+n_trees = 501
+folds = 3
+n_trials = 50          # zakończone triale (ukończone + ucięte przez MedianPruner) na zbiór
+max_rows = 50000       # większe zbiory przycięte (w klasyfikacji warstwowo) na czas strojenia

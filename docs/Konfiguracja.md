@@ -211,4 +211,38 @@ wyboru metod: wąskie porównanie (np. tylko warianty domyślne rodzin) wymaga z
 poza nim. Starsze pliki wyników
 (`*_main.parquet`, `*_full.parquet`, `*_params.parquet`) dalej się wczytują.
 
+## Strojenie hiperparametrów
+
+`configs/tuning/<zadanie>.toml` (binary, multiclass, regression) to osobny format dla
+[[tuning]] (`python -m tuning <config>`), czytany przez `load_tuning_config`, nie przez
+[[config]]. Wynik to tylko raport: lasy benchmarku dalej biorą parametry z `[forest]`.
+
+```toml
+seed = 1                              # przycięcie zbioru, foldy, próbnik TPE i las
+[tuning]
+datasets = ["generated/binary", "real_data/binary"]
+drop_columns = ["year", "CO"]
+out_file = "results/tuning/binary.csv"   # baza Optuny obok: results/tuning/binary.db
+metric = "f1"                         # "f1" (klasa 1) | "f1_macro" | "r2"; wyznacza zadanie
+n_trees = 501
+folds = 3
+n_trials = 50
+max_rows = 50000
+```
+
+| Klucz | Znaczenie |
+|---|---|
+| `seed` | ziarno przycięcia, foldów, próbnika TPE i lasu (to samo we wszystkich trialach) |
+| `datasets`, `drop_columns` | jak w `[benchmark]` |
+| `out_file` | raport `.csv` względem `data/`; baza SQLite Optuny ma tę samą nazwę z `.db` |
+| `metric` | nazwa scorera sklearn: `f1` (F1 klasy 1, etykiety `{0, 1}`), `f1_macro` (macro-F1) → las klasyfikacyjny; `r2` → las regresyjny. Klucza `task` nie ma: zadanie wynika z metryki |
+| `n_trees` | liczba drzew lasu w każdym trialu (nie jest strojona) |
+| `folds` | foldy wewnętrznej walidacji krzyżowej jednego trialu (domyślnie 3, ≥ 2) |
+| `n_trials` | zakończone triale (ukończone + ucięte) na zbiór |
+| `max_rows` | zbiory większe są losowo przycinane (w klasyfikacji warstwowo) na czas strojenia |
+
+Gotowe pliki: binarny (`f1`), wieloklasowy (`f1_macro`) i regresyjny (`r2`), wszystkie
+zbiory zadania z `generated/` i `real_data/`, 501 drzew, 3 foldy, 50 triali, do 50 000
+wierszy.
+
 Zobacz też: [[config]] (kod), [[methods]] (bloki `[[methods]]` → obiekty, przez [[registry#build_method]]).
