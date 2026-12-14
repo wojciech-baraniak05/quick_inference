@@ -260,11 +260,13 @@ delta_std = 0.05
 # fpc = true
 
 [[methods]]
-type = "own_reg"                    # metoda własna: IB z a priori wariancji wyjść z danych out-of-bag
-pi = 0.98                           # (nazwa: OWNREG_nuEB_pi98_ds0.05)
+type = "own_reg"                    # metoda własna: GLEE z rozrzutem startującym od wariancji OOB
+pi = 0.98                           # (nazwa: OWNREG_toob5_pi98_ds0.05)
 delta_std = 0.05
-# nu0 = "auto"                      # siła a priori w pseudoobserwacjach: "auto" (domyślnie) -
-                                    # z danych (empiryczny Bayes, nazwa nuEB); liczba - stała,
-                                    # skala a priori = mediana wariancji OOB; 0 = bez a priori
+# t_oob = 5                         # waga wartości startowej rozrzutu w wyjściach drzew: próbka
+                                    # zaczyna tak, jakby miała t_oob wyjść o wariancji sigmaoob_2
+                                    # (mediana wariancji wyjść OOB); 0 = glee_reg z t_min = 2
+                                    # (kalibracja daje wtedy zwykle pi_adj = 1, pełny las)
 # t_min = 2                         # minimalna liczba drzew przed stopem
-# n_prior = 20000                   # ile próbek uczących do wariancji OOB
+# fpc = true
+# n_prior = 20000                   # ile próbek uczących do mediany wariancji OOB

@@ -24,7 +24,7 @@ def method_family(name) -> str | None
 ```
 Nazwa bez parametru krzywej (`_pi<poziom>` albo `_k<k>`): `IBREG_pi98_ds0.05_rand` →
 `IBREG_ds0.05_rand`, `MARGIN_k0.5_val` → `MARGIN_val`. `None` dla metod bez `pi` i `k`
-(odniesienia). Pozostałe parametry (`lam`, `nu0`, `delta`, kolejność) zostają w nazwie,
+(odniesienia). Pozostałe parametry (`lam`, `t_oob`, `delta`, kolejność) zostają w nazwie,
 więc rozdzielają rodziny.
 
 ## family_key

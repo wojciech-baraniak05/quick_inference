@@ -24,7 +24,7 @@ SPECS = {
     "own": ({"pi": 0.95, "lam": 0.3}, Own, {"pi": 0.95, "lam": 0.3}),
     "full_averaging": ({}, FullAveraging, {}),
     "glee_reg": ({"delta_std": 0.2}, GleeRegression, {"delta_std": 0.2}),
-    "own_reg": ({"delta": 1.0, "nu0": 3}, OwnRegression, {"nu0_spec": 3}),
+    "own_reg": ({"delta": 1.0, "t_oob": 3}, OwnRegression, {"t_oob": 3.0}),
 }
 
 

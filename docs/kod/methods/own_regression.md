@@ -8,28 +8,19 @@ aliases: [own_regression.py]
 
 > Opis metody: [[Metody regresyjne]]
 
-Metoda własna dla regresji: [[#OwnRegression]] — regresyjny IB pruning z informatywnym
-a priori wariancji wyjść drzew. Metoda własna dla klasyfikacji: [[own]].
+Metoda własna dla regresji: [[#OwnRegression]] — regresyjny GLEE, w którym rozrzut wyjść
+drzew startuje od wartości policzonej na danych uczących (out-of-bag). Metoda własna dla
+klasyfikacji: [[own]].
 
 ## OwnRegression
-Dziedziczy po [[regression#SequentialRegression]]. Nazwa:
-`OWNREG_nu{nu0}_pi{pi}_d{delta}` (albo `_ds{delta_std}`) + przyrostki kolejności
-i kalibracji; `nu0 = "auto"` → `nuEB`.
+Dziedziczy po [[glee_regression#GleeRegression]]. Nazwa:
+`OWNREG_toob{t_oob}_pi{pi}_d{delta}` (albo `_ds{delta_std}`) + przyrostki kolejności
+i kalibracji (`fpc = false` wymaga `name` w configu, jak w `glee_reg`).
 
-Pomysł: oszacowanie wariancji wyjść drzew po kilku drzewach jest bardzo niepewne; a priori
-dodaje `nu0` pseudoobserwacji o wariancji `sigma0_2`. `nu0 = 0` → reguła wycofanego
-[[archive#IBRegression]].
-
-## fit_variance_prior
-```python
-def fit_variance_prior(variances, dof) -> (nu0, sigma0_2)
-```
-Empiryczny Bayes jak w limma: `sigma_i^2` ma skalowany odwrotny rozkład chi^2
-(`nu0`, `sigma0_2`), a wariancja próbkowa `s_i^2` o `dof_i` stopniach swobody spełnia
-`s_i^2 / sigma0_2 ~ F(dof_i, nu0)`. Największa wiarygodność (Nelder-Mead na
-`log nu0`, `log sigma0_2`, start `nu0 = 5`, mediana). `nu0 <= NU0_MAX = 1000` (prawie równe
-wariancje dają `nu0 → inf`); zerowe wariancje pominięte; mniej niż dwie dodatnie →
-`ValueError`.
+Pomysł: oszacowanie rozrzutu wyjść drzew po kilku drzewach jest bardzo niepewne, więc
+liczenie zaczyna się już przed inferencją. Próbka testowa startuje tak, jakby miała już
+`t_oob` wyjść o wariancji `sigmaoob_2`, i dokłada do nich wyjścia swoich drzew.
+`t_oob = 0` → [[glee_regression#GleeRegression]] z `t_min = 2`.
 
 ## scaled_normal_paths
 ```python
@@ -40,72 +31,87 @@ def scaled_normal_paths(T, variances, seed=CALIB_SEED) -> (S, D)
 
 ## own_level
 ```python
-def own_level(pi, multiplier, S, D, nu0, sigma0_2, delta) -> float
+def own_level(pi, multiplier, S, D, t_oob, sigmaoob_2, delta) -> float
 ```
 `pi_adj` dla `OwnRegression` ([[calibration#Kalibracja poziomu]]) na ścieżkach `(S, D)`
 w jednostkach celu: [[calibration#oob_paths]]`(standardize=False)` albo
-[[#scaled_normal_paths]]. Inaczej niż w `ib_reg` nie najgorszy przypadek, tylko
-**średnia** po próbkach przy rzeczywistych `delta`, `nu0`, `sigma0_2`. Najgorszy przypadek
-po `sigma` przekreślałby a priori, które z założenia działa średnio.
+[[#scaled_normal_paths]]. Inaczej niż w `glee_reg` nie najgorszy przypadek, tylko
+**średnia** po próbkach przy rzeczywistych `delta`, `t_oob`, `sigmaoob_2`. Najgorszy
+przypadek po `sigma` przekreślałby wartość startową, która z założenia działa średnio.
 
 ### OwnRegression — konstruktor
 ```python
-OwnRegression(pi=0.99, delta=None, delta_std=None, nu0="auto", t_min=None, n_prior=20000,
-              name=None, order="fixed", seed=None, calibrate="oob", n_calib=CALIB_ROWS)
+OwnRegression(pi=0.99, delta=None, delta_std=None, t_oob=5.0, t_min=None, fpc=True,
+              n_prior=20000, name=None, order="fixed", seed=None, calibrate="oob",
+              n_calib=CALIB_ROWS)
 ```
-`nu0 = "auto"` albo liczba `≥ 0` (`nu0_spec`; `self.nu0` ustala `fit`). `t_min`
-domyślnie `2`: przy `t = 1` `S_1 = 0`, więc decyzja `c[1] * sigma0 <= delta` nie zależy od
-danych — staje każda próbka albo żadna.
+`t_oob`: liczba `≥ 0` (`bool` i napisy → `ValueError`). `t_min` domyślnie `2`, a nie
+15 / 30 / 45 jak w `glee_reg`: próg GLEE chroni przed niestabilnym `s_t` po kilku
+drzewach, a tę rolę przejmuje wartość startowa. Mniej niż 2 się nie da
+([[regression#normal_multiplier]]).
 
 ### OwnRegression._fit
-Las jest już związany i sprawdzony ([[base#InferenceMethod.fit]]), więc a priori liczone jest
-przed `super()._fit(data)`, który z niego korzysta:
-1. Dla `nu0 != 0`: `variances`, `dof` =
-   [[calib_data#oob_variance_stats]] dla `n_prior` próbek; `nu0 = "auto"` → `nu0`, `sigma0_2` z
-   [[#fit_variance_prior]], liczba → `sigma0_2 = median(variances)`. Brak `X_train` albo
-   próbek z dwoma drzewami OOB → `ValueError`.
+Las jest już związany i sprawdzony ([[base#InferenceMethod.fit]]), więc wartość startowa
+liczona jest przed `super()._fit(data)`, który z niej korzysta:
+1. Dla `t_oob > 0`: `variances` = wariancje z [[calib_data#oob_variance_stats]] dla
+   `n_prior` próbek uczących, `sigmaoob_2 = median(variances)`. Brak `X_train` albo próbek
+   z dwoma drzewami OOB → `ValueError`.
 2. `super()._fit(data)` — wyjścia OOB do kalibracji, `delta`, `pi_adj`, mnożniki i próg
-   ([[regression#sum_sq_threshold]] uwzględnia `nu0`, `sigma0_2`).
+   ([[regression#sum_sq_threshold]] uwzględnia `t_oob`, `sigmaoob_2`).
 
 ### OwnRegression._multiplier
-[[regression#student_multiplier]] z `nu0` — stopnie swobody `nu0 + t - 1`.
+Odziedziczony z `GleeRegression`: [[regression#normal_multiplier]] (kwantyl normalny,
+poprawka na populację skończoną przy `fpc = True`).
 
 ### OwnRegression._calibrated_pi
-`nu0 = 0` → [[regression#_worst_case_pi]] jak w `IBRegression` (metoda jest wtedy
-identyczna z archiwalnym `ib_reg`), inaczej [[#own_level]] na ścieżkach trybu `calibrate`
+`t_oob = 0` → kalibracja `GleeRegression` (najgorszy przypadek po skali,
+[[regression#_worst_case_pi]]); inaczej [[#own_level]] na ścieżkach trybu `calibrate`
 ([[#scaled_normal_paths]] albo [[regression#_oob_paths]]). Wynik jest liczony raz na las
-([[memo#forest_memo]], klucz: `calibrate`, `pi`, `t_min`, `nu0`, `sigma0_2`, `delta`
-i [[memo#array_key]] danych kalibracji), więc wariant `_rand` dzieli go z wariantem o stałej
-kolejności.
+([[memo#forest_memo]], klucz: `calibrate`, `pi`, `t_min`, `fpc`, `t_oob`, `sigmaoob_2`,
+`delta` i [[memo#array_key]] danych kalibracji), więc wariant `_rand` dzieli go
+z wariantem o stałej kolejności.
 
 ## Szczegóły implementacji
 
 Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 
-### OwnRegression — IB z a priori wariancji wyjść
+### OwnRegression — GLEE z wartością startową rozrzutu z OOB
 
-Regresyjny IB szacuje rozrzut wyjść tylko z `t` odpytanych drzew. Metoda własna dokłada
-wiedzę z danych uczących (wzory (10)–(11) dokumentu):
+`glee_reg` szacuje rozrzut wyjść tylko z `t` odpytanych drzew. Metoda własna zaczyna to
+liczenie na danych uczących:
 
-- `nu0`: siła a priori w pseudoobserwacjach (skalowany odwrotny rozkład chi-kwadrat),
-- `sigma0_2`: skala a priori,
-- `nu0 = "auto"` (domyślnie, nazwa `OWNREG_nuEB_...`): oba z empirycznego Bayesa jak
-  w limma (`fit_variance_prior`). Wariancje wyjść out-of-bag próbek uczących `s_i^2`
-  o `d_i = m_i - 1` stopniach swobody (`oob_variance_stats`) spełniają w tym modelu
-  `s_i^2 / sigma0_2 ~ F(d_i, nu0)`; `(nu0, sigma0_2)` z największej wiarygodności
-  (Nelder-Mead w skali log), `nu0 <= 1000`, zerowe wariancje pominięte. Na zbiorach
-  `generated/regression` wychodzi `nu0` od 2,4 do 34, więc stałe 5 bywało za słabe albo
-  za silne,
-- `nu0` liczbą: `sigma0_2` = mediana wariancji wyjść out-of-bag (`oob_variance_stats`).
+1. **Trening.** Dla każdej z `n_prior` losowych próbek uczących `x_i` biorę drzewa, które
+   jej nie widziały (out-of-bag, ok. `T/e`), i liczę wariancję ich wyjść `s_i^2`
+   (`ddof = 1`). Drzewa, które widziały `x_i`, zaniżyłyby rozrzut (głębokie liście zwracają
+   prawie `y_i`); drzewa OOB zachowują się jak przy próbce testowej. Każda próbka ma własną
+   średnią, więc `s_i^2` mierzy tylko niezgodność drzew, a nie zmienność `y` między
+   próbkami.
+2. `sigmaoob_2 = median(s_i^2)`. Mediana, a nie średnia: odporna na próbki, na których
+   drzewa bardzo się nie zgadzają.
+3. **Inferencja.** Dla próbki testowej:
 
-Rozrzut w warunku stopu to wariancja ważona z [[regression#Warunek stopu jako próg sumy kwadratów|regression: Warunek stopu jako próg sumy kwadratów]], a mnożnik to kwantyl
-t-Studenta o `nu0 + t - 1` stopniach swobody. Cała metoda to więc `SequentialRegression`
-z ustawionymi `nu0`, `sigma0_2` i `_multiplier()`; pętle są wspólne.
+   ```
+   sigma_t^2 = (t_oob * sigmaoob_2 + S_t) / (t_oob + t - 1)
+   ```
 
-- `nu0 = 0` to dokładnie `IBRegression` ([[archive]]) z `t_min = 2`; z `t_min = 10` to ta sama reguła i ta sama kalibracja.
-- `t_min` jest domyślnie 2. Przy `nu0 > 0` stop byłby możliwy już po pierwszym drzewie,
-  ale wtedy `S_1 = 0` i warunek to `c[1] * sigma0 <= delta`: decyzja nie zależy od wyjścia
-  drzewa, więc albo staje każda próbka, albo żadna.
-- `n_prior`: ile losowych próbek uczących użyć do `sigma0_2` (`None` = wszystkie).
+   `S_t` to suma kwadratów odchyleń jej `t` wyjść od ich średniej (Welford, od zera).
+   `t_oob * sigmaoob_2` działa jak suma kwadratów `t_oob` wyjść przeniesiona z treningu.
+   W kodzie nie jest dodawana w pętli, tylko odejmowana od progu
+   ([[regression#Warunek stopu jako próg sumy kwadratów|regression: Warunek stopu jako próg sumy kwadratów]]),
+   więc koszt inferencji jest taki sam jak w `glee_reg`.
+
+- `t_oob` nie jest liczbą drzew ani próbek użytych w treningu, tylko wagą wartości
+  startowej w wyjściach drzew: przy `t = t_oob + 1` start i własne wyjścia próbki ważą
+  tyle samo. `t_oob → inf`: stałe `sigma = sqrt(sigmaoob_2)`, czyli brak adaptacji (każda
+  próbka staje po tej samej liczbie drzew).
+- `t_oob = 0` to dokładnie `GleeRegression(t_min=2)` (reguła i kalibracja). Kalibracja
+  najgorszego przypadku daje wtedy zwykle `pi_adj = 1`, czyli pełny las (`reg_check`,
+  `reg_outliers`, `reg_hard_nonlinear`, depth 5), więc ma to sens tylko z większym
+  `t_min`; agreement config nie ma tego wariantu.
+- Kwantyl jest normalny, jak w GLEE: niepewności samego `sigma_t` nie uwzględnia (wcześniej
+  t-Studenta, [[Decyzje projektowe#own_reg: GLEE z wartością startową z OOB zamiast a priori odwrotnego chi-kwadrat|decyzja]]);
+  `pi_adj` z kalibracji to wyrównuje.
+- `n_prior`: ile losowych próbek uczących użyć do mediany (`None` = wszystkie). Wpływa
+  tylko na dokładność `sigmaoob_2`, a kosztuje tylko w `fit`.
 - Tablica mnożników nie zależy od danych; po każdym treningu lasu liczona jest od nowa
-  tylko liczba `sigma0_2`.
+  tylko liczba `sigmaoob_2`.

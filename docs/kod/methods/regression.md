@@ -34,30 +34,32 @@ skończoną.
 
 ### student_multiplier
 ```python
-def student_multiplier(T, pi, t_min=2, nu0=0.0) -> FloatArray
+def student_multiplier(T, pi, t_min=2) -> FloatArray
 ```
-`c[t] = q_{df, (1+pi)/2} * sqrt((T - t)/(T t))`, `df = nu0 + t - 1` (kwantyl t-Studenta,
+`c[t] = q_{df, (1+pi)/2} * sqrt((T - t)/(T t))`, `df = t - 1` (kwantyl t-Studenta,
 `stdtrit`). `sqrt((T-t)/(T t))` to przedział **predykcyjny** dla średniej wszystkich
 `T` drzew, gdy znamy średnią `t` z nich. `inf` tam, gdzie nie wolno przerwać
-(`t < t_min` albo `df ≤ 0`). Używana przez [[own_regression#OwnRegression]] (i archiwalny [[archive#IBRegression]]).
+(`t < t_min` albo `df ≤ 0`). Używana tylko przez archiwalny [[archive#IBRegression]]
+(do 2026-12-14 także przez [[own_regression#OwnRegression]], z parametrem `nu0`).
 
 ### normal_multiplier
 ```python
 def normal_multiplier(T, pi, t_min=2, fpc=True) -> FloatArray
 ```
 `c[t] = z_{(1+pi)/2} * rho[t] / sqrt(t)`; `inf` dla `t < max(t_min, 2)` (odchylenie
-wymaga dwóch wyjść). Używana przez [[glee_regression#GleeRegression]].
+wymaga dwóch wyjść). Używana przez [[glee_regression#GleeRegression]]
+i [[own_regression#OwnRegression]].
 
 ### sum_sq_threshold
 ```python
-def sum_sq_threshold(c, delta, nu0=0.0, sigma0_2=0.0) -> FloatArray
+def sum_sq_threshold(c, delta, t_oob=0.0, sigmaoob_2=0.0) -> FloatArray
 ```
 Przepisuje warunek `c[t] * sigma_t <= delta` na próg dla **sumy kwadratów odchyleń**
 `S_t` (którą pętla aktualizuje tanio, algorytmem Welforda):
 
 ```
-sigma_t^2 = (nu0 * sigma0_2 + S_t) / (nu0 + t - 1)
-stop, gdy S_t <= (delta / c[t])^2 * (nu0 + t - 1) - nu0 * sigma0_2
+sigma_t^2 = (t_oob * sigmaoob_2 + S_t) / (t_oob + t - 1)
+stop, gdy S_t <= (delta / c[t])^2 * (t_oob + t - 1) - t_oob * sigmaoob_2
 ```
 
 Konwencje: `-1` → nie wolno przerwać (`c = inf`), `inf` gdy `c = 0`, `threshold[T] = inf`
@@ -77,7 +79,8 @@ mnożnik konkretnej metody. Wynik w cache per `(kind, T, pi, t_min, fpc)`; ok. 2
 
 ## SequentialRegression
 Wspólna pętla wczesnego stopu; podklasa podaje [[#_multiplier]] i [[#_calibrated_pi]].
-Atrybuty `nu0 = 0`, `sigma0_2 = 0` (bez a priori).
+Atrybuty `t_oob = 0`, `sigmaoob_2 = 0` (bez wartości startowej rozrzutu; ustawia je
+[[own_regression#OwnRegression]]).
 
 ### SequentialRegression — konstruktor
 ```python
@@ -156,6 +159,10 @@ liczba drzew:
 | `glee_reg` | 1,65% / 4,3%, 4 z 16, 135 | 1,26% / 3,8%, 1 z 16, 144 |
 | `own_reg` `nu0 = "auto"` | 2,36% / 5,0%, 8 z 16, 123 (`pi_adj = pi` wszędzie) | 2,02% / 4,8%, 6 z 16, 126 |
 
+`own_reg` w tej i następnej tabeli to wersja sprzed 2026-12-14: a priori odwrotnego
+chi-kwadrat (`nu0`, `sigma0_2`) i kwantyl t-Studenta. Obecną wersję opisuje
+[[own_regression]].
+
 Maksima pochodzą z jednego lasu (`reg_large`, seed 1) przy stałej kolejności: wszystkie
 próbki pytają te same pierwsze drzewa, więc błędy jednego lasu są skorelowane; przy `random`
 ten sam las daje ≤ 1,9%. `own_reg` kalibruje średni błąd po próbkach, więc trafia w `pi`
@@ -218,7 +225,7 @@ a predykcja po `t` drzewach `y_t` jest zgodna z pełną, gdy `|y_t - y_T| <= del
 - `SequentialRegression`: wspólne pętle wczesnego stopu. Podklasa podaje tylko tablicę
   mnożników `_multiplier()`.
 - `GleeRegression` (`glee_reg`) w [[glee_regression]], `IBRegression` (dawniej `ib_reg`) w [[archive]], `OwnRegression`
-  (`own_reg`) w `own_regression.py` ([[own_regression#OwnRegression — IB z a priori wariancji wyjść|own_regression: OwnRegression — IB z a priori wariancji wyjść]]). Kalibracja poziomu ([[calibration#Kalibracja poziomu pi_adj|calibration: Kalibracja poziomu pi_adj]])
+  (`own_reg`) w `own_regression.py` ([[own_regression#OwnRegression — GLEE z wartością startową rozrzutu z OOB|own_regression: OwnRegression — GLEE z wartością startową rozrzutu z OOB]]). Kalibracja poziomu ([[calibration#Kalibracja poziomu pi_adj|calibration: Kalibracja poziomu pi_adj]])
   jest w `calibration.py`.
 
 ### Warunek stopu jako próg sumy kwadratów
@@ -227,16 +234,17 @@ Wszystkie trzy metody mają warunek postaci
 
 ```
 c[t] * sigma_t <= delta
-sigma_t^2 = (nu0 * sigma0_2 + S_t) / (nu0 + t - 1)
+sigma_t^2 = (t_oob * sigmaoob_2 + S_t) / (t_oob + t - 1)
 ```
 
 gdzie `S_t` to suma kwadratów odchyleń `t` dotychczasowych wyjść od ich średniej. Dla
-`nu0 = 0` (IB, GLEE) `sigma_t` to zwykłe odchylenie standardowe `s_t` z `t - 1`
-w mianowniku; `nu0 > 0` to a priori metody własnej. Warunek da się przekształcić tak, żeby
-po lewej zostało samo `S_t`:
+`t_oob = 0` (IB, GLEE) `sigma_t` to zwykłe odchylenie standardowe `s_t` z `t - 1`
+w mianowniku; `t_oob > 0` to wartość startowa metody własnej (`t_oob` wyjść o wariancji
+`sigmaoob_2` z danych out-of-bag). Warunek da się przekształcić tak, żeby po lewej zostało
+samo `S_t`:
 
 ```
-S_t <= threshold_S[t] = (delta / c[t])^2 * (nu0 + t - 1) - nu0 * sigma0_2
+S_t <= threshold_S[t] = (delta / c[t])^2 * (t_oob + t - 1) - t_oob * sigmaoob_2
 ```
 
 `sum_sq_threshold` liczy tę tablicę raz w `fit()`. W pętli zostaje aktualizacja
@@ -248,7 +256,8 @@ bez pierwiastka i dzielenia. Konwencje tablicy:
   wyjściach pierwszych drzew: `S_t = 0` nie może zatrzymać próbki przed `t_min`,
 - `threshold_S[T] = inf`: po wszystkich drzewach zawsze koniec, więc każda próbka dostaje
   predykcję i `n_used <= T`,
-- ujemny próg przy `nu0 > 0` oznacza, że samo a priori wyklucza stop po tylu drzewach.
+- ujemny próg przy `t_oob > 0` oznacza, że sama wartość startowa wyklucza stop po tylu
+  drzewach.
 
 Pętla `_mean_batch` (wspólna [[base#ActiveSet]] dla każdej kolejności drzew) i `_mean_one`
 mają tę samą budowę co w `SequentialPruning` ([[base#Pętle wczesnego stopu (SequentialPruning)|base: Pętle wczesnego stopu (SequentialPruning)]]), ze stanem
@@ -257,14 +266,14 @@ mixinu `TreeOrder` (`base.py`).
 
 ### Mnożniki
 
-- `student_multiplier(T, pi, t_min, nu0)`: `c[t] = q * sqrt((T - t) / (T * t))`, gdzie `q`
-  to kwantyl rzędu `(1 + pi) / 2` rozkładu t-Studenta o `nu0 + t - 1` stopniach swobody
-  (`scipy.special.stdtrit`). Dla `nu0 = 0` to wzór (2) dokumentu: przedział predykcyjny
+- `student_multiplier(T, pi, t_min)`: `c[t] = q * sqrt((T - t) / (T * t))`, gdzie `q`
+  to kwantyl rzędu `(1 + pi) / 2` rozkładu t-Studenta o `t - 1` stopniach swobody
+  (`scipy.special.stdtrit`). To wzór (2) dokumentu: przedział predykcyjny
   dla średniej pozostałych `T - t` wyjść, przeliczony na różnicę `y_T - y_t`. Wymaga
   `t >= 2`.
 - `normal_multiplier(T, pi, t_min, fpc)`: `c[t] = z * rho[t] / sqrt(t)` z kwantylem
   rozkładu normalnego i poprawką na populację skończoną `rho[t]` (`fpc_correction`, ta sama
-  co w klasyfikacyjnym GLEE). To wzór (6) dokumentu.
+  co w klasyfikacyjnym GLEE). To wzór (6) dokumentu; używa go też `own_reg`.
 
 Oba mnożniki zależą tylko od `T`, `pi` i parametrów metody, nie od `delta` ani od danych.
 W `fit()` są liczone dla skalibrowanego poziomu `pi_adj` zamiast `pi` ([[calibration#Kalibracja poziomu pi_adj|calibration: Kalibracja poziomu pi_adj]]).
