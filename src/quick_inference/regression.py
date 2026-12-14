@@ -24,11 +24,11 @@ def fpc_correction(T: int) -> FloatArray:
     return np.where(t > 0.05 * T, np.sqrt((T - t) / max(T - 1, 1)), 1.0)
 
 
-def student_multiplier(T: int, pi: float, t_min: int = 2, nu0: float = 0.0) -> FloatArray:
-    """c[t] = q_{nu0 + t - 1, (1 + pi) / 2} * sqrt((T - t) / (T * t)) dla t = 0..T; inf tam,
+def student_multiplier(T: int, pi: float, t_min: int = 2) -> FloatArray:
+    """c[t] = q_{t - 1, (1 + pi) / 2} * sqrt((T - t) / (T * t)) dla t = 0..T; inf tam,
     gdzie po t zapytaniach nie wolno przerwać (t < t_min albo brak stopni swobody)."""
     t = np.arange(T + 1)
-    df = nu0 + t - 1
+    df = t - 1.0
     c = np.full(T + 1, np.inf)
     ok = (t >= max(t_min, 1)) & (df > 0)
     with np.errstate(invalid="ignore"):             # pi = 1: inf * 0 dla t = T
@@ -47,16 +47,16 @@ def normal_multiplier(T: int, pi: float, t_min: int = 2, fpc: bool = True) -> Fl
     return c
 
 
-def sum_sq_threshold(c: FloatArray, delta: float, nu0: float = 0.0,
-                        sigma0_2: float = 0.0) -> FloatArray:
+def sum_sq_threshold(c: FloatArray, delta: float, t_oob: float = 0.0,
+                     sigmaoob_2: float = 0.0) -> FloatArray:
     """Warunek c[t] * sigma_t <= delta zapisany dla sumy kwadratów odchyleń S_t wyjść:
-    stop, gdy S_t <= threshold[t], gdzie sigma_t^2 = (nu0 * sigma0_2 + S_t) / (nu0 + t - 1).
+    stop, gdy S_t <= threshold[t], gdzie sigma_t^2 = (t_oob * sigmaoob_2 + S_t) / (t_oob + t - 1).
     threshold[t] = -1: po t zapytaniach nie wolno przerwać; threshold[T] = inf."""
     T = len(c) - 1
     t = np.arange(T + 1)
     threshold = np.full(T + 1, -1.0)
     ok = np.isfinite(c) & (c > 0)
-    threshold[ok] = (delta / c[ok]) ** 2 * (nu0 + t[ok] - 1) - nu0 * sigma0_2
+    threshold[ok] = (delta / c[ok]) ** 2 * (t_oob + t[ok] - 1) - t_oob * sigmaoob_2
     threshold[c == 0] = np.inf
     threshold[T] = np.inf                           # po wszystkich drzewach zawsze koniec
     return threshold
@@ -72,8 +72,8 @@ def _kind_multiplier(kind: str, T: int, t_min: int, fpc: bool) -> Multiplier:
 
 @lru_cache(maxsize=64)
 def worst_case_level(kind: str, T: int, pi: float, t_min: int, fpc: bool = True) -> float:
-    """pi_adj dla mnożnika bez a priori ("student": OwnRegression z nu0 = 0,
-    "normal": GleeRegression)
+    """pi_adj dla mnożnika bez wartości startowej rozrzutu ("student": archiwalny
+    IBRegression, "normal": GleeRegression i OwnRegression z t_oob = 0)
     na ścieżkach N(0, 1): worst_case_on_paths, bez danych (cache)."""
     return worst_case_on_paths(pi, _kind_multiplier(kind, T, t_min, fpc), *calib_paths(T))
 
@@ -93,8 +93,8 @@ class SequentialRegression(TreeOrder, RegressionMethod):
     pi: float
     pi_adj: float               # poziom użyty w mnożniku (= pi bez kalibracji)
     delta: float
-    nu0: float = 0.0            # a priori wariancji wyjść: liczba pseudoobserwacji
-    sigma0_2: float = 0.0       # i ich wariancja
+    t_oob: float = 0.0          # wartość startowa rozrzutu: liczba wyjść o wariancji
+    sigmaoob_2: float = 0.0     # sigmaoob_2 (mediana wariancji out-of-bag, OwnRegression)
     multiplier: FloatArray      # c[t], t = 0..T
     threshold_S: FloatArray     # próg sumy kwadratów odchyleń, t = 0..T
     outputs: FloatArray         # wyjścia out-of-bag (oob_outputs) dla calibrate="oob"
@@ -184,7 +184,8 @@ class SequentialRegression(TreeOrder, RegressionMethod):
                           f"stops before T = {self.T} trees (increase t_min or delta)",
                           RuntimeWarning, stacklevel=3)
         self.multiplier = self._multiplier(self.pi_adj)
-        self.threshold_S = sum_sq_threshold(self.multiplier, self.delta, self.nu0, self.sigma0_2)
+        self.threshold_S = sum_sq_threshold(self.multiplier, self.delta, self.t_oob,
+                                            self.sigmaoob_2)
         self._threshold_list: list[float] = self.threshold_S.tolist()
 
     def _mean_batch(self, X: Features) -> Prediction:

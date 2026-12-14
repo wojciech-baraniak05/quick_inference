@@ -25,6 +25,6 @@ przy głębokich drzewach 2–4% par drzew daje identyczne wyjście, `S_2 = 0` z
 po 2 drzewach, a kalibracja przy `t_min = 2` daje `pi_adj = 1` (pełny las). Kalibracja: [[regression#_worst_case_pi]]`("student")` (tryb `"normal"`,
 `T = 501`, `pi = 0.98`: `pi_adj ≈ 0.991` dla `t_min = 2`, `≈ 0.984` dla `t_min = 10`).
 
-Ta sama reguła i ta sama kalibracja: `OwnRegression(nu0=0, t_min=10)`
-([[own_regression#OwnRegression]]); w agreement configu jest wariant `OWNREG_nu0` (`nu0 = 0`,
-`t_min = 2`).
+Do 2026-12-14 tę samą regułę dawał `OwnRegression(nu0=0, t_min=10)`; od tej zmiany
+[[own_regression#OwnRegression]] używa mnożnika GLEE, więc reguła t-Studenta jest już tylko
+tutaj (test: `test_rule_by_definition[student]`).

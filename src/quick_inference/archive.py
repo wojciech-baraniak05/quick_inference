@@ -12,7 +12,8 @@ class IBRegression(SequentialRegression):
     głębokich drzew (S_t = 0) zatrzymywałyby próbkę po 2 drzewach
     (docs/kod/methods/archive.md).
     Wycofana (2026-12-05): po kalibracji pi_adj praktycznie to samo co GleeRegression;
-    ta sama reguła to OwnRegression(nu0=0, t_min=10)."""
+    od 2026-12-14 żadna metoda z rejestru nie ma tej reguły (OwnRegression używa mnożnika
+    GLEE)."""
 
     PREFIX = "IBREG"
     DEFAULT_T_MIN = 10

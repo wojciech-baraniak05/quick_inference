@@ -1,3 +1,35 @@
+# Changes: `own_reg` is GLEE with an out-of-bag starting spread (2026-12-14)
+
+- **`own_reg` (`OwnRegression`) rewritten.** It is now `glee_reg` (subclass of
+  `GleeRegression`: normal multiplier with the finite-population correction, worst-case
+  calibration replaced by the mean over training samples) whose output spread starts from
+  training data instead of zero: `sigmaoob_2` = median of the out-of-bag output variances of
+  `n_prior` training samples, and a test sample starts as if it already had `t_oob` outputs
+  with that variance, `sigma_t^2 = (t_oob * sigmaoob_2 + S_t) / (t_oob + t - 1)`. The
+  inverse chi-square prior is gone: no `fit_variance_prior`, no empirical Bayes, no Student
+  quantile, no `nu0 = "auto"`.
+- **Parameters.** `nu0` is replaced by `t_oob` (a number >= 0, default 5); new `fpc`
+  (default `true`, as in `glee_reg`); `t_min` still defaults to 2. Default names are
+  `OWNREG_toob{t_oob}_...` (was `OWNREG_nu{nu0}_...` / `OWNREG_nuEB_...`), so old results
+  keep their old names and the regression agreement config has to be rerun for `own_reg`.
+  `t_oob = 0` is exactly `glee_reg` with `t_min = 2` (calibration then usually gives
+  `pi_adj = 1`, the full forest).
+- **Renames in the shared regression code.** `SequentialRegression.nu0` / `.sigma0_2` and the
+  `sum_sq_threshold` arguments are now `t_oob` / `sigmaoob_2`; `own_level` takes `t_oob`,
+  `sigmaoob_2`. `student_multiplier` lost its `nu0` argument (only the archived
+  `IBRegression` uses it).
+- **Configs.** `configs/agreement/regression/all.toml`: all `own_reg` blocks renamed to
+  `OWNREG_toob5_*`; the `nu0 = 0 / 5 / 20` sweep is now `t_oob = 20 / 100` (the default 5 is
+  the base variant). `config.toml` and `configs/check/regression.toml` updated.
+- **Tests.** `test_rule_by_definition[student]` uses the archived `IBRegression`;
+  `test_own_reg_prior_and_rule` checks the median and the GLEE rule with the starting spread;
+  `test_calibrated_guarantee` uses `OwnRegression(t_oob=0, t_min=10)`.
+- **Quick check** (`reg_check`, `reg_outliers`, `reg_hard_nonlinear`, seed 1, 501 trees,
+  depth 5, `pi = 0.98`, `delta_std = 0.05`, batch): `OWNREG_toob5` mean `agree_full` 0.980
+  with 111 trees per sample vs `GLEEREG` 0.988 with 139; 2 of 3 runs at 0.976 (the guarantee
+  is on average). Docs: `docs/kod/methods/own_regression.md`, `docs/metody/Metody
+  regresyjne.md`, `docs/Decyzje projektowe.md`.
+
 # Changes: analysis2 binary view narrowed to 12 variants, prediction speed (2026-12-07)
 
 - **`analysis2/binary_analysis` compares 12 chosen variants instead of 7 families.** At

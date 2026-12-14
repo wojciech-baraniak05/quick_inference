@@ -100,8 +100,8 @@ i [[#oob_predictions]]. Wejście dla [[hyper#prior_from_votes]] / [[hyper#topk_p
 ```python
 def oob_variance_stats(rf, X_train, n_max=None, seed=0) -> (variances, dof)
 ```
-Jak wyżej, plus stopnie swobody `m - 1` (`m` — liczba drzew OOB próbki). Wejście
-[[own_regression#fit_variance_prior]] (`nu0 = "auto"`) i mediany `sigma0_2` w [[own_regression#OwnRegression]].
+Jak wyżej, plus stopnie swobody `m - 1` (`m` — liczba drzew OOB próbki). Wejście mediany
+`sigmaoob_2` w [[own_regression#OwnRegression]] (stopni swobody nie używa).
 
 ### oob_outputs
 ```python
@@ -193,7 +193,7 @@ rozdziału).
   a `oob_variance_stats` liczy z nich dla każdej próbki uczącej wariancję (z `n - 1`
   w mianowniku) wyjść drzew, które jej nie widziały. Próbki z mniej niż dwoma takimi
   drzewami są pomijane. Średnia i suma kwadratów są aktualizowane drzewo po drzewie, więc
-  macierz `T × n` nie powstaje. Korzysta z tego `OwnRegression` ([[own_regression#OwnRegression — IB z a priori wariancji wyjść|own_regression: OwnRegression — IB z a priori wariancji wyjść]]).
+  macierz `T × n` nie powstaje. Korzysta z tego `OwnRegression` ([[own_regression#OwnRegression — GLEE z wartością startową rozrzutu z OOB|own_regression: OwnRegression — GLEE z wartością startową rozrzutu z OOB]]).
 
 Scikit-learn nie przechowuje indeksów bootstrapu, tylko odtwarza je z ziarna każdego
 drzewa. Kod używa prywatnego `rf._get_estimators_indices()` (generator, nie trzyma
@@ -215,4 +215,4 @@ Kosztem jest mniej danych do uczenia lasu ([[measure#ForestMethods — metody je
 - Obie funkcje sprawdzają liczbę cech `X_val`, bo `FastTree` nie waliduje wejścia.
 
 `fit` metody z `calib="val"` bez zbioru walidacyjnego zgłasza `ValueError`, a benchmark
-pomija ją z komunikatem. `own_reg` nie ma tej opcji: `sigma0_2` liczy zawsze out-of-bag.
+pomija ją z komunikatem. `own_reg` nie ma tej opcji: `sigmaoob_2` liczy zawsze out-of-bag.

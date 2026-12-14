@@ -126,13 +126,13 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
 - klasyfikacja: `Own` (`src/quick_inference/own.py`) — HYPER z a priori
   `lam · P_OOB + (1 − lam) · P_jednostajny`, wariant z regułą GLEE (`glee = true`)
   i dla `k` klas (`multiclass = k`);
-- regresja: `OwnRegression` (`own_regression.py:58`) — IB z a priori wariancji (empiryczny Bayes, `nu0`);
+- regresja: `OwnRegression` (`own_regression.py`) — GLEE z rozrzutem startującym od mediany wariancji OOB (`t_oob`, `sigmaoob_2`);
 - próg ufności `pi`; kilka coraz bardziej restrykcyjnych progów = kilka bloków `[[methods]]`
   z różnym `pi`, a krzywą koszt–zgodność czyta [[tradeoff]] (`at_agreement`,
   `analysis/tradeoff.py`);
 - zwraca predykcję i liczbę drzew dla każdej próbki (kolumny `y_pred`, `n_used` w pliku wyników);
 - testy: `lam = 0` ≡ IB (`test_own_lam0_equals_ib`), przedrostek głosów i gwarancja
-  zgodności (`test_prefix_and_guarantee`) w `tests/test_hyper_own.py`; `own_reg`: a priori z wariancji out-of-bag i reguła ze wzoru
+  zgodności (`test_prefix_and_guarantee`) w `tests/test_hyper_own.py`; `own_reg`: wartość startowa z wariancji out-of-bag i reguła ze wzoru
   (`test_own_reg_prior_and_rule` w `tests/test_regression.py`), [[Testy]].
 
 Scenariusz „kilka progów”: `configs/agreement/<zadanie>/all.toml` liczą każdą rodzinę (także

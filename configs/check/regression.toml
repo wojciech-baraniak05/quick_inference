@@ -47,6 +47,6 @@ pi = 0.98
 delta_std = 0.05
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05
 pi = 0.98
 delta_std = 0.05

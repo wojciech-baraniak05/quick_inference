@@ -127,91 +127,85 @@ name = "GLEEREG_pi98_ds0.05_tmin5"
 
 # --- OWNREG (delta_std = 0.05) -----------------------------------------------------------
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi95_ds0.05
+type = "own_reg"                    # OWNREG_toob5_pi95_ds0.05
 pi = 0.95
 delta_std = 0.05
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05
 pi = 0.98
 delta_std = 0.05
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.02
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.02
 pi = 0.98
 delta_std = 0.02
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.1
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.1
 pi = 0.98
 delta_std = 0.1
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.2
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.2
 pi = 0.98
 delta_std = 0.2
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_ncal
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05_ncal
 pi = 0.98
 delta_std = 0.05
 calibrate = "normal"
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_nocal
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05_nocal
 pi = 0.98
 delta_std = 0.05
 calibrate = "none"
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_shuf
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05_shuf
 pi = 0.98
 delta_std = 0.05
 order = "shuffled"
 seed = 0
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_rand
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05_rand
 pi = 0.98
 delta_std = 0.05
 order = "random"
 seed = 0
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_nc1000
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05_nc1000
 pi = 0.98
 delta_std = 0.05
 n_calib = 1000
-name = "OWNREG_nuEB_pi98_ds0.05_nc1000"
+name = "OWNREG_toob5_pi98_ds0.05_nc1000"
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_tmin10
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05_tmin10
 pi = 0.98
 delta_std = 0.05
 t_min = 10
-name = "OWNREG_nuEB_pi98_ds0.05_tmin10"
+name = "OWNREG_toob5_pi98_ds0.05_tmin10"
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nu0_pi98_ds0.05
+type = "own_reg"                    # OWNREG_toob20_pi98_ds0.05
 pi = 0.98
 delta_std = 0.05
-nu0 = 0
+t_oob = 20
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nu5_pi98_ds0.05
+type = "own_reg"                    # OWNREG_toob100_pi98_ds0.05
 pi = 0.98
 delta_std = 0.05
-nu0 = 5
+t_oob = 100
 
 [[methods]]
-type = "own_reg"                    # OWNREG_nu20_pi98_ds0.05
-pi = 0.98
-delta_std = 0.05
-nu0 = 20
-
-[[methods]]
-type = "own_reg"                    # OWNREG_nuEB_pi98_ds0.05_np1000
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05_np1000
 pi = 0.98
 delta_std = 0.05
 n_prior = 1000
-name = "OWNREG_nuEB_pi98_ds0.05_np1000"
+name = "OWNREG_toob5_pi98_ds0.05_np1000"

@@ -320,6 +320,37 @@ zbiorami liczą tylko las bez wag: wariant tego samego zbioru nie jest niezależ
 mówi, czy wczesne zatrzymanie zachowuje się inaczej na lesie z wagami (więcej drzew, inna
 zgodność na klasie rzadkiej), a jakość względem `y_true` porównuje się wprost.
 
+## Metody
+
+### own_reg: GLEE z wartością startową z OOB zamiast a priori odwrotnego chi-kwadrat
+
+(2026-12-14) `own_reg` był regresyjnym IB z a priori wariancji wyjść: σ²ₓ każdej próbki
+miało skalowany rozkład odwrotny chi-kwadrat (`nu0`, `sigma0_2`), oba parametry z
+empirycznego Bayesa na wariancjach OOB (`fit_variance_prior`), mnożnik t-Studenta
+o `nu0 + t − 1` stopniach swobody. Teraz to `glee_reg`, w którym liczenie rozrzutu zaczyna
+się w treningu: `sigmaoob_2` = mediana wariancji wyjść drzew OOB próbek uczących, a próbka
+testowa startuje z sumą kwadratów `t_oob · sigmaoob_2` i `t_oob` stopniami swobody;
+`t_oob` jest stałą z configu (domyślnie 5), mnożnik normalny z poprawką na populację
+skończoną.
+
+- **Prostsza metoda, ten sam wzór w inferencji.** Wzór na `sigma_t²` się nie zmienia; znika
+  tylko model, z którego brało się `nu0` (dopasowanie rozkładu F metodą największej
+  wiarygodności). Na `generated/regression` wersja z empirycznym Bayesem dawała praktycznie
+  to samo co stałe `nu0 = 5` (zgodność 0,978 wobec 0,980, tyle samo drzew,
+  [[regression#Przed poprawką]]), stąd domyślne `t_oob = 5`.
+- **Mnożnik GLEE.** Metoda ma być `glee_reg` z innym liczeniem rozrzutu; po kalibracji
+  `pi_adj` kwantyl t-Studenta i normalny różnią się o kilka procent ([[#Metody wycofane]],
+  `ib_reg`), a `t_oob = 0` daje dokładnie `glee_reg` z `t_min = 2`.
+- **Mediana, nie wariancja połączona** (`Σ S_i / Σ d_i`): średnią podnoszą próbki, na
+  których drzewa bardzo się nie zgadzają.
+- **`t_oob` i `n_prior` to różne rzeczy.** `t_oob` to waga wartości startowej w wyjściach
+  drzew (jedna próbka ucząca ma ok. `T/e` wyjść OOB, więc „waga jednej próbki” byłaby
+  rzędu 184 przy `T = 501`, czyli prawie stałe `sigma`); `n_prior` wpływa tylko na
+  dokładność mediany.
+- Nazwy w kodzie: `t_oob`, `sigmaoob_2` (dawniej `nu0`, `sigma0_2`), także w
+  `SequentialRegression` i `sum_sq_threshold`. Stare wyniki `OWNREG_nu*` zostają w plikach
+  pod starymi nazwami; agreement config regresji trzeba uruchomić ponownie dla `OWNREG_toob*`.
+
 ## Metody wycofane
 
 **Archiwum zamiast usuwania** (2026-12-05). Metoda wycofana z benchmarku trafia do
@@ -334,7 +365,8 @@ spada od 1,2 (`t = 10`) do 1,06 (`t = 30`) i 1,015 (`t = 100`); po kalibracji
 z 30.11.2026 (8 zbiorów, 80 przebiegów) zgodność w `delta` i odsetek drzew różniły się
 o 0,1–2 punkty procentowe (`pi = 0,98`: 0,989 / 28,9% wobec 0,990 / 30,0%); na
 `check/regression` liczba drzew na próbkę obu metod miała korelację 0,998. Ta sama reguła
-jest dostępna jako `own_reg` z `nu0 = 0` (w agreement configu: `OWNREG_nu0`).
+była dostępna jako `own_reg` z `nu0 = 0`; od 2026-12-14 `own_reg` używa mnożnika GLEE,
+więc żadna metoda z rejestru jej nie ma.
 
 ## Analiza analysis2
 

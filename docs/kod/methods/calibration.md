@@ -194,8 +194,8 @@ w skali `log(1 - p)` na `[pi, 1 - 1e-12]`. Ścieżek jest ok. 10 000 (limit `5e6
 błąd po `delta / sigma`: w `"normal"` na siatce `[1e-3, 1e2]` (`worst_case_level`, cache),
 w `"oob"` w zakresie występującym w danych (`scale_grid`, kwantyle 0,5% i 99,5%). To
 gwarancja dla próbki o dowolnej skali wyjść. `own_reg` (`own_level`): średni błąd po
-próbkach przy rzeczywistych `delta`, `nu0`, `sigma0_2`; najgorszy przypadek po `sigma`
-przekreślałby a priori. Przy `nu0 = 0` `own_reg` używa kalibracji `ib_reg`.
+próbkach przy rzeczywistych `delta`, `t_oob`, `sigmaoob_2`; najgorszy przypadek po `sigma`
+przekreślałby wartość startową. Przy `t_oob = 0` `own_reg` używa kalibracji `glee_reg`.
 
 Wartości (`T = 501`, `pi = 0,98`, `"normal"`): `ib_reg` `pi_adj ≈ 0,991` (`t_min = 2`),
 `≈ 0,984` (`t_min = 10`); `glee_reg` (`t_min = 15`) `≈ 0,9895`. W `"oob"` zależą od zbioru

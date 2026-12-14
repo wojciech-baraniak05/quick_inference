@@ -20,7 +20,7 @@ aliases: [Oznaczenia, Glossary]
 | `pi_adj` | regresja: poziom użyty w mnożniku `c[t]`, skalibrowany tak, by błąd w chwili stopu był ≤ `1 - pi` ([[calibration#Kalibracja poziomu]]); `calibrate` = `"oob"` / `"normal"` / `"none"` |
 | `alpha` | `1 - pi` (GLEE) |
 | `lam` | waga a priori z danych w [[own#Own]] |
-| `nu0`, `sigma0_2` | a priori wariancji wyjść drzew w [[own_regression#OwnRegression]]; `nu0 = "auto"` — z empirycznego Bayesa (nazwa `nuEB`) |
+| `t_oob`, `sigmaoob_2` | wartość startowa rozrzutu wyjść drzew w [[own_regression#OwnRegression]]: próbka startuje z `t_oob` wyjściami o wariancji `sigmaoob_2` (mediana wariancji wyjść out-of-bag próbek uczących); dawniej `nu0`, `sigma0_2` |
 
 ## Typy
 
