@@ -1,7 +1,7 @@
-"""Dane wejściowe analizy: wybrane metody, zbiory, metryki przebiegów i czasy predykcji.
+"""Dane wejściowe analizy: wybrane metody, zbiory i metryki przebiegów.
 
 Plik zgodności ma ~17 GB po wczytaniu do pandas, więc czytamy go las po lesie
-(benchmark.storage.iter_runs) i z tablic y_true / y_pred / n_used zostawiamy same liczniki
+(analysis2.common.data.counts) i z tablic y_true / y_pred / n_used zostawiamy same liczniki
 na (las, metoda). Liczniki trzymamy w cache/ (dla wszystkich metod pliku), a metryki liczymy
 z nich tylko dla wybranych wariantów (METHODS) i pełnego lasu.
 
@@ -14,11 +14,10 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
+from analysis2.common.data import FOREST, Setup, forest_key
 from benchmark.paths import DATA_DIR, GENERATED_DIR
-from benchmark.storage import iter_runs, read_identity
 
 FULL = "full_voting"                # pełny las (głosowanie twarde): odniesienie porównań
-SKLEARN = "rf_sklearn"              # rf.predict (głosowanie miękkie)
 FAMILIES = {"ib_pruning": "IB", "hyper": "HYPER", "glee": "GLEE", "margin": "MARGIN",
             "margin_pi": "MARGIN_PI", "margin_wc": "MARGIN_WC", "own": "OWN"}
 FAMILY_ORDER = list(FAMILIES.values())
@@ -31,8 +30,11 @@ METHODS = ["IB_pi98",
            "MARGIN_k-1", "MARGIN_k0", "MARGIN_k1", "MARGIN_k2",           # k
            "MARGINWC_k2_norm"]                                            # WC, reguła normal
 PROPOSED = "OWN_lam0.5_pi98"        # metoda własna: porównania parami są względem niej
-CELL = ["dataset", "class_weight"]                       # komórka: zbiór i wariant lasu
-FOREST = [*CELL, "seed", "fold", "train_set"]            # las = jeden przebieg benchmarku
+SETUP = Setup(full=FULL, methods=METHODS, proposed=PROPOSED,
+              metrics=["acc", "d_acc", "bal_acc", "d_bal_acc", "mcc", "d_mcc",
+                       "agree", "wr", "dis"],
+              bounded={"wr", "dis"}, quality="d_acc",
+              tests={"wr": True, "d_acc": True, "dis": False}, distance="dis")
 
 
 # ------------------------------------------------------------------------------------------
@@ -76,10 +78,7 @@ def forest_counts(frame: pd.DataFrame, positive: object) -> list[dict]:
     T drzewach i niezgodne wśród nich (kontrola poprawności)."""
     full = frame[frame["method"] == FULL].iloc[0]
     y_true, y_full = np.asarray(full["y_true"]), np.asarray(full["y_pred"])
-    cw = full["class_weight"]
-    key = {"dataset": full["dataset"], "class_weight": "none" if pd.isna(cw) else cw,
-           "seed": int(full["seed"]), "fold": int(full["fold"]),
-           "train_set": full["train_set"]}
+    key = forest_key(full)
     rows = []
     for _, r in frame.iterrows():
         y, used = np.asarray(r["y_pred"]), np.asarray(r["n_used"])
@@ -98,24 +97,6 @@ def forest_counts(frame: pd.DataFrame, positive: object) -> list[dict]:
                      "trees_min": int(used.min()),
                      "dis_all_trees": int((all_trees & ~agree).sum())})
     return rows
-
-
-def counts(results: Path, minority: dict, cache: Path, rebuild: bool) -> pd.DataFrame:
-    """Liczniki całego pliku (wiersz na las i metodę), z cache/, gdy jest nowszy od pliku
-    wyników i nie podano rebuild."""
-    if cache.exists() and cache.stat().st_mtime > results.stat().st_mtime and not rebuild:
-        print(f"using cached counts: {cache}")
-        return pd.read_parquet(cache)
-    print(f"reading {results} forest by forest")
-    columns = ["mode", "method", "method_type", "params", "pi", "y_true", "y_pred", "n_used"]
-    rows = []
-    for frame in iter_runs(results, columns=columns):
-        frame = frame[frame["mode"] == "batch"]
-        rows += forest_counts(frame, minority[frame["dataset"].iloc[0]])
-    table = pd.DataFrame(rows)
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    table.to_parquet(cache, index=False)
-    return table
 
 
 # ------------------------------------------------------------------------------------------
@@ -159,26 +140,3 @@ def run_metrics(c: pd.DataFrame, ds: pd.DataFrame) -> pd.DataFrame:
     m["d_bal_acc"] = m["bal_acc"] - m["bal_acc_full"]
     m["d_mcc"] = m["mcc"] - m["mcc_full"]
     return m
-
-
-# ------------------------------------------------------------------------------------------
-# czasy predykcji
-# ------------------------------------------------------------------------------------------
-def speed(results: Path) -> pd.DataFrame:
-    """Czasy z pliku celu CZAS (configs/time/binary/real.toml: time_s = mediana z n_repeats
-    uruchomień). Wiersz na (scenariusz, las, metoda) dla wybranych wariantów, pełnego lasu
-    i rf_sklearn: speedup = czas full_voting / czas metody na tym samym lesie i scenariuszu,
-    us_per_sample = czas na próbkę w mikrosekundach (batch: n_test próbek, online: n_online)."""
-    t = read_identity(results, extra=["time_s"])
-    missing = [m for m in METHODS if m not in set(t["method"])]
-    if missing:
-        raise ValueError(f"methods missing from the timing file: {missing}")
-    t = t[t["method"].isin([*METHODS, FULL, SKLEARN])].copy()
-    key = ["mode", *CELL, "seed", "fold", "train_set"]
-    t["class_weight"] = t["class_weight"].fillna("none")
-    full = t[t["method"] == FULL].set_index(key)["time_s"].rename("time_full")
-    t = t.join(full, on=key)
-    t["speedup"] = t["time_full"] / t["time_s"]
-    n = np.where(t["mode"] == "online", t["n_online"], t["n_test"])    # n_online <= n_test
-    t["us_per_sample"] = t["time_s"] / n * 1e6
-    return t[[*key, "method", "time_s", "time_full", "speedup", "us_per_sample"]]

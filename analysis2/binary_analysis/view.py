@@ -78,7 +78,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from analysis2.binary_analysis.data import FAMILY_ORDER, FULL, METHODS, PROPOSED, SKLEARN
+from analysis2.binary_analysis.data import FAMILY_ORDER, FULL, METHODS, PROPOSED
+from analysis2.common.data import SKLEARN
 from benchmark.paths import RESULTS_DIR
 
 try:

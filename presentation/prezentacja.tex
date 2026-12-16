@@ -1,0 +1,303 @@
+% =====================================================================
+% Szablon prezentacji (Beamer) — quick_inference
+%
+% Kompilacja (z katalogu presentation/):
+%   pdflatex prezentacja.tex
+%   pdflatex prezentacja.tex        % drugi raz: spis treści, numery stron
+%
+% Tylko standardowe pakiety (MiKTeX / TeX Live doinstaluje brakujące).
+% Wersja do druku bez animacji: dodaj opcję `handout` do \documentclass.
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+% --- Język i czcionki -------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[polish]{babel}
+\usepackage{lmodern}
+
+% --- Pakiety ----------------------------------------------------------
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}          % ładne tabele
+\usepackage{multirow}          % komórki scalone w pionie
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{appendixnumberbeamer} % slajdy zapasowe nie liczą się do numeracji
+
+% --- Wygląd -----------------------------------------------------------
+\usetheme{default}
+\usefonttheme{professionalfonts}
+
+\definecolor{akcent}{RGB}{0,84,147}     % główny kolor
+\definecolor{akcent2}{RGB}{200,80,30}   % wyróżnienia
+\definecolor{tlo}{RGB}{245,247,250}
+
+\setbeamercolor{structure}{fg=akcent}
+\setbeamercolor{frametitle}{fg=white,bg=akcent}
+\setbeamercolor{title}{fg=akcent}
+\setbeamercolor{alerted text}{fg=akcent2}
+\setbeamercolor{block title}{fg=white,bg=akcent}
+\setbeamercolor{block body}{bg=tlo}
+\setbeamercolor{block title alerted}{fg=white,bg=akcent2}
+\setbeamercolor{block body alerted}{bg=akcent2!8}
+\setbeamercolor{block title example}{fg=white,bg=akcent!60!black}
+\setbeamercolor{block body example}{bg=tlo}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{enumerate items}[default]
+\setbeamertemplate{section in toc}[sections numbered]
+
+% Pasek tytułu slajdu na całą szerokość
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\paperwidth,ht=2.4ex,dp=1.2ex,leftskip=1em]{frametitle}
+    \usebeamerfont{frametitle}\insertframetitle
+  \end{beamercolorbox}%
+}
+
+% Stopka: autorzy | tytuł | numer slajdu
+\setbeamertemplate{footline}{%
+  \leavevmode
+  \hbox{%
+    \begin{beamercolorbox}[wd=.3\paperwidth,ht=2.5ex,dp=1ex,leftskip=1em]{structure}
+      \tiny\insertshortauthor
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.5ex,dp=1ex,center]{structure}
+      \tiny\insertshorttitle
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.2\paperwidth,ht=2.5ex,dp=1ex,right,rightskip=1em]{structure}
+      \tiny\insertframenumber{} / \inserttotalframenumber
+    \end{beamercolorbox}}%
+  \vskip0pt}
+
+% Slajd z nazwą sekcji na początku każdej sekcji
+\AtBeginSection[]{
+  \begin{frame}[plain,noframenumbering]
+    \centering
+    {\usebeamercolor[fg]{structure}\Large\bfseries\insertsectionhead}\par
+    \vspace{1em}
+    \tableofcontents[currentsection,hideothersubsections]
+  \end{frame}
+}
+
+% --- Pomocnicze makra -------------------------------------------------
+\newcommand{\nused}{n_{\text{used}}}           % liczba odpytanych drzew
+\newcommand{\placeholder}[2][\linewidth]{%     % ramka zamiast rysunku
+  \begin{tikzpicture}
+    \draw[akcent,dashed,fill=tlo] (0,0) rectangle (#1,0.6*#1);
+    \node[akcent,align=center] at (0.5*#1,0.3*#1) {#2};
+  \end{tikzpicture}}
+
+% --- Strona tytułowa --------------------------------------------------
+\title[Szybka inferencja lasów losowych]{Szybka inferencja lasów losowych}
+\subtitle{Wczesne zatrzymywanie głosowania drzew}
+\author[M.~Winkler, W.~Baraniak]{Maciej Winkler \and Wojciech Baraniak}
+\institute{Wydział \dots\\ Politechnika \dots}
+\date{\today}
+% \titlegraphic{\includegraphics[height=1cm]{logo.png}}
+
+\begin{document}
+
+% =====================================================================
+\begin{frame}[plain,noframenumbering]
+  \titlepage
+\end{frame}
+
+\begin{frame}{Plan prezentacji}
+  \tableofcontents
+\end{frame}
+
+% =====================================================================
+\section{Motywacja}
+
+\begin{frame}{Problem}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}
+        \item Las losowy odpytuje \alert{każde} drzewo przy predykcji.
+        \item Często wynik jest przesądzony po kilkudziesięciu drzewach.
+        \item<2-> Pomysł: przerwać głosowanie, gdy wynik jest
+              (statystycznie) ustalony.
+        \item<3-> Pytanie: ile oszczędzamy i jak często wynik zgadza się
+              z pełnym lasem?
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \centering
+      \placeholder[0.9\linewidth]{Rysunek\\(np. schemat lasu)}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Cel pracy}
+  \begin{block}{Cel}
+    Porównanie metod wczesnego zatrzymywania inferencji lasów losowych
+    pod względem kosztu i zgodności z pełnym lasem.
+  \end{block}
+  \begin{exampleblock}{Zakres}
+    \begin{enumerate}
+      \item Implementacja metod (biblioteka \texttt{quick\_inference}).
+      \item Benchmark na danych syntetycznych i rzeczywistych.
+      \item Analiza statystyczna wyników.
+    \end{enumerate}
+  \end{exampleblock}
+\end{frame}
+
+% =====================================================================
+\section{Metody}
+
+\begin{frame}{Przegląd literatury}
+  \centering
+  \small
+
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Metoda      & Poziom inferencji              & Podstawa teoretyczna & Źródło \\
+    \midrule
+    IB          & dynamiczny (dla każdej próbki) & \multirow{3}{*}{bayesowska} & TPAMI 2009 \\
+    HYPER       & dynamiczny (dla każdej próbki) &                      & NIPS 2016 \\
+    \alert{OWN} & dynamiczny (dla każdej próbki) &                      & własna \\
+    \cmidrule{1-4}
+    GLEE        & dynamiczny (dla każdej próbki) & częstościowa         & ICDM 2011 \\
+    MARGIN      & statyczny (wspólny dla zbioru) & heurystyczna         & DSN-W 2025 \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Kryterium zatrzymania}
+  Po $t$ drzewach lider ma $v_1$ głosów, a najsilniejszy rywal $v_2$.
+  Głosowanie kończymy, gdy
+  \[
+    P\bigl(\text{lider wygra pełne głosowanie } T \text{ drzew} \mid v_1, v_2, t\bigr) \;\ge\; \pi .
+  \]
+  \pause
+  \begin{alertblock}{Uwaga}
+    Dla klasyfikacji binarnej używamy nieparzystej liczby drzew $T$
+    (unikamy remisów).
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Schemat działania}
+  \centering
+  \begin{tikzpicture}[
+      box/.style={draw=akcent,fill=tlo,rounded corners,minimum width=2.6cm,
+                  minimum height=1cm,align=center,font=\small},
+      arr/.style={-{Stealth},thick,akcent}]
+    \node[box] (x)    {Próbka $x$};
+    \node[box,right=0.8cm of x] (tree) {Odpytaj kolejne\\drzewo};
+    \node[box,right=0.8cm of tree] (test) {Wynik\\ustalony?};
+    \node[box,right=0.8cm of test,fill=akcent!15] (out) {Zwróć $\hat y$,\\$\nused$};
+    \draw[arr] (x) -- (tree);
+    \draw[arr] (tree) -- (test);
+    \draw[arr] (test) -- node[above,font=\scriptsize]{tak} (out);
+    \draw[arr] (test.south) -- ++(0,-0.6) -| node[pos=0.25,below,font=\scriptsize]{nie} (tree.south);
+  \end{tikzpicture}
+\end{frame}
+
+% =====================================================================
+\section{Wyniki}
+
+\begin{frame}{Koszt a zgodność}
+  \begin{columns}[c]
+    \begin{column}{0.58\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[
+            width=\linewidth, height=0.75\linewidth,
+            xlabel={średnia liczba drzew}, ylabel={zgodność z pełnym lasem},
+            ymin=0.9, ymax=1.0, grid=major, grid style={gray!20},
+            legend pos=south east, legend style={font=\scriptsize},
+            tick label style={font=\scriptsize}, label style={font=\small}]
+          % Przykładowe dane — podmień na wyniki z data/results/
+          \addplot+[mark=*,akcent]  coordinates {(20,0.93) (40,0.96) (80,0.985) (150,0.995)};
+          \addplot+[mark=square*,akcent2] coordinates {(25,0.95) (45,0.975) (90,0.99) (160,0.998)};
+          \legend{GLEE, OWN}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{itemize}
+        \item Wniosek 1 \dots
+        \item Wniosek 2 \dots
+        \item Wniosek 3 \dots
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Wyniki zbiorcze}
+  \centering
+  \small
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Metoda & śr.\ $\nused$ & zgodność & przyspieszenie \\
+    \midrule
+    pełny las & 501 & 1.000 & $1.0\times$ \\
+    IB        & --- & ---   & --- \\
+    HYPER     & --- & ---   & --- \\
+    GLEE      & --- & ---   & --- \\
+    MARGIN    & --- & ---   & --- \\
+    \alert{OWN} & --- & --- & --- \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{1em}
+  \footnotesize Wyniki: \texttt{python -m analysis.report}
+\end{frame}
+
+\begin{frame}{Rysunek z pliku}
+  \centering
+  % \includegraphics[width=0.8\linewidth]{figures/wykres.pdf}
+  \placeholder[0.6\linewidth]{\texttt{\textbackslash includegraphics}\\figures/wykres.pdf}
+\end{frame}
+
+% =====================================================================
+\section{Podsumowanie}
+
+\begin{frame}{Podsumowanie}
+  \begin{itemize}
+    \item Wniosek główny \dots
+    \item Ograniczenia \dots
+    \item Dalsze prace \dots
+  \end{itemize}
+  \vfill
+  \begin{center}
+    {\usebeamercolor[fg]{structure}\Large Dziękujemy za uwagę}
+  \end{center}
+  \vfill
+\end{frame}
+
+\begin{frame}{Literatura}
+  \footnotesize
+  \begin{thebibliography}{9}
+    \setbeamertemplate{bibliography item}[text]
+    \bibitem{ib} D.~Hernández-Lobato, G.~Martínez-Muñoz, A.~Suárez.
+      \newblock Statistical instance-based pruning in ensembles of
+      independent classifiers.
+      \newblock \emph{IEEE TPAMI} 31(2), 2009.
+    \bibitem{hyper} V.~Soto, A.~Suárez, G.~Martínez-Muñoz.
+      \newblock An urn model for majority voting in classification ensembles.
+      \newblock \emph{NIPS}, 2016.
+    \bibitem{glee} J.~Basilico i in.
+      \newblock COMET: A recipe for learning and using large ensembles on
+      massive data.
+      \newblock \emph{ICDM}, 2011.
+    \bibitem{margin} M.~Barbareschi, \dots
+      \newblock \dots
+      \newblock \emph{DSN-W}, 2025.
+  \end{thebibliography}
+\end{frame}
+
+% =====================================================================
+\appendix
+\section*{Slajdy zapasowe}
+
+\begin{frame}{Slajd zapasowy}
+  Dodatkowe szczegóły na pytania (nie wliczają się do numeracji).
+\end{frame}
+
+\end{document}
