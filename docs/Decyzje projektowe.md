@@ -392,8 +392,8 @@ głębokości). Ten sam plik, bo przebieg odtwarza się z seeda: zbiór testowy 
 a `analysis2` widzi bagging jako kolejne komórki obok lasu z wagami klas, bez zmian w kodzie
 analizy; testy między zbiorami i tak biorą tylko las domyślny. 501 członków, bo tablice IB są
 dla T = 501. `val_size = 0` i tylko warianty out-of-bag: drugi zespół (`train_no_val`)
-podwoiłby czas, który i tak w całości zjada trening sieci (członek MLP16 uczy się 5–25 s, czyli
-kilka minut na zespół przy 16 rdzeniach, ok. doby na zadanie). Metody to warianty z
+podwoiłby czas, który i tak w całości zjada trening sieci (zespół 501 sieci MLP16 uczy się
+ok. 6 min na 16 rdzeniach już na zbiorach phishing i magic, czyli kilka dni na zadanie). Metody to warianty z
 `analysis2` i podstawowe warianty pozostałych rodzin (23 bloki), a nie cała siatka z `all.toml`:
 pytaniem jest, czy ranking metod przenosi się na inne zespoły, a nie wpływ każdej opcji.
 Bez `class_weight` per zbiór, bo `MLPClassifier` nie ma wag klas (porównanie wag dla modeli

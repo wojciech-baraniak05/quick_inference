@@ -16,8 +16,9 @@
 # Pomiar: oba scenariusze (batch i online, n_online pierwszych próbek testu), czas = mediana
 # z n_repeats = 5 uruchomień, 1 seed x 5 foldów. Bez rf_sklearn (bagging ma tylko głosowanie
 # twarde) i bez zbioru walidacyjnego (jeden zespół na przebieg). Trening nie wchodzi do
-# time_s, ale wydłuża sesję: członek MLP uczy się 5-25 s, czyli kilka minut na zespół przy
-# 16 rdzeniach, razem kilka godzin (55 zespołów MLP); LR i LinearSVC są o rząd szybsze.
+# time_s, ale wydłuża sesję: zespół 501 sieci MLP16 uczy się ok. 6 min na 16 rdzeniach już na
+# małych zbiorach (phishing 355 s, magic 321 s), na większych dłużej, więc 55 zespołów MLP to
+# co najmniej 5-6 h; LR i LinearSVC to sekundy, pomiar czasu ok. 0,5 min na zespół.
 #
 # Zasady sesji (docs/Badania.md): cały plik w jednej sesji, bez --resume i ze
 # skip_existing = false, zasilanie sieciowe, bez innego obciążenia komputera (nie równolegle
