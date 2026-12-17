@@ -106,8 +106,10 @@ i `n_calib = 5000`) to różne wiersze, więc osobne wpisy. Pamięć: przy 20 00
 i 501 drzewach ok. 60 MB na las, zwalniane razem z lasem.
 
 Jak (w `_oob_positions`, wspólnym z [[#oob_leaf_ids]]; `_oob_predictions` dokłada predykcje):
-- indeksy bootstrapu: `rf._get_estimators_indices()` (generator sklearn, nie trzyma
-  wszystkich naraz) albo `rf.estimators_samples_` w starszych wersjach,
+- indeksy bootstrapu: dla `BaggingClassifier` `rf.estimators_samples_` (jego
+  `_get_estimators_indices()` daje pary (cechy, próbki), nie same próbki), dla lasu
+  `rf._get_estimators_indices()` (generator sklearn, nie trzyma wszystkich naraz) albo
+  `rf.estimators_samples_` w starszych wersjach,
 - `np.bincount(in_bag, minlength=n)[rows] == 0` → próbki spoza bootstrapu,
 - drzewa z [[trees#fast_trees]] albo [[trees#fast_reg_trees]] zależnie od typu lasu.
 
@@ -245,6 +247,9 @@ rozdziału).
 Scikit-learn nie przechowuje indeksów bootstrapu, tylko odtwarza je z ziarna każdego
 drzewa. Kod używa prywatnego `rf._get_estimators_indices()` (generator, nie trzyma
 wszystkich indeksów naraz), a gdy go nie ma, publicznego `rf.estimators_samples_`.
+`BaggingClassifier` ma metodę o tej samej nazwie, ale zwraca pary (indeksy cech, indeksy
+próbek), więc dla baggingu kod bierze od razu `rf.estimators_samples_` (indeksy próbek
+z powtórzeniami; `bootstrap` i `_n_samples` bagging też ma).
 Liczba wierszy uczących jest czytana z prywatnego `rf._n_samples`. To miejsca, które mogą
 wymagać poprawki po zmianie wersji scikit-learn.
 

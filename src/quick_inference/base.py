@@ -211,6 +211,13 @@ class ClassificationMethod(InferenceMethod):
         self.classes = rf.classes_
         self.l = len(self.classes)
 
+    def _require_trees(self, purpose: str) -> None:
+        """ValueError, gdy członkowie zespołu nie są drzewami (bagging modeli liniowych / MLP:
+        FastNet). Soft voting czyta rozkłady klas liści drzew, których FastNet nie ma."""
+        if not isinstance(self.trees[0], FastTree):
+            raise ValueError(f"{self.name}: {purpose} needs a random forest (tree leaves), "
+                             f"got {type(self.rf).__name__}")
+
     def _votes_batch(self, X: Features) -> tuple[NDArray[Any], IntArray]:
         """(głosy (n, l), liczba odpytanych drzew (n,)) dla cech po _X32. Głosy to liczby
         głosów drzew albo (soft voting) sumy lub średnie ich prawdopodobieństw klas."""

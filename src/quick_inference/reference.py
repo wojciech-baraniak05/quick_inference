@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .base import ClassificationMethod, FixedVoting, RegressionMethod
+from .base import ClassificationMethod, FitData, FixedVoting, RegressionMethod
 from .trees import FastTree
 from .types import Features, FloatArray, IntArray, Prediction
 
@@ -29,6 +29,10 @@ class SklearnRF(ClassificationMethod):
     speedup_vs_rf porównuje reguły głosowania, a nie narzut wywołania scikit-learn."""
 
     name = "rf_sklearn"
+
+    def _fit(self, data: FitData) -> None:
+        super()._fit(data)
+        self._require_trees("soft voting (rf.predict)")
 
     def _votes_batch(self, X: Features) -> tuple[FloatArray, IntArray]:
         """Rozkład rf.predict_proba w miejscu głosów, więc argmax to rf.predict."""

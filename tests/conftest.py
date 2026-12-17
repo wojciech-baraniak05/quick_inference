@@ -9,14 +9,20 @@ Lasy są małe (T = 51: nieparzyste, a tablice T51_L2_pi95.npz i T51_L3_pi95.npz
 w pakiecie), żeby cały zestaw liczył się szybko. Etykiety klas celowo nie są kolejnymi
 liczbami 0..l-1: napisy ("neg", "pos") i liczby z przerwami (3, 7, 10) ujawniają pomyłkę
 indeks klasy / etykieta."""
+import warnings
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 import pytest
 from sklearn.datasets import make_classification, make_regression
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.ensemble import BaggingClassifier, RandomForestClassifier, RandomForestRegressor
+from sklearn.exceptions import ConvergenceWarning
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
+from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 T = 51
 
@@ -64,6 +70,55 @@ def three() -> Case:
     return classification_case(3, np.array([3, 7, 10]), seed=2)
 
 
+def rare_class_data(seed: int, n_samples: int = 900, n_rare: int = 4) -> tuple[np.ndarray, np.ndarray]:
+    """Trzy klasy (indeksy 0, 1, 2), z klasy 0 zostaje tylko n_rare próbek: część bootstrapów
+    baggingu jej nie trafi, więc członek zna wtedy tylko klasy 1 i 2 (jego indeksy 0, 1 nie są
+    indeksami zespołu: brak klasy innej niż ostatnia ujawnia pominięte mapowanie klas)."""
+    X, y = make_classification(n_samples=n_samples, n_features=8, n_informative=5,
+                               n_redundant=1, n_classes=3, n_clusters_per_class=1,
+                               class_sep=1.0, flip_y=0.05, random_state=seed)
+    keep = np.r_[np.flatnonzero(y != 0), np.flatnonzero(y == 0)[:n_rare]]
+    keep.sort()
+    return X[keep], y[keep]
+
+
+def fit_bagging(member: Any, X: np.ndarray, y: np.ndarray, seed: int, n_estimators: int = T,
+                **kwargs: Any) -> BaggingClassifier:
+    """BaggingClassifier z członkami member (max_features = 0.7 domyślnie); ostrzeżenia
+    o zbieżności MLP / LR są tu bez znaczenia."""
+    kwargs.setdefault("max_features", 0.7)
+    bag = BaggingClassifier(member, n_estimators=n_estimators, random_state=seed, **kwargs)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        return bag.fit(X, y)
+
+
+def bagging_case(member: Any, X: np.ndarray, y: np.ndarray, labels: np.ndarray,
+                 seed: int) -> Case:
+    y = labels[y]
+    X_train, X_val, X_test, y_train, y_val, y_test = _split(X, y, seed)
+    return Case(fit_bagging(member, X_train, y_train, seed), X_train, y_train, X_val, y_val,
+                X_test, y_test)
+
+
+@pytest.fixture(scope="session")
+def bagging_binary() -> Case:
+    """Bagging regresji logistycznej (ze StandardScaler), dwie klasy o etykietach-napisach."""
+    X, y = make_classification(n_samples=900, n_features=8, n_informative=5, n_redundant=1,
+                               flip_y=0.05, random_state=5)
+    member = make_pipeline(StandardScaler(), LogisticRegression())
+    return bagging_case(member, X, y, np.array(["neg", "pos"]), seed=5)
+
+
+@pytest.fixture(scope="session")
+def bagging_three() -> Case:
+    """Bagging MLP z jedną warstwą ukrytą (ze StandardScaler), trzy klasy o etykietach 3, 7,
+    10, z których 3 jest rzadka: część członków jej nie zna."""
+    X, y = rare_class_data(seed=9)
+    member = make_pipeline(StandardScaler(), MLPClassifier((8,), max_iter=200, random_state=0))
+    return bagging_case(member, X, y, np.array([3, 7, 10]), seed=9)
+
+
 @pytest.fixture(scope="session")
 def regression() -> Case:
     X, y = make_regression(n_samples=700, n_features=6, n_informative=4, noise=10.0,
@@ -87,6 +142,16 @@ def tree_probas(rf, X) -> np.ndarray:
     """(T, n, l): prawdopodobieństwa klas każdego drzewa (e.predict_proba, soft voting)."""
     X = np.asarray(X, dtype=np.float64)
     return np.stack([e.predict_proba(X) for e in rf.estimators_])
+
+
+def member_preds(bag, X) -> np.ndarray:
+    """(T, n): indeks klasy każdego członka baggingu przez jego publiczne predict, na
+    kolumnach estimators_features_. Członkowie uczą się na zakodowanych etykietach, więc
+    e.predict zwraca indeks w bag.classes_. X jest najpierw zaokrąglane do float32, tak jak
+    w bibliotece (inaczej próbki tuż przy granicy decyzji różniłyby się wejściem)."""
+    X = np.asarray(X, dtype=np.float32).astype(np.float64)
+    return np.stack([e.predict(X[:, f]).astype(int)
+                     for e, f in zip(bag.estimators_, bag.estimators_features_)])
 
 
 def reg_tree_outputs(rf, X) -> np.ndarray:

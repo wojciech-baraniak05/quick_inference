@@ -2,7 +2,8 @@
 
 Każda metoda jest tu opisana jedną fabryką; dodanie fabryki nowej metody uruchamia dla niej
 oba sprawdzenia poniżej. Fabryki obejmują po jednym przedstawicielu każdej ścieżki kodu:
-SequentialPruning (IB), FixedVoting (MarginPi) i pętlę regresyjną (GLEEREG). Poprawność
+SequentialPruning (IB), FixedVoting (MarginPi) i pętlę regresyjną (GLEEREG), także na baggingu
+regresji logistycznej i MLP (bagging_binary, bagging_three: członkowie FastNet). Poprawność
 wartości sprawdzają testy z odniesieniem w plikach poszczególnych metod.
 test_online_equals_batch jest testem spójności (dwie ścieżki kodu biblioteki), a nie
 odniesieniem."""
@@ -15,9 +16,10 @@ from conftest import T
 
 # nazwa -> (konstruktor, zbiory, na których jest sprawdzana)
 CLASSIFICATION = {
-    "ib": (lambda: IBPruning(pi=0.95), ("three",)),
-    "marginpi": (lambda: MarginPi(pi=0.95), ("three",)),
-    "softmax": (lambda: SoftmaxStop(pi=0.95), ("binary", "three")),
+    "ib": (lambda: IBPruning(pi=0.95), ("three", "bagging_binary", "bagging_three")),
+    "marginpi": (lambda: MarginPi(pi=0.95), ("three", "bagging_binary", "bagging_three")),
+    "softmax": (lambda: SoftmaxStop(pi=0.95),
+                ("binary", "three", "bagging_binary", "bagging_three")),
     "softmax_soft": (lambda: SoftmaxStop(pi=0.95, voting="soft"), ("binary", "three")),
 }
 REGRESSION = {

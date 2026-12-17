@@ -115,6 +115,8 @@ głosów). `seed=0` → powtarzalne wyniki przy kolejności losowej.
 ### Glee._fit
 `super()._fit(data)`, `rule = GleeRule.build(T, pi, min_votes, interval, fpc, one_sided)`
 ([[#GleeRule]]). Nie potrzebuje danych — tylko liczby drzew.
+`voting="soft"` na baggingu modeli liniowych / MLP (członkowie [[trees#FastNet]] bez
+rozkładów klas) → `ValueError` ([[base#ClassificationMethod._require_trees]]).
 
 ### Glee._stop_batch / _stop_one
 `rule.stop` / `rule.stop_one` ([[#GleeRule]]). Tylko `voting="hard"`; `voting="soft"` bierze

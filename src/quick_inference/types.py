@@ -4,7 +4,7 @@ from typing import Any, Literal, get_args
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.ensemble import BaggingClassifier, RandomForestClassifier, RandomForestRegressor
 
 Features = NDArray[np.float32]          # cechy w formacie drzew: float32, kształt (n, n_cech)
 IntArray = NDArray[np.integer[Any]]     # głosy (n, l), indeksy klas, liczby drzew, progi
@@ -19,7 +19,8 @@ Calib = Literal["oob", "val"]           # dane kalibracji: uczące out-of-bag | 
 Task = Literal["classification", "regression"]
 # przyrostek nazwy dla wartości parametru: {wartość: przyrostek} albo funkcja (multiclass)
 Suffix = Mapping[Any, str] | Callable[[Any], str]
-Forest = RandomForestClassifier | RandomForestRegressor
+# zespół: las losowy albo bagging modeli liniowych / MLP (członkowie: trees.FastNet)
+Forest = RandomForestClassifier | RandomForestRegressor | BaggingClassifier
 
 ORDERS: tuple[Order, ...] = get_args(Order)
 CALIBS: tuple[Calib, ...] = get_args(Calib)

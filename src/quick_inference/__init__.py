@@ -14,5 +14,5 @@ from .reference import FullAveraging, FullVoting, SklearnRF, SklearnRFReg
 from .registry import METHOD_TYPES, build_method, method_type
 from .regression import SequentialRegression
 from .softmax import SoftmaxStop
-from .trees import FastRegTree, FastTree
+from .trees import FastNet, FastRegTree, FastTree
 

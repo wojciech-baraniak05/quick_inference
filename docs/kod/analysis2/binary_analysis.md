@@ -64,9 +64,11 @@ i [[regression_analysis]]: [[common]].
 
 ## Jednostki i oznaczenia
 
-- **Komórka** to (zbiór, `class_weight`): 19 zbiorów (8 syntetycznych i 11 rzeczywistych),
+- **Komórka** to (zbiór, wariant lasu: `class_weight`, `model`, `bag_max_features`;
+  [[common#Wybór lasów i metod]]): 19 zbiorów (8 syntetycznych i 11 rzeczywistych),
   a `imbalanced` i `rare_event` mają drugi las z `class_weight = "balanced"`, czyli razem
-  21 komórek.
+  21 komórek. Plik zgodności ma tylko las losowy (`model = "rf"`); zespoły bagging byłyby
+  kolejnymi komórkami, poza testami między zbiorami.
 - **Przebieg** to (seed, fold): 25 na komórkę. Brany jest tylko las z całej części uczącej
   (`train_set = "train"`); las `train_no_val` służy wariantom `*_val`, których tu nie ma.
 - Jednostką porównania jest metoda (wariant). Rodzina (`method_type`) jest tylko kolumną
