@@ -13,7 +13,7 @@ z plikiem) i **odczyt** ([[#read_results]], [[#iter_runs]], [[#read_identity]],
 wszystkie przebiegi w jednym Parquet (kompresja `zstd`), wiersz = (przebieg, scenariusz,
 metoda), tylko dane surowe. Do 2026-12-03 `BenchmarkSuite` był w osobnym module `suite.py`.
 Warstwy pomiaru ([[measure]]) nie importuje: [[#add]] dostaje gotową ramkę. Dzięki temu
-czytniki dla `analysis/` nie ładują sklearn ani metod.
+czytniki dla `analysis2/` nie ładują sklearn ani metod.
 
 ## Kolumny
 
@@ -22,11 +22,11 @@ Grupy w kolejności zapisu (`COLUMNS`; [[#order_columns]]). Pełny opis kolumn:
 
 | Grupa | Kolumny |
 |---|---|
-| `RUN_COLS` | `dataset`, `dataset_path`, `task`, `seed`, `folds`, `fold`, `stratified`, `test_size`, `val_size`, `train_set`, `drop_columns`, `T`, `max_depth`, `class_weight`, `l`, `n_train`, `n_test`, `n_online`, `n_repeats`, `sklearn_soft_voting` — tożsamość przebiegu |
+| `RUN_COLS` | `dataset`, `dataset_path`, `task`, `seed`, `folds`, `fold`, `stratified`, `test_size`, `val_size`, `train_set`, `drop_columns`, `T`, `max_depth`, `class_weight`, `model`, `bag_max_features`, `l`, `n_train`, `n_test`, `n_online`, `n_repeats`, `sklearn_soft_voting` — tożsamość przebiegu |
 | `METHOD_COLS` | `mode`, `method`, `method_type`, `params`, `pi`, `delta` — scenariusz i metoda |
 | `TIME_COLS` | `time_s` |
 | `ARRAY_COLS` | `y_true`, `y_pred`, `n_used` — tablice, wartość na próbkę |
-| `INDEX_COLS` | `test_idx` — opcjonalna: indeksy wierszy zbioru (`int32`) w kolejności `y_true`. Nie jest w `ARRAY_COLS`, bo starsze pliki jej nie mają, a [[metrics#compute_metrics]] wymaga wszystkich `ARRAY_COLS` |
+| `INDEX_COLS` | `test_idx` — opcjonalna: indeksy wierszy zbioru (`int32`) w kolejności `y_true`. Nie jest w `ARRAY_COLS`, bo starsze pliki jej nie mają, a analiza wymaga wszystkich `ARRAY_COLS` |
 | `PROBA_COLS` | `y_proba`, `proba_classes` — opcjonalne: rozkład głosów (n · l, `float32`, tylko klasyfikacja / `save_proba`) i kolejność jego kolumn; tylko do metryk |
 | `PROVENANCE_COLS` | `config`, `git_rev`, `finished_at` — skąd pochodzi wiersz (plik konfiguracji, [[#code_version]], koniec pomiaru) |
 
@@ -35,7 +35,9 @@ pozostałych grup ([[#run_columns]]), więc pliki formatu 1 (z `n_trees`, bez `f
 się w analizie poprawnie. Pochodzenie nie należy do tożsamości: ten sam przebieg z innego
 configu, commita albo dnia zastępuje zapisany. `class_weight` (od 2026-12-03) jest pusty
 dla lasu bez wag, tak jak brakująca kolumna w starszych plikach, więc ich wiersze nadal się
-zastępują i wznawiają. `method_type` i `params` opisują metodę
+zastępują i wznawiają. Tak samo `model` i `bag_max_features` (od 2026-12-17): puste dla lasu
+losowego, więc bez podbijania `FORMAT_VERSION`; przy scalaniu kolumna pusta w jednym źródle
+i `double` w drugim daje `double`. `method_type` i `params` opisują metodę
 ([[base#method_params / params_json]]), ale tożsamością wiersza zostaje nazwa `method`.
 
 ## Wersja formatu
@@ -65,9 +67,9 @@ def order_columns(df) -> pd.DataFrame
 `TIME_COLS`, tablic i `PROVENANCE_COLS`). Nazwę formatu 1 ocenia według `LEGACY_NAMES`
 (tam `date` to pochodzenie), więc ta sama reguła działa dla pliku dowolnego formatu i dla
 ramki po [[#read_results]]; wszystkie miejsca, które wybierają kolumny przebiegu
-(`StoredRuns`, `store_runs`, `iter_runs`, `read_identity`, [[evaluation#load_metrics]]),
+(`StoredRuns`, `store_runs`, `iter_runs`, `read_identity`),
 korzystają tylko z niej. Do 2026-12-06 dwie z nich same tłumaczyły nazwy, a dwie nie. `run_columns`: takie kolumny `df`; używana przez
-[[metrics#compute_metrics]], [[summary#group_columns]]. `order_columns`: kolumny w kolejności
+`StoredRuns` i [[#store_runs]]. `order_columns`: kolumny w kolejności
 `COLUMNS`, nieznane na końcu; stosowana do ramek źródłowych [[#store_runs]].
 
 ## read_results
@@ -75,14 +77,14 @@ korzystają tylko z niej. Do 2026-12-06 dwie z nich same tłumaczyły nazwy, a d
 def read_results(path, **kwargs) -> pd.DataFrame
 ```
 `pd.read_parquet(path, **kwargs)` z nazwami z `LEGACY_NAMES` zamienionymi na obecne. Plik
-dowolnego formatu; tak czyta pliki cała analiza ([[evaluation]], [[summary]], [[binary]]).
+dowolnego formatu; do pracy interaktywnej ([[Badania#Analiza interaktywna]]).
 
 ## proba_matrix
 ```python
 def proba_matrix(row) -> ndarray (n, l) | None
 ```
 Rozkład głosów wiersza jako macierz; `None`, gdy go nie ma (regresja,
-`save_proba = false`, starszy plik; w plikach sprzed 2026-11-28 także `online`). Używana przez [[evaluation]].
+`save_proba = false`, starszy plik; w plikach sprzed 2026-11-28 także `online`). Dziś nic w repozytorium jej nie używa (używał jej usunięty `analysis/`).
 
 ## StoredRuns
 ```python
@@ -151,7 +153,7 @@ bez wczytywania całości; `columns` zawęża kolumny (kolumny przebiegu dochodz
 Kolumny przebiegu wybiera [[#is_run_column / run_columns / order_columns|is_run_column]]
 (z nazwami formatu 1). Plik zapisany przez [[#store_runs]] ma przebieg w jednej grupie wierszy;
 w starszym układzie czytane są razem kolejne grupy, które dzielą jakiś przebieg (plik
-z jedną grupą wierszy — w całości). Używają go [[evaluation#load_metrics]] i [[summary]].
+z jedną grupą wierszy — w całości). Używa go `analysis2` ([[common]]).
 
 ## read_identity
 ```python
@@ -242,7 +244,7 @@ wyników, a foldy jednego seeda są osobnymi przebiegami. `test_idx` do tożsamo
   plik binarny w pandas miałby ~17 GB ([[Decyzje projektowe#Cele: zgodność i czas]]).
 - Kolejność części = kolejność dodania, a `store_runs` przy kilku ramkach o tej samej
   tożsamości bierze późniejszą, więc wynik jest taki sam jak przy dopisywaniu po kolei.
-- Analiza (`analysis/`) czyta tylko plik wyników; przebiegi w częściach (przerwany
+- Analiza (`analysis2/`) czyta tylko plik wyników; przebiegi w częściach (przerwany
   benchmark) widać w nim dopiero po scaleniu.
 
 ### Wznawianie

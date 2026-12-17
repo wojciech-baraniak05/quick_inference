@@ -8,18 +8,19 @@ Jednostką porównania jest metoda (wariant z setup.methods) z pełnym lasem jak
   (PROPOSED w opisach = setup.proposed),
 - krok 4: metody uśrednione po zbiorach, cel pi a zgodność,
 - T6: przyspieszenie predykcji względem pełnego lasu.
-Testy między zbiorami biorą tylko las domyślny (class_weight = "none")."""
+Testy między zbiorami biorą tylko las domyślny (las losowy bez wag klas,
+data.is_default_forest)."""
 import pandas as pd
 from scipy import stats
 
 from analysis2.common import stats as st
-from analysis2.common.data import CELL, FOREST, SKLEARN, Setup
+from analysis2.common.data import CELL, FOREST, SKLEARN, Setup, is_default_forest
 
 SUBSETS = ["synthetic", "real", "all"]
 
 
 def default_forest(t: pd.DataFrame, subset: str = "all") -> pd.DataFrame:
-    t = t[t["class_weight"] == "none"]
+    t = t[is_default_forest(t)]
     return t if subset == "all" else t[t["type"] == subset]
 
 
@@ -57,7 +58,7 @@ def totals(m: pd.DataFrame, counts: pd.DataFrame, setup: Setup) -> pd.DataFrame:
     v = m[m["method"] != setup.full]
     return pd.DataFrame({"value": {
         "datasets": m["dataset"].nunique(),
-        "cells (dataset x class_weight)": len(m[CELL].drop_duplicates()),
+        "cells (dataset x forest variant)": len(m[CELL].drop_duplicates()),
         f"methods (without {setup.full})": v["method"].nunique(),
         "configurations (method x cell)": len(v[["method", *CELL]].drop_duplicates()),
         "runs per configuration": int(counts["expected"].max()),
@@ -153,13 +154,13 @@ def within_dataset(m: pd.DataFrame, setup: Setup, alpha: float) -> pd.DataFrame:
         theirs = m[m["method"] == other].set_index(key)
         for metric, higher_better in setup.tests.items():
             diff = own[metric] - theirs[metric]
-            for (dataset, cw), d in diff.groupby(level=CELL):
+            for cell, d in diff.groupby(level=CELL):
                 ci = st.nadeau_bengio(d, own.loc[d.index, "test_train_ratio"].mean(), alpha)
                 verdict = "tie"
                 if ci["lo"] > 0 or ci["hi"] < 0:
                     verdict = "win" if (ci["lo"] > 0) == higher_better else "loss"
-                rows.append({"other": other, "metric": metric, "dataset": dataset,
-                             "class_weight": cw, "type": own.loc[d.index, "type"].iloc[0],
+                rows.append({"other": other, "metric": metric, **dict(zip(CELL, cell)),
+                             "type": own.loc[d.index, "type"].iloc[0],
                              "mean_diff": ci["mean"], "diff_lo": ci["lo"],
                              "diff_hi": ci["hi"], "p": ci["p"], "verdict": verdict})
     out = pd.DataFrame(rows)

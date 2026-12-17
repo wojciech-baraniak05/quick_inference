@@ -284,7 +284,7 @@ w `calib_data.py` (funkcje `val_*`) jest prawie niepokryta.
 
 **Zakres: tylko biblioteka.** Testowana jest wyłącznie biblioteka `quick_inference`, czyli
 to, co instaluje `pip install`. Poza zakresem są `benchmark/` (pętla, zapis Parquet, config),
-`analysis/` i `data_generate/`: to narzędzia badawcze uruchamiane z repozytorium, a ich
+`analysis2/` i `data_generate/`: to narzędzia badawcze uruchamiane z repozytorium, a ich
 poprawność sprawdza porównanie wyników przed i po zmianie
 ([[Decyzje projektowe#Pakiet quick_inference]]).
 

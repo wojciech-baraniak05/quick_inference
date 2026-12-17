@@ -2,22 +2,24 @@
 docs/Konfiguracja.md."""
 import itertools
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, cast, get_args
 
 from quick_inference.params import check_choice
 from quick_inference.types import Task
 
-from .data import TASKS
+from .data import BAG_MAX_FEATURES, TASKS, base_estimator
 from .modes import Mode, check_modes
 from .paths import ROOT
 
 ValForest = Literal["separate", "shared"]
 VAL_FORESTS: tuple[ValForest, ...] = get_args(ValForest)
 # parametry lasu ([forest]), które można nadpisać per zbiór; lista wartości = osobny las
-# dla każdej (warianty lasu, np. class_weight = ["none", "balanced"])
-FOREST_KEYS = ("n_trees", "max_depth", "class_weight")
+# dla każdej (warianty lasu, np. class_weight = ["none", "balanced"]). model: "rf" (w Config:
+# None) = las losowy, inaczej bagging modeli ("bagging_lr", ...; data.BAGGING_MODEL), wtedy
+# n_trees to liczba członków, a bag_max_features udział cech każdego członka
+FOREST_KEYS = ("n_trees", "max_depth", "class_weight", "model", "bag_max_features")
 # class_weight lasu klasyfikacyjnego; "none" (w Config: None) = bez wag, jak dotąd
 CLASS_WEIGHTS = ("none", "balanced", "balanced_subsample")
 
@@ -28,6 +30,8 @@ class ForestSpec:
     n_trees: int
     max_depth: int | None                   # None = bez limitu
     class_weight: str | None                # None = bez wag
+    model: str | None = None                # None = las losowy, inaczej np. "bagging_lr"
+    bag_max_features: float | None = None   # None przy lesie losowym
 
 
 @dataclass(frozen=True)
@@ -60,6 +64,8 @@ class Config:
     n_trees: tuple[int, ...]
     max_depth: tuple[int | None, ...]       # None = bez limitu ("none" w TOML)
     class_weight: tuple[str | None, ...]    # None = bez wag ("none" w TOML)
+    model: tuple[str | None, ...]           # None = las losowy ("rf" w TOML)
+    bag_max_features: tuple[float, ...]     # udział cech członka baggingu (bez znaczenia dla rf)
     forest_per_dataset: dict[str, dict[str, tuple[Any, ...]]]
     # [[methods]]: jeden słownik na blok, np. {"type": "ib_pruning", "pi": 0.98}
     methods: list[dict[str, Any]]
@@ -71,20 +77,28 @@ class Config:
             return self.path.relative_to(ROOT).as_posix()
         return str(self.path)
 
-    def forest_params(self, dataset: str) -> dict[str, tuple[Any, ...]]:
-        """{"n_trees", "max_depth", "class_weight"} dla zbioru: wartości z [forest] z jego
-        nadpisaniami (forest_variants)."""
+    def forest_params(self, dataset: str | None) -> dict[str, tuple[Any, ...]]:
+        """Klucze FOREST_KEYS dla zbioru: wartości z [forest] z jego nadpisaniami
+        (forest_variants); dataset = None -> same wartości z [forest]."""
         return {"n_trees": self.n_trees, "max_depth": self.max_depth,
-                "class_weight": self.class_weight,
-                **self.forest_per_dataset.get(dataset, {})}
+                "class_weight": self.class_weight, "model": self.model,
+                "bag_max_features": self.bag_max_features,
+                **self.forest_per_dataset.get(dataset or "", {})}
 
-    def forest_variants(self, dataset: str) -> list[ForestSpec]:
+    def forest_variants(self, dataset: str | None) -> list[ForestSpec]:
         """Lasy jednego podziału zbioru: każda kombinacja wartości forest_params, w kolejności
         z configu (np. class_weight = ["none", "balanced"] -> dwa lasy z tym samym seedem
-        i podziałem, czyli porównanie w parach)."""
+        i podziałem, czyli porównanie w parach). Las losowy nie ma bag_max_features (None),
+        więc jego kombinacje różniące się tylko tym kluczem dają jeden las."""
         p = self.forest_params(dataset)
-        return [ForestSpec(*combo)
-                for combo in itertools.product(p["n_trees"], p["max_depth"], p["class_weight"])]
+        specs: list[ForestSpec] = []
+        for combo in itertools.product(*(p[k] for k in FOREST_KEYS)):
+            spec = ForestSpec(*combo)
+            if spec.model is None:
+                spec = replace(spec, bag_max_features=None)
+            if spec not in specs:
+                specs.append(spec)
+        return specs
 
 
 def config_path(value: str | Path | None = None) -> Path:
@@ -127,7 +141,24 @@ def _class_weight(value: Any, where: str) -> str | None:
     return None if value == "none" else value
 
 
-FOREST_PARSERS = {"n_trees": _n_trees, "max_depth": _max_depth, "class_weight": _class_weight}
+def _model(value: Any, where: str) -> str | None:
+    if value == "rf":
+        return None
+    try:
+        base_estimator(value)
+    except ValueError as e:
+        raise ValueError(f"{where}: {e}") from None
+    return cast(str, value)
+
+
+def _bag_max_features(value: Any, where: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 1:
+        raise ValueError(f"{where}: bag_max_features must be a number in (0, 1], got {value!r}")
+    return float(value)
+
+
+FOREST_PARSERS = {"n_trees": _n_trees, "max_depth": _max_depth, "class_weight": _class_weight,
+                  "model": _model, "bag_max_features": _bag_max_features}
 
 
 def _forest_values(key: str, value: Any, where: str) -> tuple[Any, ...]:
@@ -151,6 +182,25 @@ def _per_dataset(tables: dict[str, Any]) -> dict[str, dict[str, tuple[Any, ...]]
             raise ValueError(f"{where}: unknown keys {unknown}, expected from {FOREST_KEYS}")
         out[name] = {k: _forest_values(k, v, where) for k, v in table.items()}
     return out
+
+
+def _check_ensembles(cfg: Config) -> None:
+    """Bagging (model inny niż "rf") tylko w klasyfikacji, bez max_depth i class_weight: w każdym
+    lesie z [forest] i z każdego nadpisania per_dataset."""
+    for dataset in [None, *cfg.forest_per_dataset]:
+        where = "[forest]" if dataset is None else f"[forest.per_dataset.{dataset}]"
+        for spec in cfg.forest_variants(dataset):
+            if spec.model is None:
+                continue
+            if cfg.task != "classification":
+                raise ValueError(f'{where}: model = "{spec.model}" applies to classification '
+                                 f'only (task = "{cfg.task}"), use model = "rf"')
+            if spec.max_depth is not None:
+                raise ValueError(f'{where}: model = "{spec.model}" needs max_depth = "none" '
+                                 f"(got {spec.max_depth}; max_depth applies to trees only)")
+            if spec.class_weight is not None:
+                raise ValueError(f'{where}: model = "{spec.model}" needs class_weight = "none" '
+                                 f'(got "{spec.class_weight}")')
 
 
 def load_config(path: str | Path | None = None) -> Config:
@@ -182,7 +232,7 @@ def load_config(path: str | Path | None = None) -> Config:
         raise ValueError('[forest] class_weight applies to classification forests only '
                          '(task = "regression")')
 
-    return Config(
+    cfg = Config(
         path=path,
         seed=int(raw["seed"]),
         task=cast(Task, task),
@@ -203,9 +253,15 @@ def load_config(path: str | Path | None = None) -> Config:
         n_trees=_forest_values("n_trees", forest["n_trees"], "[forest]"),
         max_depth=_forest_values("max_depth", forest.get("max_depth", "none"), "[forest]"),
         class_weight=class_weight,
+        model=_forest_values("model", forest.get("model", "rf"), "[forest]"),
+        bag_max_features=_forest_values("bag_max_features",
+                                        forest.get("bag_max_features", BAG_MAX_FEATURES),
+                                        "[forest]"),
         forest_per_dataset=per_dataset,
         methods=list(raw.get("methods", [])),
     )
+    _check_ensembles(cfg)
+    return cfg
 
 
 def config_seed(path: str | Path | None = None) -> int:

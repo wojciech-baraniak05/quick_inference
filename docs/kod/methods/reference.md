@@ -9,7 +9,7 @@ aliases: [reference.py, voting]
 > Opis: [[Przegląd metod#Metody odniesienia]]
 
 Metody odniesienia dla klasyfikacji i regresji: pełny las bez przyspieszania. Ich wyniki są punktem
-odniesienia dla `agree_*` i `speedup_vs_*` w [[metrics]].
+odniesienia dla zgodności i przyspieszenia w `analysis2` ([[common]]).
 
 ## mean_proba
 ```python

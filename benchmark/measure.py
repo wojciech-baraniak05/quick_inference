@@ -2,7 +2,7 @@
 
 ForestMethods dopasowuje metody do lasu i mierzy je w jednym scenariuszu; measure_forest
 mierzy je we wszystkich scenariuszach na jednym zbiorze testowym i zwraca wiersze pliku
-wyników bez kolumn przebiegu (te dopisuje run.py). Metryk nie liczy (to robi analysis/),
+wyników bez kolumn przebiegu (te dopisuje run.py). Metryk nie liczy (to robi analysis2/),
 plików nie zapisuje (to robi storage.py)."""
 import time
 from collections.abc import Sequence

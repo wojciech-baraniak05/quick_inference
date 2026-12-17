@@ -23,7 +23,41 @@
   and unsupported members raise). Fixtures `bagging_binary` (LR) and `bagging_three` (MLP,
   12 of 51 members miss class 0) also run the IB, MarginPi and SOFTMAX contract checks.
   All 10 injected mutations are caught.
-- The benchmark side (config key, run columns, check config) is not part of this change.
+- The benchmark side is the next entry (merged together).
+
+# Changes: bagging ensembles in the benchmark (2026-12-17)
+
+- **New forest keys `model` and `bag_max_features`** (`[forest]` and `per_dataset`, scalar or
+  list = forest variants). `model`: `"rf"` (default) or `"bagging_lr"`, `"bagging_linsvc"`,
+  `"bagging_mlp<N>[x<M>...]"`: a sklearn `BaggingClassifier` of `n_trees` members, each
+  `make_pipeline(StandardScaler(), base)`, with `max_features = bag_max_features` (default
+  0.7). Classification only, hard voting only, `max_depth` and `class_weight` must be
+  `"none"` (checked in `load_config`). `benchmark.data.base_estimator` parses the model name
+  (used by the config check too); `train_forest` takes `model` and `bag_max_features`.
+  `forest_variants` drops duplicate random-forest combos (`bag_max_features` is `None` there).
+- **New run columns `model`, `bag_max_features`** after `class_weight`: null for a random
+  forest, like missing columns in older files, so existing results keep their identity
+  (`--resume` verified against a file written before this change); no format bump.
+- **analysis2**: the cell is (dataset, `class_weight`, `model`, `bag_max_features`); null
+  values get the default-forest labels (`rf`, `none`) and only the default forest enters
+  the cross-dataset tests. Count caches without the new columns are rebuilt.
+- New `configs/check/bagging.toml` (three bagging models, 51 members, hard-voting methods);
+  the members are `FastNet` from the library entry above.
+
+# Changes: remove `analysis/` and `tuning/` (2026-12-17)
+
+- **Removed `analysis/`** (summary, report, binary analysis, metrics, statistical tests,
+  trade-off curves, guarantee check) and its notes in `docs/kod/analysis/`. Nothing imported
+  it; `analysis2/` is now the only analysis. Lost with it: average precision, MAE / MSE,
+  McNemar per dataset, TOST, Wilcoxon over all pairs, `--target` calibration and the console
+  summary of any results file (`docs/Wymagania.md` statuses updated).
+- **Removed `tuning/`**, `configs/tuning/` and `docs/kod/tuning/`; `optuna` and `seaborn`
+  (used only by these packages) dropped from `requirements-dev.txt`.
+- `benchmark.paths.REPORT_DIR` removed (only `analysis/` used it); `python -m benchmark` no
+  longer prints the `analysis.summary` hint.
+- Comments in `config.toml` and `configs/{agreement,check}/` point to `analysis2` or to the
+  `benchmark.storage` readers; docs (README, CLAUDE.md, `docs/`) updated, dead wikilinks
+  replaced.
 
 # Changes: `softmax` with soft voting (`voting = "soft"`) (2026-12-17)
 

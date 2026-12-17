@@ -63,9 +63,11 @@ skip_existing = false                 # true = jak --resume: pomiń wiersze już
 n_trees   = 501
 max_depth = 5                         # "none" albo brak klucza → bez limitu głębokości
 class_weight = "none"                 # klasyfikacja: "none" | "balanced" | "balanced_subsample"
+model = "rf"                          # "rf" | "bagging_lr" | "bagging_linsvc" | "bagging_mlp<N>[x<M>...]"
+bag_max_features = 0.7                # bagging: udział cech każdego członka, (0, 1]; przy "rf" bez znaczenia
 
 [forest.per_dataset.binary_multi_features]   # nadpisanie dla jednego zbioru (nazwa pliku bez .parquet)
-max_depth = "none"                    # klucze n_trees / max_depth / class_weight; brak → wartość z [forest]
+max_depth = "none"                    # klucze jak w [forest] (n_trees, max_depth, ...); brak → wartość z [forest]
 
 [forest.per_dataset.imbalanced]
 class_weight = ["none", "balanced"]   # lista = osobny las dla każdej wartości (warianty lasu)
@@ -97,8 +99,8 @@ Parametry każdej metody: notatki w [[Przegląd metod]].
 |---|---|
 | poziom główny | `seed`: ziarno generowania zbiorów syntetycznych |
 | `[benchmark]` | `task` (domyślnie `classification`), `datasets`, `drop_columns` (domyślnie pusta lista), `out_file`, `modes`, `seeds`, `folds` (domyślnie 0), `test_size` (wymagany tylko przy `folds = 0`), `val_size` (domyślnie 0), `val_forest`, `n_online`, `n_repeats`, `sklearn_soft_voting`, `save_proba` (domyślnie `true`), `skip_existing` (domyślnie `false`) |
-| `[forest]` | `n_trees`, `max_depth`, `class_weight` (domyślnie `"none"`) |
-| `[forest.per_dataset.<zbiór>]` | opcjonalne nadpisanie `n_trees`, `max_depth` i/lub `class_weight` dla jednego zbioru |
+| `[forest]` | `n_trees`, `max_depth`, `class_weight` (domyślnie `"none"`), `model` (domyślnie `"rf"`), `bag_max_features` (domyślnie `0.7`) |
+| `[forest.per_dataset.<zbiór>]` | opcjonalne nadpisanie dowolnego z kluczy `[forest]` dla jednego zbioru |
 | `[[methods]]` | `type`, opcjonalnie `name` i `enabled`, reszta to parametry konstruktora metody |
 
 Brak klucza w pliku daje `KeyError` w `load_config`, poza wymienionymi wyżej
@@ -118,21 +120,36 @@ wartościami domyślnymi.
   `sklearn_soft_voting = true`. Wtedy wyniki mają kolumny `agree_rf` i `speedup_vs_rf`.
 - **`save_proba = true`** (klasyfikacja) zapisuje dla obu scenariuszy rozkład głosów drzew,
   które metoda odpytała (`y_proba`, `proba_classes`; dla `rf_sklearn`:
-  `rf.predict_proba`). Służy tylko metrykom probabilistycznym (average precision
-  w [[report]]) i jest liczony z głosów ostatniego mierzonego wywołania, poza pomiarem
+  `rf.predict_proba`). Służy tylko metrykom probabilistycznym (np. average
+  precision; `analysis2` ich nie liczy) i jest liczony z głosów ostatniego mierzonego wywołania, poza pomiarem
   czasu ([[measure#ForestMethods.run]]), więc obejmuje te same drzewa co zapisane predykcje, także
   przy losowej kolejności, i nie wymaga drugiego przebiegu. Plik wyników rośnie
   kilkukrotnie; `false` to wyłącza.
-- **Warianty lasu.** Wartość klucza lasu (`n_trees`, `max_depth`, `class_weight`) może być
+- **Warianty lasu.** Wartość klucza lasu (`n_trees`, `max_depth`, `class_weight`, `model`,
+  `bag_max_features`) może być
   listą, w `[forest]` albo w `[forest.per_dataset.<zbiór>]`: wtedy na każdym podziale
   (seed, fold) trenuje się osobny las dla każdej wartości, z tym samym seedem
   ([[config#forest_variants]]). Wartość jest kolumną przebiegu, więc wiersze wariantów się nie
   zastępują, a porównanie jest w parach. Przykład: `class_weight = ["none", "balanced"]` na
-  zbiorach niezrównoważonych — [[report]] porównuje warianty w tabeli
-  `class_weight_variants`, a testy między zbiorami liczy tylko na lesie bez wag (wariant tego
-  samego zbioru nie jest niezależną jednostką). `class_weight` działa jak
+  zbiorach niezrównoważonych — `analysis2` traktuje każdy las jako osobną komórkę
+  (zbiór, `class_weight`) ([[binary_analysis#Jednostki i oznaczenia]]). `class_weight` działa jak
   w `RandomForestClassifier` (`"balanced"`: wagi odwrotnie proporcjonalne do częstości klas);
   `"none"` zapisuje się jako pusta wartość, tak jak w plikach sprzed tej kolumny.
+- **Zespoły inne niż las (`model`).** `"rf"` (domyślnie) to las losowy. Pozostałe wartości
+  to sklearn `BaggingClassifier` z `n_trees` członkami, z których każdy jest potokiem
+  `StandardScaler` + model bazowy ([[data#base_estimator]]): `"bagging_lr"` —
+  `LogisticRegression(max_iter=1000)`, `"bagging_linsvc"` — `LinearSVC()`,
+  `"bagging_mlp<N>[x<M>...]"` — `MLPClassifier` z warstwami ukrytymi `(N, M, ...)`
+  (np. `"bagging_mlp16x8"`, `max_iter=500`). Każdy członek uczy się na próbce bootstrapowej
+  i losowym udziale `bag_max_features` cech (domyślnie 0.7; przy `1.0` członkowie zgadzają
+  się na ~95% próbek i wczesne zatrzymanie nie ma czego pokazać). Tylko klasyfikacja,
+  tylko głosowanie twarde (bez liści nie ma `voting = "soft"` ani `rf_sklearn`, więc
+  `sklearn_soft_voting = false`), `max_depth = "none"` i `class_weight = "none"` — inaczej
+  `load_config` zgłasza błąd. W pliku wyników `"rf"` i `bag_max_features` lasu losowego
+  zapisują się jako puste wartości, tak jak w plikach sprzed tych kolumn. Lista modeli
+  (np. `model = ["rf", "bagging_lr"]`) to warianty na tym samym podziale; kombinacje różniące
+  się tylko `bag_max_features` przy `"rf"` dają jeden las. Przykład:
+  `configs/check/bagging.toml`.
 - **Nowy parametr**: dopisz go do `config.toml` **i** jako pole `Config` (z walidacją
   w `load_config`) w `benchmark/config.py`.
 
@@ -144,7 +161,7 @@ Seed ustala podział danych i las (`random_state`); kolejne seedy to niezależne
   = 0..K−1). W klasyfikacji `StratifiedKFold`, w regresji `KFold`, oba z
   `shuffle=True, random_state=seed`. Każda próbka jest w teście **dokładnie raz** na seed,
   więc testy na poziomie próbek (McNemar, test gwarancji `pi`) liczy się na całym zbiorze
-  bez powtórzeń ([[stat_tests]]). Udział testu to `1/K`, `test_size` jest ignorowane.
+  bez powtórzeń. Udział testu to `1/K`, `test_size` jest ignorowane.
   Domyślnie `seeds = [1, 2]`, `folds = 5` — 10 lasów na zbiór, każdy na 80% danych;
   w `configs/agreement/`: `seeds = [1, 2, 3, 4, 5]` — 25 lasów (uzasadnienie:
   [[Decyzje projektowe#Cele: zgodność i czas]]).
@@ -194,6 +211,7 @@ posortowane).
 | `configs/agreement/binary/margins.toml` | **marginesy głosowania** dla przebiegów `binary/all.toml`: te same zbiory, seedy, foldy i lasy (sekcje `[benchmark]` i `[forest]` bez zmian, poza `out_file` i `save_proba = true`), tylko `full_voting` i `rf_sklearn` (+ `MARGIN_k0_val`, żeby powstał las `train_no_val`). `y_proba` pełnego lasu daje margines każdej próbki testowej, do zgodności w przedziałach marginesu. Łączenie z `binary.parquet` po (`dataset`, `seed`, `fold`, `class_weight`, `train_set`) i `test_idx`. Plik `data/results/agreement/binary_margins.parquet` |
 | `configs/time/binary/real.toml` | **cel czasu**, klasyfikacja binarna: 11 rzeczywistych zbiorów z UCI, 1 seed × 5 foldów, `batch` i `online` (`n_online = 500`), `n_repeats = 5`, `rf_sklearn`, bez zbioru walidacyjnego, lasy jak w celu zgodności (501 drzew, głębokość 5). 16 bloków przy `pi = 0.98`, kolejność `fixed`: `full_voting`, `IB_pi98`, `HYPER_pi98`, `HYPER_pi98_bal`, `OWN_lam{0.25,0.5,0.75}_pi98`, `GLEE_pi98`, `MARGIN_k{-1,0,1,2}`, `MARGINWC_k{-1,0,1,2}_norm`. Uruchamiać w jednej sesji, bez `--resume`. Plik `data/results/time/binary_real.parquet`. Pozostałe zadania w `configs/time/` jeszcze puste (`configs/time/README.md`) |
 | `configs/check/<zadanie>.toml` | szybkie sprawdzenie po zmianach w kodzie: jeden zbiór `generated/sanity/*_check`, jeden seed, `folds = 0`, podstawowe metody, oba scenariusze; wyniki w `data/results/check/` |
+| `configs/check/bagging.toml` | szybkie sprawdzenie zespołów innych niż las: `binary_small` i `imbalanced`, `model = ["bagging_lr", "bagging_linsvc", "bagging_mlp16"]` po 51 członków, `bag_max_features = 0.7`, bez `rf_sklearn`, metody z głosowaniem twardym (IB przy `pi = 0.95`, bo dla T = 51 jest tylko ta tablica); wyniki w `data/results/check/bagging.parquet` |
 
 **Dlaczego dwa cele.** Zgodność i liczba drzew nie zależą od powtórzeń pomiaru ani od
 obciążenia komputera, a czas — tak. Wcześniejsze configi (`main`, `ablation`, `params`)
@@ -206,43 +224,8 @@ więc może objąć wszystkie warianty, a trzy zadania mogą liczyć się równo
 zależy od liczby zbiorów N i liczby porównań: przy k − 1 porównaniach z kontrolą Holm wymaga
 p < 0,05/(k − 1), a dokładny Wilcoxon daje najmniejsze p = 2/2ᴺ. Przy 65 porównaniach
 (binarne, N = 19) próg to 7,7·10⁻⁴ wobec najmniejszego p 3,8·10⁻⁶ — test może odrzucić H0,
-ale moc jest mniejsza niż przy jednej metodzie z rodziny. [[report]] nie ma dziś opcji
-wyboru metod: wąskie porównanie (np. tylko warianty domyślne rodzin) wymaga zawężenia pliku
-poza nim. Starsze pliki wyników
+ale moc jest mniejsza niż przy jednej metodzie z rodziny. Dlatego `analysis2` porównuje tylko
+warianty wybrane w `METHODS` swojego `data.py`. Starsze pliki wyników
 (`*_main.parquet`, `*_full.parquet`, `*_params.parquet`) dalej się wczytują.
-
-## Strojenie hiperparametrów
-
-`configs/tuning/<zadanie>.toml` (binary, multiclass, regression) to osobny format dla
-[[tuning]] (`python -m tuning <config>`), czytany przez `load_tuning_config`, nie przez
-[[config]]. Wynik to tylko raport: lasy benchmarku dalej biorą parametry z `[forest]`.
-
-```toml
-seed = 1                              # przycięcie zbioru, foldy, próbnik TPE i las
-[tuning]
-datasets = ["generated/binary", "real_data/binary"]
-drop_columns = ["year", "CO"]
-out_file = "results/tuning/binary.csv"   # baza Optuny obok: results/tuning/binary.db
-metric = "f1"                         # "f1" (klasa 1) | "f1_macro" | "r2"; wyznacza zadanie
-n_trees = 501
-folds = 3
-n_trials = 50
-max_rows = 50000
-```
-
-| Klucz | Znaczenie |
-|---|---|
-| `seed` | ziarno przycięcia, foldów, próbnika TPE i lasu (to samo we wszystkich trialach) |
-| `datasets`, `drop_columns` | jak w `[benchmark]` |
-| `out_file` | raport `.csv` względem `data/`; baza SQLite Optuny ma tę samą nazwę z `.db` |
-| `metric` | nazwa scorera sklearn: `f1` (F1 klasy 1, etykiety `{0, 1}`), `f1_macro` (macro-F1) → las klasyfikacyjny; `r2` → las regresyjny. Klucza `task` nie ma: zadanie wynika z metryki |
-| `n_trees` | liczba drzew lasu w każdym trialu (nie jest strojona) |
-| `folds` | foldy wewnętrznej walidacji krzyżowej jednego trialu (domyślnie 3, ≥ 2) |
-| `n_trials` | zakończone triale (ukończone + ucięte) na zbiór |
-| `max_rows` | zbiory większe są losowo przycinane (w klasyfikacji warstwowo) na czas strojenia |
-
-Gotowe pliki: binarny (`f1`), wieloklasowy (`f1_macro`) i regresyjny (`r2`), wszystkie
-zbiory zadania z `generated/` i `real_data/`, 501 drzew, 3 foldy, 50 triali, do 50 000
-wierszy.
 
 Zobacz też: [[config]] (kod), [[methods]] (bloki `[[methods]]` → obiekty, przez [[registry#build_method]]).

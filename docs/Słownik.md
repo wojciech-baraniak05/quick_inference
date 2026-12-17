@@ -61,15 +61,15 @@ Zdefiniowane w [[base]].
 - **Out-of-bag (OOB)** — w bootstrapie każde drzewo nie widzi ok. 37% próbek uczących;
   ich predykcje są „uczciwe” jak na danych testowych.
 - **Rodzina metod** — ta sama metoda dla kilku `pi` (albo `k`); jej krzywa koszt –
-  zgodność pozwala porównać metody przy tej samej zgodności ([[tradeoff]]).
+  zgodność pozwala porównać metody przy tej samej zgodności.
 - **Metody odniesienia** — `rf_sklearn` (soft voting / `rf.predict`), `full_voting`
   (hard voting wszystkich drzew), `full_averaging` (regresja). Względem nich liczone są
-  `agree_*` i `speedup_vs_*` ([[metrics]]).
+  zgodność i przyspieszenie ([[common]]).
 - **Przebieg (run)** — jeden zbiór × jeden seed × jeden fold × jeden las × ustawienia.
   W pliku wyników wiersz to (przebieg, scenariusz, metoda) — [[storage]].
 - **Przejście (pass)** — wszystkie foldy jednego seeda na jednym zbiorze; przy walidacji
   krzyżowej każda próbka jest w nim w teście dokładnie raz. Jednostka testów na poziomie
-  próbek (McNemar, gwarancja `pi`) — [[stat_tests]].
+  próbek (McNemar, gwarancja `pi`).
 - **Fold** — jedna z `folds` części walidacji krzyżowej; `fold = 0` także przy podziale
   train/test — [[Konfiguracja#Podział danych: seeds i folds]].
 - **Scenariusz (`mode`)** — `batch` (cały `X_test` naraz) albo `online` (próbka po próbce,

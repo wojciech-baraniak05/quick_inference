@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from analysis2.common.data import SKLEARN, Setup
+from analysis2.common.data import CELL, SKLEARN, Setup, is_default_forest
 from benchmark.paths import RESULTS_DIR
 
 try:
@@ -58,7 +58,7 @@ class Results:
         t2 = self.read("T2_main.csv")
         for metric in metrics:
             title(f"T2: {metric}")
-            table = t2.pivot(index=["type", "dataset", "class_weight"], columns="method",
+            table = t2.pivot(index=["type", *CELL], columns="method",
                              values=metric)
             display(table[self.shown])
 
@@ -102,7 +102,7 @@ class Results:
         """Oszczędność drzew (WR) a metryka y, panel na zbiór, punkt = metoda. Linia ciągła:
         poziom pełnego lasu, przerywana: loss."""
         t2 = self.read("T2_main.csv")
-        t2 = t2[(t2["method"] != self.setup.full) & (t2["class_weight"] == "none")]
+        t2 = t2[(t2["method"] != self.setup.full) & is_default_forest(t2)]
         datasets = t2[["type", "dataset"]].drop_duplicates().to_numpy()
         rows = int(np.ceil(len(datasets) / 5))
         fig, axes = plt.subplots(rows, 5, figsize=(18, 3.1 * rows), squeeze=False)
@@ -133,7 +133,7 @@ class Results:
         (kolumna order_by tabeli T1)."""
         t1, t2 = self.read("T1_datasets.csv"), self.read("T2_main.csv")
         order = t1.sort_values(order_by, ascending=False)["dataset"]
-        t2 = t2[t2["class_weight"] == "none"]
+        t2 = t2[is_default_forest(t2)]
         methods = self.setup.methods
         fig, axes = plt.subplots(1, 2, figsize=(7 + 1.3 * len(methods), 0.36 * len(order) + 2),
                                  sharey=True)

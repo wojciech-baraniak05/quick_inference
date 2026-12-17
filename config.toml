@@ -23,7 +23,7 @@ datasets = ["generated/binary"]
 # plik wyników (względem data/): wiersz na (przebieg, scenariusz, metoda) z ustawieniami
 # i surowymi predykcjami. Przebieg z tymi samymi ustawieniami zastępuje zapisany, z innymi
 # (np. inne max_depth, val_size) dopisuje się obok. Metryk w pliku nie ma: liczy je
-# analysis/, podsumowanie z katalogu głównego: python -m analysis.summary
+# analysis2/ (docs/kod/analysis2/)
 out_file = "results/binary.parquet"
 # kolumny zbiorów, które nie są cechami (pomijane, jeśli są w pliku); w gas_turbine
 # to rok pomiaru i drugi cel
@@ -71,7 +71,7 @@ sklearn_soft_voting = false
 
 # klasyfikacja: zapis rozkładu głosów drzew odpytanych przez każdą metodę (kolumny y_proba,
 # proba_classes; batch i online). Służy wyłącznie do metryk opartych na
-# prawdopodobieństwach (average precision w analysis/report.py). Liczony z głosów ostatniego
+# prawdopodobieństwach (np. average precision; analysis2 ich nie używa). Liczony z głosów ostatniego
 # mierzonego wywołania, poza pomiarem czasu (te same drzewa co zapisane predykcje, także przy
 # losowej kolejności, bez drugiego przebiegu). false = mniejszy plik
 save_proba = true
@@ -90,9 +90,16 @@ max_depth = 5                       # "none" (albo brak klucza) = drzewa bez lim
 # wagi klas lasu klasyfikacyjnego: "none" (domyślnie) | "balanced" | "balanced_subsample"
 # (jak class_weight w RandomForestClassifier; w regresji błąd)
 # class_weight = "none"
+# zespół: "rf" (domyślnie, las losowy) albo bagging modeli (tylko klasyfikacja, głosowanie
+# twarde, max_depth i class_weight = "none"): "bagging_lr" | "bagging_linsvc" |
+# "bagging_mlp<N>[x<M>...]" (np. "bagging_mlp16x8"); n_trees = liczba członków, każdy to
+# StandardScaler + model na próbce bootstrapowej i udziale bag_max_features cech
+# model = "rf"
+# bag_max_features = 0.7
 
 # nadpisania [forest] dla pojedynczych zbiorów: [forest.per_dataset.<nazwa pliku bez .parquet>]
-# z kluczami n_trees, max_depth i/lub class_weight; brak klucza = wartość z [forest]. Lista
+# z kluczami jak w [forest] (n_trees, max_depth, class_weight, model, bag_max_features);
+# brak klucza = wartość z [forest]. Lista
 # wartości (także w [forest]) = osobny las dla każdej, na tym samym podziale i z tym samym
 # seedem (warianty lasu, porównanie w parach), np. class_weight = ["none", "balanced"]. Zmiana n_trees
 # wymaga tablic IB dla nowego T (inaczej ib_pruning jest pomijane dla tego zbioru).
@@ -247,7 +254,7 @@ glee = true
 #               "normal" - normalnych, bez danych (nazwa z przyrostkiem _ncal),
 #               "none" (= false) - przedział wprost dla pi (przyrostek _nocal)
 #   n_calib   - ile próbek uczących daje wyjścia out-of-bag dla "oob" (domyślnie 5000)
-# porównanie przy tej samej zgodności (python -m analysis.summary): kilka bloków tej samej
+# porównanie przy tej samej zgodności: kilka bloków tej samej
 # metody z różnym pi (albo k w margin) daje krzywą koszt - zgodność
 [[methods]]
 type = "full_averaging"             # średnia wszystkich drzew (odniesienie dla agree_full)

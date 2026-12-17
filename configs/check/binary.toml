@@ -2,8 +2,7 @@
 # metoda w podstawowym wariancie. Do sprawdzenia, czy wszystko się liczy po zmianach w kodzie,
 # nie do wniosków. Wyniki w osobnym pliku. Uruchomienie:
 #   python -m benchmark configs/check/binary.toml
-# podsumowanie z katalogu głównego:
-#   python -m analysis.summary data/results/check/binary.parquet
+# wyniki: benchmark.storage.read_results("data/results/check/binary.parquet")
 # Wnioski: cel zgodności configs/agreement/binary/all.toml (czasy: configs/time/).
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 

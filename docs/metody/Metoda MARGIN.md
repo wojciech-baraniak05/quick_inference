@@ -83,7 +83,7 @@ w notebooku); nazwa w wynikach się nie zmienia.
   **trafniejszy** od pełnego lasu, ale przez to **mniej zgodny** z `full_voting` niż tyle
   samo drzew w kolejności lasu (`ranking = "none"`).
 - Brak `pi`: końcowa kontrola `agree_full ≥ pi` tej metody nie obejmuje; porównuj ją
-  z innymi przy tej samej zgodności ([[tradeoff]]) albo użyj wariantu
+  z innymi przy tej samej zgodności albo użyj wariantu
   [[#Wariant własny: MARGINPI|MARGINPI]].
 - `fit` trwa poniżej sekundy, działa dla dowolnej liczby klas.
 

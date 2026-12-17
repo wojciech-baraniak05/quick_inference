@@ -4,7 +4,7 @@
 
 CONFIG domyślnie config.toml w katalogu głównym. Pętla: zbiór -> seed -> fold -> las(y) ->
 nowe instancje metod -> pomiar -> zapis surowych wyników do out_file (.parquet). Metryki
-i podsumowanie: python -m analysis.summary."""
+liczy z pliku analysis2/ (docs/kod/analysis2/)."""
 import argparse
 import time
 from collections.abc import Collection, Iterator, Mapping, Sequence
@@ -97,8 +97,10 @@ def run_metadata(cfg: Config, dataset: Mapping[str, Any], split: Split, train_se
     return {**dataset, "task": cfg.task, "seed": split.seed, "folds": cfg.folds,
             "fold": split.fold, "test_size": cfg.test_size, "val_size": cfg.val_size,
             "train_set": train_set, "T": forest.n_trees, "max_depth": forest.max_depth,
-            # None = las bez wag (też w plikach sprzed tej kolumny, więc tożsamość się zgadza)
-            "class_weight": forest.class_weight,
+            # None = las bez wag (też w plikach sprzed tej kolumny, więc tożsamość się zgadza);
+            # model i bag_max_features: None = las losowy (jak wyżej w starszych plikach)
+            "class_weight": forest.class_weight, "model": forest.model,
+            "bag_max_features": forest.bag_max_features,
             "l": 0 if cfg.task == "regression" else len(np.unique(data.y)),
             "n_train": len(data.X), "n_test": n_test, "n_online": min(cfg.n_online, n_test),
             "n_repeats": cfg.n_repeats, "sklearn_soft_voting": cfg.sklearn_soft_voting,
@@ -108,6 +110,11 @@ def run_metadata(cfg: Config, dataset: Mapping[str, Any], split: Split, train_se
 def _show(values: tuple[Any, ...]) -> str:
     """Wartości klucza lasu do logu: jedna bez nawiasów, warianty jako lista."""
     return str(values[0]) if len(values) == 1 else str(list(values))
+
+
+def _show_models(models: tuple[str | None, ...]) -> str:
+    """Modele do logu, las losowy (None) jako "rf"."""
+    return _show(tuple("rf" if m is None else m for m in models))
 
 
 def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
@@ -121,6 +128,8 @@ def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
     print(f"split: {split} (stratified in classification) | val_size={cfg.val_size}")
     print(f"forest: {_show(cfg.n_trees)} trees, max_depth={_show(cfg.max_depth)}"
           + (f", class_weight={_show(cfg.class_weight)}" if cfg.class_weight != (None,) else "")
+          + (f", model={_show_models(cfg.model)}, bag_max_features={_show(cfg.bag_max_features)}"
+             if cfg.model != (None,) else "")
           + " | "
           f"rf_sklearn={'on' if cfg.sklearn_soft_voting else 'off'} | "
           f"n_online={cfg.n_online}, n_repeats={cfg.n_repeats}")
@@ -131,8 +140,10 @@ def print_header(cfg: Config, datasets: Sequence[Path], forests: Sequence[str],
         # nadpisanie zbioru spoza przebiegu nie jest błędem (config bywa wspólny dla kilku
         # list datasets), ale literówka w nazwie byłaby niewidoczna
         note = "" if ds in stems else "  (not in datasets, ignored)"
+        params = cfg.forest_params(ds)
+        params["model"] = tuple("rf" if m is None else m for m in params["model"])
         print(f"forest override {ds}: "
-              f"{', '.join(f'{k}={_show(v)}' for k, v in cfg.forest_params(ds).items())}{note}")
+              f"{', '.join(f'{k}={_show(v)}' for k, v in params.items())}{note}")
         variants = cfg.forest_variants(ds)
         if len(variants) > 1:
             print(f"  {len(variants)} forests per split (forest variants, paired by seed)")
@@ -176,7 +187,6 @@ class BenchmarkRun:
         print(f"saved {len(self.suite)} runs to {self.out_file}"
               + (f"; {self.n_resumed} (run, method) pairs were already there"
                  if self.resume else ""))
-        print("metrics and summary: python -m analysis.summary")
 
     def run_dataset(self, path: Path) -> None:
         cfg = self.cfg
@@ -189,7 +199,8 @@ class BenchmarkRun:
                    "stratified": stratified,
                    # kolumny faktycznie pominięte w tym pliku; "" = żadna
                    "drop_columns": ",".join(dropped_columns(path, cfg.drop_columns))}
-        # warianty lasu (np. class_weight = ["none", "balanced"]) na tym samym podziale
+        # warianty lasu (np. class_weight = ["none", "balanced"], model = ["rf", "bagging_lr"])
+        # na tym samym podziale
         variants = cfg.forest_variants(path.stem)
         for split in iter_splits(cfg, X, y, stratified, self.forests):
             for forest in variants:
@@ -233,7 +244,8 @@ class BenchmarkRun:
         data = split.train[train_set]
         prefix = (f"{metadata['dataset']:<24} seed={split.seed:<2}"
                   + (f" fold={split.fold}" if cfg.folds else "") + f" {train_set:<12}"
-                  + (f" cw={forest.class_weight}" if forest.class_weight else ""))
+                  + (f" cw={forest.class_weight}" if forest.class_weight else "")
+                  + (f" {forest.model} mf={forest.bag_max_features:g}" if forest.model else ""))
         start = time.perf_counter()
         methods = self.todo_methods(train_set, metadata)
         if not methods:
@@ -241,7 +253,7 @@ class BenchmarkRun:
             return
 
         rf = train_forest(data.X, data.y, forest.n_trees, forest.max_depth, split.seed,
-                          cfg.task, forest.class_weight)
+                          cfg.task, forest.class_weight, forest.model, forest.bag_max_features)
         t_train = time.perf_counter() - start
         fm = ForestMethods(rf, data.X, data.y, data.X_val, data.y_val)
         if (fm.T, fm.l) != (metadata["T"], metadata["l"]):

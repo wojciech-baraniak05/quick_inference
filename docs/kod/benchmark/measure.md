@@ -9,7 +9,7 @@ aliases: [measure.py, runner.py, runner, ForestMethods, measure_forest, Benchmar
 Pomiar metod jednego lasu. `ForestMethods` dopasowuje metody do **jednego** wytrenowanego
 lasu i mierzy je w jednym scenariuszu; [[#measure_forest]] mierzy je we wszystkich
 scenariuszach na jednym zbiorze testowym i zwraca wiersze pliku wyników **bez kolumn
-przebiegu** (te dopisuje [[run#run_forest]]). Metryk nie liczy (robi to [[metrics]]), plików
+przebiegu** (te dopisuje [[run#run_forest]]). Metryk nie liczy (robi to `analysis2`, [[common]]), plików
 nie zapisuje (robi to [[storage]]), tożsamości przebiegu nie składa (robi to
 [[run#run_metadata]]). Scenariusze `batch` / `online`: [[modes]].
 
@@ -152,8 +152,8 @@ Uzasadnienia, konwencje i nieoczywiste miejsca kodu.
 ### measure_forest — jeden las, jeden zbiór testowy
 
 Pomiar nie liczy metryk: zbiera dane surowe, które idą do pliku wyników
-([[storage#Plik wyników|storage: Plik wyników]]). Metryki liczy z pliku `analysis/`
-([[metrics#Analiza — metryki z pliku wyników|metrics: Analiza — metryki z pliku wyników]]).
+([[storage#Plik wyników|storage: Plik wyników]]). Metryki liczy z pliku `analysis2/`
+([[common]]).
 
 - Tryb `batch` używa całego `X_test`, tryb `online` pierwszych `n_online` próbek.
 - Nikt nie trzyma wyników: `ForestMethods.run` zwraca [[#ModeResult]], a `measure_forest`
@@ -166,4 +166,4 @@ Pomiar nie liczy metryk: zbiera dane surowe, które idą do pliku wyników
 `ForestMethods` rozpoznaje zadanie po typie lasu (`task`). Dla `RandomForestRegressor`
 `classes` jest pustą tablicą, `l = 0`, a `y_pred` ma typ `float` (`y_dtype`). `delta` metody (po
 `fit`) trafia do kolumny `delta` pliku wyników. Jest potrzebne, bo `delta_std` daje
-w każdym przebiegu inną tolerancję. Metryki regresji: [[metrics#method_metrics]].
+w każdym przebiegu inną tolerancję. Metryki regresji: [[regression_analysis#Metryki]].

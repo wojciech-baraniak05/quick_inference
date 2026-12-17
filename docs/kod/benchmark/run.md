@@ -66,7 +66,8 @@ też zbiór walidacyjny, gdy drugiego lasu nie było.
 ## print_header
 Wydruk ustawień przed pierwszym lasem: config i wersja kodu, tryb podziału (`5-fold
 cross-validation per seed` albo `train/test split`), las, lasy na podział, nadpisania
-`per_dataset` — także dla zbiorów spoza listy, z dopiskiem „ignored”, żeby literówka była
+`per_dataset` (model lasu losowego jako `rf`) — także dla zbiorów spoza listy, z dopiskiem
+„ignored”, żeby literówka była
 widoczna, i z liczbą lasów na podział przy wariantach lasu — metody i plik wyników.
 
 ## iter_splits
@@ -86,7 +87,8 @@ def run_metadata(cfg, dataset, split, train_set, forest, git_rev) -> dict
 **Cała** tożsamość przebiegu jednego lasu i jego pochodzenie, złożone przed treningiem:
 `dataset` (słownik zbioru z [[#run_dataset]]: `dataset, dataset_path, stratified,
 drop_columns`), `task, seed, folds, fold, test_size` (faktyczny udział testu), `val_size,
-train_set, T` (`forest.n_trees`), `max_depth, class_weight` (`None` = las bez wag), `l`
+train_set, T` (`forest.n_trees`), `max_depth, class_weight` (`None` = las bez wag), `model,
+bag_max_features` (`None` = las losowy), `l`
 (liczba klas w `y` części uczącej lasu, `0` w regresji), `n_train, n_test, n_online`
 (najwyżej `n_test`), `n_repeats, sklearn_soft_voting` i pochodzenie: `config` (ścieżka
 configu względem katalogu głównego) i `git_rev` ([[storage#code_version]]). Te same
@@ -115,7 +117,7 @@ Stan jednego uruchomienia: config, `out_file`, [[storage#BenchmarkSuite]], przy 
 [[#print_header]], [[#run_dataset]] dla każdego zbioru, na końcu [[storage#save]] — scala
 części z `out_file` jednym zapisem. Gdy się nie uda (np. plik otwarty w innym programie),
 kończy się komunikatem, a części zostają do następnego uruchomienia. Metryki liczy się
-osobno: `python -m analysis.summary` ([[summary]]).
+osobno w `analysis2` ([[binary_analysis]]).
 
 ### run_dataset
 [[data#load_dataset]], [[data#can_stratify]] (klasyfikacja i każda klasa ma
@@ -124,7 +126,8 @@ osobno: `python -m analysis.summary` ([[summary]]).
 pominięte w tym pliku, `""` = żadna), a potem [[#run_metadata]] i [[#run_forest]] dla każdego
 [[#TrainData / Split|Split]] z [[#iter_splits]], każdego wariantu lasu (np.
 `class_weight = ["none", "balanced"]`: dwa lasy na tym samym podziale, porównanie w parach)
-i każdego lasu z [[#plan_forests]]. Wariant `class_weight` widać w wierszu postępu (`cw=...`).
+i każdego lasu z [[#plan_forests]]. Wariant `class_weight` widać w wierszu postępu (`cw=...`),
+a model baggingu jako `bagging_lr mf=0.7`.
 
 ### todo_methods
 Nowe instancje metod dla lasu: [[methods#build_methods]], z nich te, które
@@ -154,7 +157,7 @@ def run_forest(split, train_set, forest, metadata) -> None
 ```
 data = split.train[train_set]
 methods = todo_methods(...)          # nic nie zostało -> las pominięty (bez treningu)
-rf = train_forest(data.X, data.y, ...)
+rf = train_forest(data.X, data.y, ...)   # las albo BaggingClassifier (forest.model)
 fm = ForestMethods(rf, data.X, data.y, data.X_val, data.y_val)
 (fm.T, fm.l) == (metadata["T"], metadata["l"])   # inaczej RuntimeError
 fit_methods(fm, methods, dataset)    # fit każdej metody
@@ -166,6 +169,9 @@ log: czas całkowity, train, fit (suma), run, 3 najwolniejsze fity
 - [[#fit_methods]]: błędy `ValueError` / `FileNotFoundError` w `add_method` (np. brak
   tablicy IB, za dużo stanów HYPER, `calib="val"` bez zbioru walidacyjnego) **pomijają
   metodę** z komunikatem pokazanym raz na parę (metoda, błąd).
+- `ForestMethods` ([[measure#ForestMethods]]) czyta z zespołu tylko `estimators_`
+  i `classes_`, więc przyjmuje `BaggingClassifier` bez zmian; członków zespołu obsługuje
+  biblioteka (`quick_inference`).
 - Las, metody i ramka wyników są zmiennymi lokalnymi funkcji, więc pamięć wraca po zapisie
   przebiegu (wcześniej służyło temu `Benchmark.release()`).
 - Log lasu: zbiór, `seed=` i `fold=` (przy walidacji krzyżowej), `train` (trening), `fit`
