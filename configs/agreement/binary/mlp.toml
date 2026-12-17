@@ -1,0 +1,177 @@
+# Cel ZGODNOŚĆ, klasyfikacja binarna, zespoły inne niż las losowy: bagging sieci MLP z jedną
+# warstwą ukrytą 16 neuronów (bagging_mlp16, early_stopping). Każdy członek to StandardScaler
+# + sieć na próbce bootstrapowej i 70% cech (bag_max_features), 501 członków jak drzew
+# w all.toml (tablice IB T501). Ustawienia i metody jak w bagging.toml (modele liniowe);
+# osobny plik, bo trening sieci trwa o rzędy wielkości dłużej niż reszta.
+#
+# Zbiory, seedy i foldy jak w all.toml, wyniki do tego samego out_file: przebieg odtwarza się
+# z seeda, więc zbiór testowy jest ten sam co lasu losowego, a model jest wariantem lasu
+# (kolumny model, bag_max_features), czyli osobną komórką w analysis2 obok lasu z i bez wag
+# klas. Testy między zbiorami biorą tylko las domyślny (model = "rf"), więc bagging trafia do
+# tabel w obrębie komórki. NIE uruchamiać równolegle z all.toml
+# ani z bagging.toml (ten sam plik wyników).
+#
+# Różnice wobec all.toml:
+# - max_depth = "none" (bagging nie ma drzew) i bez class_weight per zbiór (MLPClassifier nie
+#   ma wag klas; porównanie wag dla baggingu: configs/check/bagging.toml);
+# - val_size = 0: tylko kalibracja out-of-bag, jeden zespół na przebieg (sieci uczą się długo);
+# - tylko głosowanie twarde: bez rf_sklearn i wariantów voting = "soft" (członek nie ma
+#   liści z rozkładami klas, docs/Decyzje projektowe.md);
+# - metody: warianty z analysis2.binary_analysis (pi = 0.98, kolejność "fixed", out-of-bag)
+#   i podstawowe warianty pozostałych rodzin przy pi = 0.95 / 0.98.
+#
+# Koszt: zespół 501 sieci MLP16 (early_stopping) uczy się ok. 1-1,5 min na 16 rdzeniach na
+# małych zbiorach (zmierzone: phishing 65 s, magic 77 s), na większych dłużej.
+# 475 zespołów (19 zbiorów x 25 przebiegów), więc całość to rząd doby, prawie
+# w całości trening sieci. --resume po przerwaniu jest bezpieczne.
+# Uruchomienie z katalogu głównego:
+#   python -m benchmark configs/agreement/binary/mlp.toml
+# analiza: python -m analysis2.binary_analysis (ten sam plik wyników co all.toml)
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = ["generated/binary", "real_data/binary"]
+out_file = "results/agreement/binary.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch"]
+seeds = [1, 2, 3, 4, 5]
+folds = 5
+val_size = 0.0                      # żaden wariant nie ma calib = "val": jeden zespół na przebieg
+n_online = 500                      # wymagany klucz, bez scenariusza online nieużywany
+n_repeats = 1                       # bez powtórzeń: czas nie jest tu mierzony
+
+# rf_sklearn uśrednia predict_proba członków: przy baggingu bez odpowiednika (tylko hard voting)
+sklearn_soft_voting = false
+save_proba = false
+
+
+[forest]
+n_trees = 501                       # liczba członków zespołu
+max_depth = "none"                  # wymagane przy baggingu (max_depth dotyczy tylko drzew)
+model = "bagging_mlp16"
+bag_max_features = 0.7              # udział cech losowany dla każdego członka
+
+
+# -------------------------------------------------------------------------------------------
+# metody: 23 bloki, tylko głosowanie twarde i kalibracja out-of-bag
+# -------------------------------------------------------------------------------------------
+# --- odniesienie -------------------------------------------------------------------------
+[[methods]]
+type = "full_voting"                # full_voting
+
+
+# --- IB pruning --------------------------------------------------------------------------
+[[methods]]
+type = "ib_pruning"                 # IB_pi95
+pi = 0.95
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98
+pi = 0.98
+
+
+# --- HYPER -------------------------------------------------------------------------------
+[[methods]]
+type = "hyper"                      # HYPER_pi95
+pi = 0.95
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98
+pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_bal
+pi = 0.98
+prior_balance = "balanced"
+
+
+# --- OWN ---------------------------------------------------------------------------------
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi95
+pi = 0.95
+lam = 0.5
+
+[[methods]]
+type = "own"                        # OWN_lam0.25_pi98
+pi = 0.98
+lam = 0.25
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98
+pi = 0.98
+lam = 0.5
+
+[[methods]]
+type = "own"                        # OWN_lam0.75_pi98
+pi = 0.98
+lam = 0.75
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee
+pi = 0.98
+lam = 0.5
+glee = true
+
+
+# --- GLEE (głosowanie twarde) ------------------------------------------------------------
+[[methods]]
+type = "glee"                       # GLEE_pi95_rand
+pi = 0.95
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand
+pi = 0.98
+
+[[methods]]
+type = "glee"                       # GLEE_pi98
+pi = 0.98
+order = "fixed"
+
+
+# --- MARGIN (k zamiast pi) ---------------------------------------------------------------
+[[methods]]
+type = "margin"                     # MARGIN_k-1
+k = -1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k1
+k = 1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k2
+k = 2.0
+
+
+# --- MARGIN_PI i MARGIN_WC ---------------------------------------------------------------
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm
+rule = "normal"
+k = 2.0
+
+
+# --- SOFTMAX (głosowanie twarde) ---------------------------------------------------------
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi95
+pi = 0.95
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98
+pi = 0.98

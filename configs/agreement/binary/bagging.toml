@@ -1,27 +1,27 @@
 # Cel ZGODNOŚĆ, klasyfikacja binarna, zespoły inne niż las losowy: bagging regresji
-# logistycznej (bagging_lr), liniowego SVM (bagging_linsvc) i sieci MLP z jedną warstwą ukrytą
-# 16 neuronów (bagging_mlp16). Każdy członek to StandardScaler + model na próbce bootstrapowej
-# i 70% cech (bag_max_features), 501 członków jak drzew w all.toml (tablice IB T501).
+# logistycznej (bagging_lr) i liniowego SVM (bagging_linsvc). Każdy członek to StandardScaler
+# + model na próbce bootstrapowej i 70% cech (bag_max_features), 501 członków jak drzew
+# w all.toml (tablice IB T501). Bagging sieci MLP: mlp.toml obok (te same ustawienia i metody,
+# osobno, bo jego trening trwa o rzędy wielkości dłużej).
 #
 # Zbiory, seedy i foldy jak w all.toml, wyniki do tego samego out_file: przebieg odtwarza się
 # z seeda, więc zbiór testowy jest ten sam co lasu losowego, a model jest wariantem lasu
 # (kolumny model, bag_max_features), czyli osobną komórką w analysis2 obok lasu z i bez wag
 # klas. Testy między zbiorami biorą tylko las domyślny (model = "rf"), więc bagging trafia do
-# tabel w obrębie komórki. NIE uruchamiać równolegle z all.toml (ten sam plik wyników).
+# tabel w obrębie komórki. NIE uruchamiać równolegle z all.toml
+# ani z mlp.toml (ten sam plik wyników).
 #
 # Różnice wobec all.toml:
-# - max_depth = "none" (bagging nie ma drzew) i bez class_weight per zbiór (MLPClassifier nie
-#   ma wag klas; porównanie wag dla baggingu: configs/check/bagging.toml);
-# - val_size = 0: tylko kalibracja out-of-bag, jeden zespół na przebieg (sieci uczą się długo);
+# - max_depth = "none" (bagging nie ma drzew) i bez class_weight per zbiór, jak w mlp.toml
+#   (MLPClassifier nie ma wag klas; porównanie wag dla baggingu: configs/check/bagging.toml);
+# - val_size = 0: tylko kalibracja out-of-bag, jeden zespół na przebieg, jak w mlp.toml;
 # - tylko głosowanie twarde: bez rf_sklearn i wariantów voting = "soft" (członek nie ma
 #   liści z rozkładami klas, docs/Decyzje projektowe.md);
 # - metody: warianty z analysis2.binary_analysis (pi = 0.98, kolejność "fixed", out-of-bag)
 #   i podstawowe warianty pozostałych rodzin przy pi = 0.95 / 0.98.
 #
-# Koszt: zespół 501 sieci MLP16 (early_stopping) uczy się ok. 1-1,5 min na 16 rdzeniach na
-# małych zbiorach (zmierzone: phishing 65 s, magic 77 s), na większych dłużej; LR i LinearSVC
-# to sekundy. 475 zespołów MLP (19 zbiorów x 25 przebiegów), więc całość to rząd doby, prawie
-# w całości trening sieci. --resume po przerwaniu jest bezpieczne.
+# Koszt: trening zespołu LR / LinearSVC to sekundy, więc czas zajmują predykcje metod, jak
+# w all.toml. --resume po przerwaniu jest bezpieczne.
 # Uruchomienie z katalogu głównego:
 #   python -m benchmark configs/agreement/binary/bagging.toml
 # analiza: python -m analysis2.binary_analysis (ten sam plik wyników co all.toml)
@@ -52,7 +52,7 @@ save_proba = false
 [forest]
 n_trees = 501                       # liczba członków zespołu
 max_depth = "none"                  # wymagane przy baggingu (max_depth dotyczy tylko drzew)
-model = ["bagging_lr", "bagging_linsvc", "bagging_mlp16"]
+model = ["bagging_lr", "bagging_linsvc"]
 bag_max_features = 0.7              # udział cech losowany dla każdego członka
 
 

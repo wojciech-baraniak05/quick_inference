@@ -171,8 +171,9 @@ Things that aren't obvious from a single file:
   `model = "bagging_lr" | "bagging_linsvc" | "bagging_mlp<N>[x<M>...]"` trains a sklearn
   `BaggingClassifier` of `StandardScaler` + base-model pipelines instead of a random forest
   (classification, hard voting only; `configs/check/bagging.toml`, and for agreement
-  `configs/agreement/{binary,multiclass}/bagging.toml`, which write into the same `out_file`
-  as `all.toml` and so must not run in parallel with it); its run columns are null
+  `configs/agreement/{binary,multiclass}/bagging.toml` (linear models) and `mlp.toml` (MLP,
+  slow to train), which write into the same `out_file` as `all.toml` and so must not run in
+  parallel with it or with each other); its run columns are null
   for a random forest, so older result files keep their identity. With bagging,
   `class_weight = "balanced"` goes to the linear base model (each member weights its own
   bootstrap sample); `balanced_subsample` and weighted `bagging_mlp*` are config errors.

@@ -52,8 +52,8 @@
 # - **class_weight**: wagi klas przy uczeniu lasu; „none” = las domyślny, „balanced” = drugi
 #   las dla zbiorów niezrównoważonych (imbalanced, rare_event).
 # - **model**, **bag_max_features**: „rf” / „none” = las losowy; inne wartości to bagging
-#   regresji logistycznej, liniowego SVM i sieci MLP (configs/agreement/binary/bagging.toml,
-#   ten sam plik zgodności, mf 0.7).
+#   regresji logistycznej, liniowego SVM i sieci MLP (configs/agreement/binary/bagging.toml
+#   i mlp.toml, ten sam plik zgodności, mf 0.7).
 # - **komórka**: (zbiór danych, wariant lasu: class_weight, model, bag_max_features): 21 dla
 #   lasu losowego i 3 na zbiór (57) po przeliczeniu baggingu.
 # - **metoda**: jeden z 12 wariantów z tabeli wyżej, jednostka każdego porównania;

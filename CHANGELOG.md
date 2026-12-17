@@ -1,3 +1,16 @@
+# Changes: MLP bagging in its own configs (2026-12-17)
+
+- **`bagging_mlp16` moved out of the bagging configs** into
+  `configs/agreement/{binary,multiclass}/mlp.toml` and `configs/time/binary/mlp.toml`; the
+  `bagging.toml` files keep `bagging_lr` and `bagging_linsvc`. The settings and method blocks
+  are the same in both files, so the linear ensembles (seconds to train) can run apart from
+  the networks (most of a day per agreement task). The agreement MLP configs write into the
+  same `out_file` as `all.toml` and `bagging.toml` (no parallel runs); the timing MLP config
+  writes `data/results/time/binary_mlp.parquet`. Run identity is unchanged, so rows are the
+  same as from the former combined configs.
+- Docs: `docs/Konfiguracja.md`, `configs/time/README.md`, `docs/Decyzje projektowe.md`,
+  CLAUDE.md, `analysis2/binary_analysis/view.py` glossary.
+
 # Changes: early stopping for MLP bagging members (2026-12-17)
 
 - **`bagging_mlp*` members train with `early_stopping=True`** (`benchmark.data.base_estimator`;

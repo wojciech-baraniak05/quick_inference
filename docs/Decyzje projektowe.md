@@ -385,8 +385,9 @@ pominięciem. Opakowanie członków i blokada soft votingu w bibliotece:
 [[#Bagging modeli liniowych i MLP: tylko hard voting]].
 
 **Bagging w celu zgodności (2026-12-17).** `configs/agreement/{binary,multiclass}/bagging.toml`
-liczą bagging LR, LinearSVC i MLP16 osobnym configiem, ale do tego samego `out_file` co
-`all.toml`. Osobny config, bo `[forest]` jest iloczynem kartezjańskim kluczy, a las losowy
+(LR, LinearSVC) i `mlp.toml` (MLP16) liczą bagging osobnymi configami, ale do tego samego
+`out_file` co `all.toml`. MLP ma własny plik, bo jego trening trwa o rzędy wielkości dłużej:
+modele liniowe można policzyć szybko, a sieci osobno. Osobny config, bo `[forest]` jest iloczynem kartezjańskim kluczy, a las losowy
 ma `max_depth = 5`, którego bagging nie przyjmuje (lista `max_depth` dałaby też las bez limitu
 głębokości). Ten sam plik, bo przebieg odtwarza się z seeda: zbiór testowy jest ten sam,
 a `analysis2` widzi bagging jako kolejne komórki obok lasu z wagami klas, bez zmian w kodzie

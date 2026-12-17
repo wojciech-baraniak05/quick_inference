@@ -1,24 +1,23 @@
 # Cel CZAS, klasyfikacja binarna, zespoły inne niż las losowy: szybkość predykcji baggingu
-# regresji logistycznej (bagging_lr), liniowego SVM (bagging_linsvc) i sieci MLP z jedną
-# warstwą ukrytą 16 neuronów (bagging_mlp16), 501 członków, 70% cech na członka. Zgodność i
-# liczbę członków liczy configs/agreement/binary/bagging.toml; tu te same zbiory, protokół i 16
-# wariantów metod co w configs/time/binary/real.toml (las losowy), więc oba pliki dają
+# regresji logistycznej (bagging_lr) i liniowego SVM (bagging_linsvc), 501 członków, 70% cech
+# na członka; bagging sieci MLP: mlp.toml obok. Zgodność i liczbę członków liczy
+# configs/agreement/binary/bagging.toml; tu te same zbiory, protokół i 16 wariantów metod
+# co w configs/time/binary/real.toml (las losowy), więc te pliki razem dają
 # porównanie modeli: czas pełnego zespołu na próbkę i przyspieszenie każdej metody względem
 # pełnego zespołu (speedup_vs_full, iloraz z jednego zespołu i scenariusza).
 #
 # Osobny config, bo las losowy ma max_depth = 5, którego bagging nie przyjmuje ([forest] to
 # iloczyn kartezjański kluczy). Czasy bezwzględne (us na próbkę) lasu i baggingu są
-# porównywalne tylko z jednej sesji: przy porównaniu modeli uruchomić oba pliki jeden po
-# drugim, np. w PowerShell:
-#   python -m benchmark configs/time/binary/real.toml; python -m benchmark configs/time/binary/bagging.toml
+# porównywalne tylko z jednej sesji: przy porównaniu modeli uruchomić wszystkie trzy
+# pliki jeden po drugim, np. w PowerShell:
+#   python -m benchmark configs/time/binary/real.toml; python -m benchmark configs/time/binary/bagging.toml; python -m benchmark configs/time/binary/mlp.toml
 # Speedup_vs_full nie zależy od sesji (pełny zespół i metoda są mierzone razem).
 #
 # Pomiar: oba scenariusze (batch i online, n_online pierwszych próbek testu), czas = mediana
 # z n_repeats = 5 uruchomień, 1 seed x 5 foldów. Bez rf_sklearn (bagging ma tylko głosowanie
-# twarde) i bez zbioru walidacyjnego (jeden zespół na przebieg). Trening nie wchodzi do
-# time_s, ale wydłuża sesję: zespół 501 sieci MLP16 (early_stopping) uczy się ok. 1-1,5 min
-# na 16 rdzeniach na małych zbiorach (phishing 65 s, magic 77 s), na większych dłużej, więc 55
-# zespołów MLP to ok. 1,5-3 h; LR i LinearSVC to sekundy, pomiar czasu ok. 0,5-1 min na zespół.
+# twarde) i bez zbioru walidacyjnego (jeden zespół na przebieg). Trening zespołu to sekundy,
+# pomiar czasu ok. 0,5-1 min na zespół, razem 110 zespołów
+# (11 zbiorów x 5 foldów x 2 modele).
 #
 # Zasady sesji (docs/Badania.md): cały plik w jednej sesji, bez --resume i ze
 # skip_existing = false, zasilanie sieciowe, bez innego obciążenia komputera (nie równolegle
@@ -53,7 +52,7 @@ save_proba = false
 [forest]
 n_trees = 501                       # liczba członków zespołu
 max_depth = "none"                  # wymagane przy baggingu (max_depth dotyczy tylko drzew)
-model = ["bagging_lr", "bagging_linsvc", "bagging_mlp16"]
+model = ["bagging_lr", "bagging_linsvc"]
 bag_max_features = 0.7              # udział cech losowany dla każdego członka
 
 
