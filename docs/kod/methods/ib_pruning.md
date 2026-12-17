@@ -241,9 +241,9 @@ najsilniejszych rywali ([[base#Reguła dla lidera i k − 1 rywali|base: Reguła
 Tablica `k`-klasowa ma już potrzebny format (`threshold[t_2, …, t_k]` = najmniejsze `t_1`,
 rywale malejąco), a jej pudełko `table_shape(T, k)` wystarcza, bo `j`-ty z `k` najsilniejszych
 ma najwyżej `T // j` głosów. Metoda działa więc dla zbiorów, dla których tablica `l`-klasowa
-jest niewykonalna (4 i więcej klas przy 501 drzewach). `"pair"` to `k = 2` (tablica binarna
+jest niewykonalna (5 i więcej klas przy 501 drzewach). `"pair"` to `k = 2` (tablica binarna
 `L2`, nazwa `_top2`). Dla `k >= l` wynik jest taki sam jak `"full"`.
 
-W repozytorium są tablice `T501_L2_pi98` i `T501_L3_pi98`; `k >= 4` przy 501 drzewach
-wymaga [[#generate_table]], który liczy rekurencyjnie w czystym Pythonie i **trwa bardzo
-długo** ([[Ograniczenia]]).
+W repozytorium są tablice `T501_L2`, `T501_L3` i `T501_L4` (`pi` 0,95 / 0,98 / 0,99 / 0,995);
+`k >= 5` przy 501 drzewach wymagałoby [[#generate_table]], które przy tym rozmiarze jest
+niewykonalne ([[Ograniczenia]]).

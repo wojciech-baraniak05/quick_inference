@@ -71,7 +71,7 @@ głosie przeciw trzeba 7 za itd.
 [[methods]]
 type = "ib_pruning"
 pi = 0.98                  # → src/quick_inference/tables/T501_L2_pi98.npz dla lasu 501 drzew, 2 klasy
-# multiclass = 2           # zbiory z 4+ klasami (albo 3: tablica T501_L3)
+# multiclass = 2           # zbiory z 5+ klasami (albo 3 / 4: tablice T501_L3, T501_L4)
 ```
 
 Brak tablicy dla danego `T` i `l` → metoda jest pomijana dla tego zbioru z ostrzeżeniem.
@@ -94,9 +94,9 @@ Nową tablicę generuje `generate_table(T, l, pi)` ([[ib_pruning#generate_table]
   granicy decyzyjnej i staje z dużym zapasem.
 - Na zbiorze `binary_check` mediana liczby drzew to **5**, średnia ok. 23 (ok. 4,7% lasu).
 - **Limit klas.** Rekurencja ma rzędu `C(T + l, l)` stanów: przy `T = 501` tablica dla
-  3 klas liczy się ok. 1,5 min, dla 4 jest niewykonalna. Dla 4+ klas użyj
-  `multiclass = 2` / `3` albo mniejszego `T` ([[Ograniczenia]]); `k >= 4` przy 501 drzewach
-  wymaga `generate_table`, które liczy się bardzo długo.
+  3 klas liczy się ok. 1,5 min, a dla 4 `generate_table` jest niewykonalne, ale gotowe
+  tablice `T501_L4` są w repozytorium. Dla 5+ klas użyj `multiclass = 2` / `3` / `4` albo
+  mniejszego `T` ([[Ograniczenia]]).
 - Przyspieszenie zależy od trybu: online prawie proporcjonalne do `trees_frac`, batch dużo
   mniejsze ([[Badania#Batch a online]]).
 
@@ -104,4 +104,4 @@ Nową tablicę generuje `generate_table(T, l, pi)` ([[ib_pruning#generate_table]
 
 - [[ib_pruning]] — `win_probability`, `p_same`, `sorted_states`, `generate_table`, `IBPruning`
 - [[base#SequentialPruning]] — wspólna pętla wczesnego stopu
-- Tablice w repozytorium: `T501_L2_pi98.npz`, `T501_L3_pi98.npz`, `T51_L2_pi95.npz`
+- Tablice w repozytorium: [[Formaty danych]] (`T501_L2`, `T501_L3`, `T501_L4` i kilka mniejszych)

@@ -1,3 +1,17 @@
+# Changes: multiclass configs with a chosen set of five methods (2026-12-17)
+
+- **`configs/agreement/multiclass/all.toml` rewritten.** 25 method blocks instead of 79: IB
+  (`multiclass` 2 / 3 / 4), HYPER (`multiclass = 2`), OWN (`multiclass = 2`, `lam` 0.25 / 0.5 /
+  0.75) and GLEE for `pi` 0.95 / 0.98, MARGIN and MARGIN_WC (`rule = "normal"`) for `k` -1 / 0 /
+  1 / 2. All use the `fixed` tree order and out-of-bag calibration, so `val_size = 0` (one
+  forest per run). SOFTMAX, MARGIN_PI and the single-option variants are no longer in it.
+- **New `configs/time/multiclass/all.toml`**: the same methods on the same 17 datasets, 1 seed x
+  5 folds, `batch` and `online`, `n_repeats = 5`.
+- HYPER and OWN leave out `multiclass = 3`: fitting takes about 12 s per class and variant at
+  501 trees (329 s on `letter`, against 2.7 s for `multiclass = 2`).
+- Docs: the `T501_L4` IB tables are in the package, so IB works with `multiclass = 4` (and with
+  `"full"` on 4 classes) at 501 trees; several notes said otherwise.
+
 # Changes: multiclass and regression analysis in `analysis2` (2026-12-16)
 
 - **New `analysis2/multiclass_analysis/` and `analysis2/regression_analysis/`**

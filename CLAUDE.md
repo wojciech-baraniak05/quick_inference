@@ -130,7 +130,7 @@ Things that aren't obvious from a single file:
   read-only (writing to them raises `ValueError`).
 - IB threshold tables are precomputed `.npz` files in `src/quick_inference/tables/` (`T{trees}_L{classes}_pi{pi}`).
   The table/recursion size grows like `C(T+l, l)`, so at `T=501` only `l <= 3` is
-  feasible; `multiclass = k` (leader plus the k-1 strongest rivals) works around this.
+  feasible to generate (ready-made `T501_L4` tables ship in the package); `multiclass = k` (leader plus the k-1 strongest rivals) works around this.
   The `.npz` key `prog` is a deliberate Polish leftover.
 - Run identity: a `(dataset, seed, fold)` run is fully reproducible from the seed. Rows
   with the same settings, scenario and method replace stored rows; `config`, `git_rev`,
@@ -160,10 +160,10 @@ Things that aren't obvious from a single file:
   registry → config → docs).
 - Configs have two targets, each with `binary/`, `multiclass/`, `regression/`:
   `configs/agreement/<task>/all.toml` (agreement, trees and quality: all datasets, 5 × 5
-  stratified CV, every method variant one factor at a time plus a pi sweep (regression: a small full
-  grid of `pi` x `delta_std` x `t_oob`), `n_repeats = 1`,
+  stratified CV, every method variant one factor at a time plus a pi sweep (multiclass: a chosen
+  set of five methods, 25 blocks; regression: a small full grid of `pi` x `delta_std` x `t_oob`), `n_repeats = 1`,
   batch only, the full forest as the test control) and `configs/time/` (timing; `binary/real.toml`,
-  `regression/all.toml`, multiclass still empty). Quick checks are in `configs/check/<task>.toml`. A new method option gets a block in
+  `multiclass/all.toml` and `regression/all.toml` with the same methods as their agreement configs). Quick checks are in `configs/check/<task>.toml`. A new method option gets a block in
   the agreement configs (with `name` if the option isn't in the default name). Forest
   settings (`n_trees`, `max_depth`, `class_weight`) accept a list = one forest per value on
   the same split (`Config.forest_variants`); analysis tests between datasets use only the

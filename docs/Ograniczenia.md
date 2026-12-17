@@ -16,19 +16,21 @@ aliases: [Pułapki]
    |---|---|---|---|
    | 501 | 2 | ~126 tys. | ułamek sekundy |
    | 501 | 3 | ~21 mln | ok. 1,5 min |
-   | 501 | 4 | ~2,7 mld | **niewykonalne** (pamięć cache) |
+   | 501 | 4 | ~2,7 mld | **niewykonalne** przez `generate_table` (pamięć cache); gotowe tablice są w repozytorium |
    | 51 | 4 | ~341 tys. | szybko |
    | 51 | 5 | ~3,8 mln | do zrobienia |
 
-   Przy `T = 501` IB z tablicą dla wszystkich klas działa tylko dla 2 i 3 klas (HYPER
-   i OWN mają podobny limit: 2 mln komórek a priori). Dla 4+ klas metoda jest
+   Przy `T = 501` IB z tablicą dla wszystkich klas działa dla 2–4 klas (tablice `L2`, `L3`,
+   `L4` w repozytorium), a HYPER i OWN dla 2–3 (2 mln komórek a priori). Dla większej
+   liczby klas metoda jest
    **pomijana z ostrzeżeniem** (`skip IB_pi98 on <zbiór> (shown once): threshold table not
    found …`), a reszta benchmarku idzie dalej. Rozwiązanie: `multiclass = 2` albo `3`
    ([[Opcje wspólne#multiclass]]) albo mniejsze `n_trees`.
 
    `multiclass = k` ma te same limity, tylko dla `k` zamiast `l`: przy `T = 501` IB ma
-   w repozytorium tablice `L2` i `L3`, a `k >= 4` wymaga `generate_table` (czysty Python,
-   bardzo długo); HYPER i OWN przechodzą `k <= 3`. **`rivals = "identified"` (HYPER, OWN)
+   w repozytorium tablice `L2`, `L3` i `L4`, a `k >= 5` jest niewykonalne; HYPER i OWN
+   przechodzą `k <= 3`, ale przy `k = 3` `fit` trwa ok. 12 s na każdą klasę lasu (26 klas:
+   5,5 min na wariant). **`rivals = "identified"` (HYPER, OWN)
    liczy się długo:** osobna tablica `hyper_table` dla każdego podzbioru `k` klas
    obecnego w danych kalibracji, czyli do `C(l, k)` tablic zamiast `l` (20 klas, `k = 3`:
    do 1140), i tyle samo pamięci ([[Opcje wspólne#rivals (HYPER, OWN)]]).
