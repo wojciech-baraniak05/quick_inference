@@ -393,11 +393,28 @@ a `analysis2` widzi bagging jako kolejne komórki obok lasu z wagami klas, bez z
 analizy; testy między zbiorami i tak biorą tylko las domyślny. 501 członków, bo tablice IB są
 dla T = 501. `val_size = 0` i tylko warianty out-of-bag: drugi zespół (`train_no_val`)
 podwoiłby czas, który i tak w całości zjada trening sieci (zespół 501 sieci MLP16 uczy się
-ok. 6 min na 16 rdzeniach już na zbiorach phishing i magic, czyli kilka dni na zadanie). Metody to warianty z
+ok. 1–1,5 min na 16 rdzeniach na zbiorach phishing i magic, czyli rząd doby na zadanie;
+bez `early_stopping` było to ok. 6 min, patrz niżej). Metody to warianty z
 `analysis2` i podstawowe warianty pozostałych rodzin (23 bloki), a nie cała siatka z `all.toml`:
 pytaniem jest, czy ranking metod przenosi się na inne zespoły, a nie wpływ każdej opcji.
 Bez `class_weight` per zbiór, bo `MLPClassifier` nie ma wag klas (porównanie wag dla modeli
 liniowych: `configs/check/bagging.toml`).
+
+**MLP z `early_stopping` (2026-12-17).** Członek MLP16 domyślnego `MLPClassifier` (adam,
+`tol = 1e-4` na stracie uczącej) robił 100–400 epok, a zespół 501 sieci uczył się ok. 6 min
+(phishing 355 s, magic 321 s, 16 rdzeni), co dawało kilka dni na config zgodności.
+`early_stopping=True` (stop, gdy wynik na 10% próbki członka nie rośnie przez 10 epok) kończy
+po 30–50 epokach: zespół 65 s / 77 s. Pomiar pojedynczego członka (jeden wątek): `tol = 1e-3`
+daje podobny zysk; `lbfgs` (`max_iter = 200`) jest 2–5x szybszy i najdokładniejszy, ale liczy
+gradient na całej próbce, więc na dużych zbiorach zysk maleje, i nie łączy się z
+`early_stopping` (sklearn stosuje je tylko dla `adam` / `sgd`); `max_iter = 100` i większy
+`batch_size` dają tylko 1,2–2,5x; ograniczenie wątków BLAS w powtórzonym pomiarze nic nie
+dało. Koszt: zespół ze wczesnym zatrzymaniem jest mniej dokładny (phishing 96,8 → 94,3%,
+magic 87,7 → 86,9%), a zgodność metod z pełnym zespołem i liczba odpytanych członków prawie się
+nie zmieniają (HYPER_pi98: 5,2 → 6,1 i 11,1 → 9,4 członka). Badanie dotyczy wczesnego
+zatrzymania na danym zespole, nie najlepszej sieci, więc szybszy trening jest wart tej straty.
+Zmiana bez nowej nazwy modelu, bo przed nią nie było wyników `bagging_mlp*` poza
+`configs/check/bagging.toml`.
 
 ## Metody
 

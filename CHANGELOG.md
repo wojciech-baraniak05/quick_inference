@@ -1,3 +1,18 @@
+# Changes: early stopping for MLP bagging members (2026-12-17)
+
+- **`bagging_mlp*` members train with `early_stopping=True`** (`benchmark.data.base_estimator`;
+  stratified 10% of each member's sample held out, stop after 10 epochs without improvement).
+  A 501-member MLP16 ensemble trained in 65 s / 77 s instead of 355 s / 321 s (phishing /
+  magic, 16 cores). Cost: the full ensemble is less accurate (phishing 96.8 → 94.3%, magic
+  87.7 → 86.9%); agreement with the full ensemble and members queried barely change.
+  `lbfgs` cannot be combined with it (sklearn applies early stopping to `adam` / `sgd` only).
+- **Run identity unchanged** (the model is still `bagging_mlp16`): no `bagging_mlp*` results
+  existed except `configs/check/bagging.toml`, whose MLP rows now differ from a rerun.
+- Config headers (`configs/agreement/*/bagging.toml`, `configs/time/binary/bagging.toml`) give
+  the new cost: on the order of a day per agreement task, 1.5–3 h for the timing config.
+- Docs: `docs/kod/benchmark/data.md`, `docs/Decyzje projektowe.md` (measured alternatives),
+  `docs/Konfiguracja.md`.
+
 # Changes: timing config for bagging ensembles (2026-12-17)
 
 - **New `configs/time/binary/bagging.toml`**: the protocol, datasets (11 real binary) and 16

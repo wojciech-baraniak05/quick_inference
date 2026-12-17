@@ -124,7 +124,8 @@ def base_estimator(model: str, seed: int | None = None,
                    class_weight: str | None = None) -> ClassifierMixin:
     """Model bazowy członka baggingu z nazwy modelu (BAGGING_MODEL): "bagging_lr" ->
     LogisticRegression, "bagging_linsvc" -> LinearSVC, "bagging_mlp<N>[x<M>...]" ->
-    MLPClassifier z warstwami ukrytymi (N, M, ...). Nieznana nazwa -> ValueError (config.py
+    MLPClassifier z warstwami ukrytymi (N, M, ...) i early_stopping (10% próbki członka na
+    walidację, więc każda klasa musi mieć w niej co najmniej 2 próbki). Nieznana nazwa -> ValueError (config.py
     sprawdza nią klucz model). seed ustawia random_state sieci; BaggingClassifier i tak nadaje
     każdemu członkowi własne ziarno.
 
@@ -151,7 +152,11 @@ def base_estimator(model: str, seed: int | None = None,
     sizes = tuple(int(n) for n in kind.removeprefix("mlp").split("x"))
     if min(sizes) < 1:
         raise ValueError(f"model {model!r}: hidden layer sizes must be positive, got {sizes}")
-    return MLPClassifier(hidden_layer_sizes=sizes, max_iter=500, random_state=seed)
+    # early_stopping: stop, gdy wynik na 10% próbki członka (stratyfikowane) nie rośnie przez
+    # 10 epok; ok. 7x krótszy trening niż do tol = 1e-4 na stracie uczącej (docs/Decyzje
+    # projektowe.md). Działa tylko z solverem adam / sgd, lbfgs by je zignorował.
+    return MLPClassifier(hidden_layer_sizes=sizes, max_iter=500, early_stopping=True,
+                         random_state=seed)
 
 
 def train_forest(X_train: ArrayLike, y_train: ArrayLike, n_trees: int,

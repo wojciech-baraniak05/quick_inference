@@ -18,10 +18,10 @@
 # - metody: warianty z analysis2.binary_analysis (pi = 0.98, kolejność "fixed", out-of-bag)
 #   i podstawowe warianty pozostałych rodzin przy pi = 0.95 / 0.98.
 #
-# Koszt: zespół 501 sieci MLP16 uczy się ok. 6 min na 16 rdzeniach już na małych zbiorach
-# (zmierzone: phishing 355 s, magic 321 s), na większych dłużej; LR i LinearSVC to sekundy.
-# 475 zespołów MLP (19 zbiorów x 25 przebiegów), więc całość to kilka dni, prawie w całości
-# trening sieci. --resume po przerwaniu jest bezpieczne.
+# Koszt: zespół 501 sieci MLP16 (early_stopping) uczy się ok. 1-1,5 min na 16 rdzeniach na
+# małych zbiorach (zmierzone: phishing 65 s, magic 77 s), na większych dłużej; LR i LinearSVC
+# to sekundy. 475 zespołów MLP (19 zbiorów x 25 przebiegów), więc całość to rząd doby, prawie
+# w całości trening sieci. --resume po przerwaniu jest bezpieczne.
 # Uruchomienie z katalogu głównego:
 #   python -m benchmark configs/agreement/binary/bagging.toml
 # analiza: python -m analysis2.binary_analysis (ten sam plik wyników co all.toml)
