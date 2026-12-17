@@ -10,5 +10,6 @@ zasilanie sieciowe, bez innego obciążenia komputera.
 | Plik | Co mierzy |
 |---|---|
 | `binary/real.toml` | 11 rzeczywistych zbiorów binarnych, 1 seed × 5 foldów, `n_repeats = 5`, `n_online = 500`, `rf_sklearn`; 16 wariantów przy `pi = 0.98`, kolejność `fixed`, kalibracja out-of-bag (IB, HYPER ± `prior_balance`, OWN `lam` 0.25 / 0.5 / 0.75, GLEE, MARGIN i MARGIN_WC `rule = "normal"` dla `k` −1 / 0 / 1 / 2) |
+| `regression/all.toml` | 16 zbiorów regresji (6 syntetycznych, 10 rzeczywistych), 1 seed × 5 foldów, `n_repeats = 5`, `n_online = 500`, `rf_sklearn`; te same metody co w celu zgodności: GLEEREG i OWNREG (`t_oob` 5 / 20 / 50) dla `pi` 0.95 / 0.98 i `delta_std` 0.05 / 0.1 |
 
-`multiclass/` i `regression/` czekają na configi.
+`multiclass/` czeka na config.

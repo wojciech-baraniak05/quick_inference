@@ -309,8 +309,16 @@ niedomyślna wartość każdej opcji osobno przy `pi = 0.98`. Dotyczy to też `p
 `_pg95`). MARGIN zamiast `pi` ma `k` −1 / 0 / 1 / 2. Obejmuje wszystko z dawnych `main`, `ablation` i `params`. Opcje,
 których nie ma w domyślnej nazwie metody (`n_prior`, `smooth`, `min_votes`, `fpc`,
 `one_sided`, `n_calib`, `pi_glee`, `t_min`), dostają `name` z przyrostkiem (`_np1000`,
-`_sm0`, `_mv5`, `_nofpc`, `_2s`, `_nc1000`, `_pg95`, `_tmin10`). Wychodzi 65 / 73 / 39 bloków
-(binarne / wieloklasowe / regresja) + `rf_sklearn`.
+`_sm0`, `_mv5`, `_nofpc`, `_2s`, `_nc1000`, `_pg95`, `_tmin10`). Wychodzi 65 / 73 bloków
+(binarne / wieloklasowe) + `rf_sklearn`.
+
+**Regresja: mała pełna siatka (2026-12-17).** Zamiast jednego czynnika naraz: `pi` 0,95 / 0,98 ×
+`delta_std` 0,05 / 0,1, a dla `own_reg` także × `t_oob` 5 / 20 / 50, czyli 4 warianty `glee_reg`
+i 12 `own_reg`; kalibracja, kolejność drzew, `fpc`, `t_min` i rozmiary próbek zostają domyślne.
+Cel czasu mierzy te same 16 wariantów na tych samych zbiorach, więc każda metoda z tabel
+zgodności ma też czas. `delta_std` 0,01 odpada: w pliku testowym (201 drzew bez limitu
+głębokości) `glee_reg` oszczędzał przy niej tylko 12% drzew. Las jak w klasyfikacji binarnej:
+501 drzew, głębokość 5.
 
 **Pięć seedów.** Wahanie `agree_full` między lasami (odchylenie standardowe po 10 seedach,
 `binary_full` / `regression_full`, 3 seedy `multiclass_params`; mediana / 90. percentyl po

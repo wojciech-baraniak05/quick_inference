@@ -57,8 +57,9 @@ Badanie ma dwa cele z osobnymi configami
 - **Wszystkie zbiory zadania**: syntetyczne z `generated/<zadanie>` i rzeczywiste
   z `real_data/<zadanie>` ([[Zbiory danych]]); najpierw
   `python -m data_generate.generate` i `python -m data_generate.download`. Zbiory z `generated/sanity` nie wchodzą do testów.
-- **Wszystkie warianty metod** (siatka jeden czynnik naraz, [[Konfiguracja#Gotowe konfiguracje]]),
-  tylko `batch`, `n_repeats = 1`: czas nie jest mierzony, analiza pomija metryki czasu.
+- **Wszystkie warianty metod** (siatka jeden czynnik naraz, w regresji mała pełna siatka,
+  [[Konfiguracja#Gotowe konfiguracje]]), tylko `batch`, `n_repeats = 1`: czas nie jest
+  mierzony, analiza pomija metryki czasu.
 - Trzy zadania mogą liczyć się równolegle (`python -m benchmark ...` w trzech terminalach);
   `--resume` jest tu bezpieczne, bo czasy nie są wynikiem.
 - **Analiza**: `python -m analysis2.<zadanie>_analysis` czyta plik
@@ -73,6 +74,10 @@ lasy jak w celu zgodności (501 drzew, głębokość 5). Metody przy `pi = 0.98`
 `fixed`, kalibracja out-of-bag: `IB_pi98`, `HYPER_pi98` i `_bal`, `OWN_lam{0.25,0.5,0.75}_pi98`,
 `GLEE_pi98`, `MARGIN_k{-1,0,1,2}`, `MARGINWC_k{-1,0,1,2}_norm`. Wyniki
 `data/results/time/binary_real.parquet`.
+
+Regresja, `configs/time/regression/all.toml`: wszystkie 16 zbiorów zadania, ten sam protokół
+(1 seed × 5 foldów, `n_online = 500`, `n_repeats = 5`) i dokładnie te same metody i lasy co
+w celu zgodności. Wyniki `data/results/time/regression.parquet`.
 
 Oczekiwana moc: przy N = 16–19 zbiorach najmniejsze możliwe p Wilcoxona (2/2ᴺ) jest mniejsze
 od progu Holma także przy 65–73 porównaniach z kontrolą (0,05/73), więc test może odrzucić H0,

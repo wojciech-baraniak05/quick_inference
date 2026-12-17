@@ -1,0 +1,149 @@
+# Cel CZAS, regresja: szybkość predykcji na wszystkich zbiorach zadania (6 syntetycznych
+# i 10 rzeczywistych z UCI, docs/Zbiory danych.md). Metody i lasy dokładnie jak w
+# configs/agreement/regression/all.toml (501 drzew, głębokość 5), więc każda metoda z analizy
+# zgodności ma też zmierzony czas; zgodność i liczbę drzew liczy tamten plik.
+#
+# Pomiar: oba scenariusze (batch i online, n_online pierwszych próbek testu), czas = mediana
+# z n_repeats = 5 uruchomień, 1 seed x 5 foldów. rf_sklearn (rf.predict) daje speedup_vs_rf
+# obok speedup_vs_full.
+#
+# Zasady sesji (docs/Badania.md): cały plik w jednej sesji, bez --resume i ze
+# skip_existing = false (czasy z różnych sesji nie są porównywalne), zasilanie sieciowe,
+# bez innego obciążenia komputera (nie równolegle z celem zgodności).
+# Uruchomienie z katalogu głównego:
+#   python -m benchmark configs/time/regression/all.toml
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "regression"
+
+datasets = ["generated/regression", "real_data/regression"]
+out_file = "results/time/regression.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch", "online"]
+seeds = [1]
+folds = 5
+val_size = 0.0                      # metody regresyjne nie mają calib = "val"
+n_online = 500
+n_repeats = 5                       # czas = mediana z 5 uruchomień
+skip_existing = false               # czasy tylko z jednej sesji
+
+sklearn_soft_voting = true          # rf_sklearn: speedup_vs_rf
+save_proba = false                  # regresja nie ma rozkładu głosów
+
+
+[forest]
+n_trees = 501
+max_depth = 5
+
+
+# -------------------------------------------------------------------------------------------
+# metody: 17 bloków (+ rf_sklearn); pełna siatka pi x delta_std (x t_oob), bez innych opcji
+# -------------------------------------------------------------------------------------------
+# --- odniesienie -------------------------------------------------------------------------
+[[methods]]
+type = "full_averaging"             # full_averaging
+
+
+# --- GLEEREG: pi x delta_std (t_min domyślne = 15) ---------------------------------------
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi95_ds0.05
+pi = 0.95
+delta_std = 0.05
+
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi95_ds0.1
+pi = 0.95
+delta_std = 0.1
+
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi98_ds0.05
+pi = 0.98
+delta_std = 0.05
+
+[[methods]]
+type = "glee_reg"                   # GLEEREG_pi98_ds0.1
+pi = 0.98
+delta_std = 0.1
+
+
+# --- OWNREG, t_oob = 5: pi x delta_std (t_min domyślne = 15) -----------------------------
+[[methods]]
+type = "own_reg"                    # OWNREG_toob5_pi95_ds0.05
+pi = 0.95
+delta_std = 0.05
+t_oob = 5
+
+[[methods]]
+type = "own_reg"                    # OWNREG_toob5_pi95_ds0.1
+pi = 0.95
+delta_std = 0.1
+t_oob = 5
+
+[[methods]]
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.05
+pi = 0.98
+delta_std = 0.05
+t_oob = 5
+
+[[methods]]
+type = "own_reg"                    # OWNREG_toob5_pi98_ds0.1
+pi = 0.98
+delta_std = 0.1
+t_oob = 5
+
+
+# --- OWNREG, t_oob = 20: pi x delta_std (t_min domyślne = 15) ----------------------------
+[[methods]]
+type = "own_reg"                    # OWNREG_toob20_pi95_ds0.05
+pi = 0.95
+delta_std = 0.05
+t_oob = 20
+
+[[methods]]
+type = "own_reg"                    # OWNREG_toob20_pi95_ds0.1
+pi = 0.95
+delta_std = 0.1
+t_oob = 20
+
+[[methods]]
+type = "own_reg"                    # OWNREG_toob20_pi98_ds0.05
+pi = 0.98
+delta_std = 0.05
+t_oob = 20
+
+[[methods]]
+type = "own_reg"                    # OWNREG_toob20_pi98_ds0.1
+pi = 0.98
+delta_std = 0.1
+t_oob = 20
+
+
+# --- OWNREG, t_oob = 50: pi x delta_std (t_min domyślne = 15) ----------------------------
+[[methods]]
+type = "own_reg"                    # OWNREG_toob50_pi95_ds0.05
+pi = 0.95
+delta_std = 0.05
+t_oob = 50
+
+[[methods]]
+type = "own_reg"                    # OWNREG_toob50_pi95_ds0.1
+pi = 0.95
+delta_std = 0.1
+t_oob = 50
+
+[[methods]]
+type = "own_reg"                    # OWNREG_toob50_pi98_ds0.05
+pi = 0.98
+delta_std = 0.05
+t_oob = 50
+
+[[methods]]
+type = "own_reg"                    # OWNREG_toob50_pi98_ds0.1
+pi = 0.98
+delta_std = 0.1
+t_oob = 50

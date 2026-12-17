@@ -69,10 +69,11 @@ python -m analysis2.binary_analysis.view                # notatnik z tabelami i 
 
 Configi mają dwa cele. **Zgodność** — `configs/agreement/{binary,multiclass,regression}/all.toml`:
 wszystkie zbiory zadania (syntetyczne i rzeczywiste), 5 × 5 stratyfikowana walidacja
-krzyżowa, wszystkie warianty metod (każda rodzina dla kilku `pi` i każda opcja osobno),
+krzyżowa, wszystkie warianty metod (każda rodzina dla kilku `pi` i każda opcja osobno;
+w regresji mała pełna siatka),
 jeden pomiar (`n_repeats = 1`, tylko `batch`), pełny las jako kontrola testów; na zbiorach
-niezrównoważonych także las z `class_weight = "balanced"`. **Czas** — `configs/time/`, na
-razie pusty. Szybkie sprawdzenia: `configs/check/`
+niezrównoważonych także las z `class_weight = "balanced"`. **Czas** — `configs/time/`
+(binarne i regresja). Szybkie sprawdzenia: `configs/check/`
 ([Konfiguracja](docs/Konfiguracja.md#gotowe-konfiguracje),
 [protokół](docs/Badania.md#protokół-końcowych-przebiegów)).
 

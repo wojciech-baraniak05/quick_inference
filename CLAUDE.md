@@ -160,9 +160,10 @@ Things that aren't obvious from a single file:
   registry → config → docs).
 - Configs have two targets, each with `binary/`, `multiclass/`, `regression/`:
   `configs/agreement/<task>/all.toml` (agreement, trees and quality: all datasets, 5 × 5
-  stratified CV, every method variant one factor at a time plus a pi sweep, `n_repeats = 1`,
-  batch only, the full forest as the test control) and `configs/time/` (timing, empty for
-  now). Quick checks are in `configs/check/<task>.toml`. A new method option gets a block in
+  stratified CV, every method variant one factor at a time plus a pi sweep (regression: a small full
+  grid of `pi` x `delta_std` x `t_oob`), `n_repeats = 1`,
+  batch only, the full forest as the test control) and `configs/time/` (timing; `binary/real.toml`,
+  `regression/all.toml`, multiclass still empty). Quick checks are in `configs/check/<task>.toml`. A new method option gets a block in
   the agreement configs (with `name` if the option isn't in the default name). Forest
   settings (`n_trees`, `max_depth`, `class_weight`, `model`, `bag_max_features`) accept a
   list = one forest per value on the same split (`Config.forest_variants`); analysis tests

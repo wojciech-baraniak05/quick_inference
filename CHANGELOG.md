@@ -44,6 +44,17 @@
 - New `configs/check/bagging.toml` (three bagging models, 51 members, hard-voting methods);
   the members are `FastNet` from the library entry above.
 
+# Configs: regression agreement and timing (2026-12-17)
+
+- **`configs/agreement/regression/all.toml`** is now a small full grid instead of one factor at
+  a time: `pi` 0.95 / 0.98 x `delta_std` 0.05 / 0.1, and for `own_reg` also x `t_oob`
+  5 / 20 / 50 (4 `glee_reg` + 12 `own_reg` variants, was 27). The variants of calibration, tree
+  order, `fpc`, `t_min`, `n_calib`, `n_prior` and `delta_std` 0.02 / 0.2 are gone. Datasets,
+  5 x 5 cross-validation and the forest (501 trees, depth 5) are unchanged.
+- **New `configs/time/regression/all.toml`**: timing of the same methods on the same 16 datasets
+  and forests, 1 seed x 5 folds, `batch` and `online` (`n_online = 500`), `n_repeats = 5`,
+  results in `data/results/time/regression.parquet`.
+
 # Changes: remove `analysis/` and `tuning/` (2026-12-17)
 
 - **Removed `analysis/`** (summary, report, binary analysis, metrics, statistical tests,
