@@ -9,13 +9,13 @@ Te ustawienia działają tak samo w kilku metodach: kolejność drzew (`order`),
 wielu klas (`multiclass`, w HYPER / OWN z `rivals`) i źródło danych kalibracyjnych (`calib`). Pochodzą z dokumentu
 projektu, nie z artykułów metod.
 
-| Opcja | IB | HYPER | GLEE | MARGIN, MARGINPI, MARGINWC | OWN | `*_reg` |
-|---|---|---|---|---|---|---|
-| `order`, `seed` | ✓ | ✓ | ✓ (domyślnie `random`) | — | ✓ | ✓ |
-| `multiclass` | ✓ | ✓ | zawsze `k = 2` | — (dowolne `l`) | ✓ | — |
-| `rivals` | — | ✓ | — | — | ✓ | — |
-| `calib` | — (bez danych) | ✓ | — (bez danych) | ✓ | ✓ | — (`own_reg`: zawsze OOB) |
-| `name`, `enabled` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Opcja | IB | HYPER | GLEE | MARGIN, MARGINPI, MARGINWC | OWN | SOFTMAX | `*_reg` |
+|---|---|---|---|---|---|---|---|
+| `order`, `seed` | ✓ | ✓ | ✓ (domyślnie `random`) | — | ✓ | ✓ | ✓ |
+| `multiclass` | ✓ | ✓ | zawsze `k = 2` | — (dowolne `l`) | ✓ | — (suma po wszystkich rywalach) | — |
+| `rivals` | — | ✓ | — | — | ✓ | — | — |
+| `calib` | — (bez danych) | ✓ | — (bez danych) | ✓ | ✓ | ✓ (OOB: urny z głosów) | — (`own_reg`: zawsze OOB) |
+| `name`, `enabled` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## order
 
@@ -88,7 +88,8 @@ pamięci. Próbki, w których pierwsza `k` zawiera klasę bez głosów, nie traf
 
 ## calib
 
-Na jakich danych metoda się kalibruje (a priori w HYPER / OWN, ranking i `N*` w MARGIN).
+Na jakich danych metoda się kalibruje (a priori w HYPER / OWN, ranking i `N*` w MARGIN,
+`beta` w SOFTMAX).
 
 | Wartość | Dane | Plusy | Minusy |
 |---|---|---|---|

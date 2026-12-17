@@ -7,6 +7,8 @@
 # Liczba seedów: docs/Decyzje projektowe.md (wahanie agree_full między lasami).
 # Uruchomienie z katalogu głównego (--resume po przerwaniu jest tu bezpieczne):
 #   python -m benchmark configs/agreement/regression/all.toml
+# analiza z katalogu głównego:
+#   python -m analysis2.regression_analysis
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)

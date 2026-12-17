@@ -86,8 +86,8 @@ mniejszych (`T201_L5`, `T51_L2`, `T51_L3`).
 ## Plik wyników
 
 Wszystkie przebiegi są w jednym pliku Parquet `data/<out_file>`, wiersz na (przebieg,
-scenariusz, metoda). Plik trzyma **tylko dane surowe**: metryki liczy z niego `analysis/`
-([[metrics#compute_metrics]]), więc poprawka albo nowa metryka obejmuje też stare przebiegi.
+scenariusz, metoda). Plik trzyma **tylko dane surowe**: metryki liczy z niego `analysis2/`
+([[common]]), więc poprawka albo nowa metryka obejmuje też stare przebiegi.
 Szczegóły formatu: [[storage]].
 
 Kolumny są zapisywane w stałej kolejności, w pięciu grupach (`COLUMNS` w [[storage]]):
@@ -130,48 +130,9 @@ scenariuszem i metodą; reszta zostaje. Przebiegi z innymi ustawieniami dopisuj�
 a metoda dodana później dołącza do zapisanych przebiegów tego samego zbioru, seeda i foldu.
 Z `--resume` (`skip_existing`) metody już zapisane nie są liczone ponownie ([[Konfiguracja]]).
 
-### Kolumny metryk
+### Metryki
 
-`compute_metrics` zwraca te same wiersze z metrykami zamiast tablic (obok zostają kolumny
-przebiegu, `mode`, `method`, `method_type`, `params`, `pi`, `delta` i kolumny pochodzenia).
-
-| Kolumna | Znaczenie |
-|---|---|
-| `accuracy`, `precision`, `recall`, `f1` | jakość względem prawdziwych etykiet (makro) |
-| `agree_rf` | odsetek próbek z tą samą predykcją co `rf_sklearn` (gdy `sklearn_soft_voting = true`) |
-| `agree_full` | to samo względem `full_voting` (gdy jest w `[[methods]]`) |
-| `agree_full_minclass`, `agree_rf_minclass` | najmniejsza po klasach zgodność z odniesieniem wśród próbek, którym odniesienie daje tę klasę (strata klasy rzadkiej) |
-| `time_s`, `ms_per_sample` | łączny czas predykcji; czas na próbkę w ms |
-| `speedup_vs_rf`, `speedup_vs_full` | ile razy szybciej niż odniesienie (> 1 = szybciej) |
-| `trees_mean`, `trees_median`, `trees_min`, `trees_max` | liczba odpytanych drzew na próbkę |
-| `trees_frac` | `trees_mean / T` — jaka część lasu była potrzebna |
-
-Regresja:
-
-| Kolumna | Znaczenie |
-|---|---|
-| `mae`, `rmse`, `r2` | jakość względem prawdziwych wartości |
-| `agree_rf`, `agree_full` | odsetek próbek z predykcją nie dalej niż `delta` metody od `rf_sklearn` / `full_averaging`; dla metod bez `delta` — równych z dokładnością arytmetyki |
-| `mad_rf`, `mad_full` | średnia różnica bezwzględna względem odniesienia |
-| `maxdiff_rf`, `maxdiff_full` | największa różnica bezwzględna |
-
-Kolumny porównania (`*_rf`, `*_full`) są tylko wtedy, gdy metoda odniesienia jest
-w przebiegu: brak kolumny jest bezpieczniejszy niż wartość, która nic nie znaczy.
-
-## Raport strojenia
-
-[[tuning]] zapisuje `data/<out_file>` (`results/tuning/<zadanie>.csv`): wiersz na zbiór,
-zastępowany przy ponownym strojeniu tego samego `dataset_path`. Obok leży baza SQLite
-Optuny `<out_file>.db` ze wszystkimi trialami (study na zbiór, nazwa = `dataset_path`); da
-się ją czytać `optuna.load_study(study_name=..., storage="sqlite:///...")`.
-
-| Kolumna | Znaczenie |
-|---|---|
-| `dataset`, `dataset_path`, `task`, `metric` | zbiór, zadanie, metryka celu (`f1` klasy 1 / `f1_macro` / `r2`) |
-| `n_rows`, `n_rows_used`, `n_features` | wiersze pliku, wiersze po przycięciu do `max_rows`, liczba cech |
-| `n_trials`, `n_pruned` | zakończone triale (ukończone + ucięte), w tym ucięte przez pruner |
-| `best_trial`, `score_mean`, `score_std` | numer najlepszego trialu, średnia i odchylenie standardowe (ddof = 1) metryki po foldach |
-| `default_score` | ta sama walidacja dla domyślnego lasu sklearn (trial 0) |
-| `max_depth`, `min_samples_leaf`, `max_features`, `max_samples`, `class_weight` | najlepsze parametry; `none` = brak limitu / wag, `max_features` jako ułamek cech; `class_weight` tylko w klasyfikacji |
-| `n_trees`, `folds`, `seed` | ustawienia strojenia |
-| `time_s` | łączny czas zakończonych triali, także z przerwanych przebiegów |
+Metryki nie są kolumnami pliku: `analysis2` liczy je z tablic `y_true`, `y_pred`, `n_used`
+las po lesie (zgodność z pełnym lasem, jakość i jej różnica z pełnym lasem, `wr`, w regresji
+też `dev`). Lista metryk i pliki CSV: [[binary_analysis#Pliki]],
+[[multiclass_analysis#Metryki]], [[regression_analysis#Metryki]].

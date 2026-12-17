@@ -26,8 +26,8 @@ Przy jednostajnym a priori HYPER daje tę samą tablicę co [[ib_pruning]].
 
 ## A priori
 
-### _nonempty_votes
-Usuwa wiersze bez żadnego głosu (np. próbka bez drzew OOB). Pusto → `ValueError`.
+Wiersze bez żadnego głosu (np. próbka bez drzew OOB) usuwa [[calib_data#nonempty_votes]]
+(wspólne z [[softmax]]; do 2026-12-17 `_nonempty_votes` w tym module).
 
 ### leader_weights
 ```python
@@ -37,7 +37,7 @@ Waga każdej próbki w histogramie a priori. `"none"`: 1. `"balanced"` (**sugest
 `1 / liczba próbek o tej samej klasie prowadzącej` (`argmax` głosów), więc każda klasa
 prowadząca ma tę samą masę. Po co: gwarancja `pi` jest średnią po a priori, czyli po
 próbkach; na danych niezbalansowanych HYPER staje po 1 drzewie i gubi 36–60% predykcji
-klasy rzadkiej pełnego lasu (`agree_full_minclass`, [[evaluation]]).
+klasy rzadkiej pełnego lasu (`agree_full_minclass`).
 
 ### urn_composition
 ```python
@@ -327,7 +327,7 @@ klasa prowadząca ma tę samą masę i gwarancja jest średnią po klasach. Pró
 (`lam = 0,5`) ta sama zmiana usuwa straty klasy rzadkiej (0,062 / 0,053 → 0 / 0,002)
 bez wzrostu ogólnej niezgodności. Przyrostek `_bal`; parametr mają `Hyper` i `Own`, działa
 też z `multiclass = k`. Stratę klasy rzadkiej pokazuje metryka `agree_full_minclass`
-(najmniejsza po klasach pełnego lasu zgodność, `analysis/metrics.py`, `evaluation.py`).
+(najmniejsza po klasach pełnego lasu zgodność; liczył ją usunięty pakiet `analysis/`).
 
 ### hyper_table(prior, pi) — tablica progów
 

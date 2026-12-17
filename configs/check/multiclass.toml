@@ -2,8 +2,7 @@
 # seed, każda metoda w wariancie podstawowym i _top2. Do sprawdzenia, czy wszystko się liczy po
 # zmianach w kodzie, nie do wniosków. Wyniki w osobnym pliku. Uruchomienie:
 #   python -m benchmark configs/check/multiclass.toml
-# podsumowanie z katalogu głównego:
-#   python -m analysis.summary data/results/check/multiclass.parquet
+# wyniki: benchmark.storage.read_results("data/results/check/multiclass.parquet")
 # Wnioski: cel zgodności configs/agreement/multiclass/all.toml (czasy: configs/time/).
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
@@ -107,3 +106,12 @@ type = "own"                        # OWN_lam0.5_pi98_glee
 pi = 0.98
 lam = 0.5
 glee = true
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98
+pi = 0.98
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_soft: soft voting (sugestia własna)
+pi = 0.98
+voting = "soft"

@@ -15,9 +15,9 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | zbiory wieloklasowe | `datasets = ["generated/multiclass/…"]`; dla 4+ klas `multiclass = 2` (albo `3`) |
 | rzeczywiste dane | `datasets = ["real_data/binary"]` (11 zbiorów z UCI, do 100 000 wierszy, [[Zbiory danych]]) |
 | rzetelne czasy | `n_repeats = 3–5`, większe `n_online` |
-| out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` / `margin_pi` / `margin_wc` bez `calib` i z `calib = "val"` |
+| out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` / `margin_pi` / `margin_wc` / `softmax` bez `calib` i z `calib = "val"` |
 | koszt przy tej samej zgodności | kilka bloków każdej metody z różnym `pi` (MARGIN: różnym `k`) |
-| wpływ wag klas lasu | `class_weight = ["none", "balanced"]` w `[forest.per_dataset.<zbiór>]`: dwa lasy na tym samym podziale, porównanie w parach (tabela `class_weight_variants` w [[report]]) |
+| wpływ wag klas lasu | `class_weight = ["none", "balanced"]` w `[forest.per_dataset.<zbiór>]`: dwa lasy na tym samym podziale; `analysis2` traktuje każdy jako osobną komórkę (zbiór, `class_weight`) |
 | wpływ parametrów metod, kolejności drzew, `pi` (zgodność, drzewa, jakość) | gotowe `configs/agreement/<zadanie>/all.toml` (protokół niżej): wszystkie warianty metod naraz |
 | czas | `configs/time/<zadanie>/` (protokół niżej); na razie `binary/real.toml` |
 
@@ -27,19 +27,19 @@ Zastępowany jest tylko wiersz z tymi samymi ustawieniami, scenariuszem i metod�
 poprawce w kodzie). Osobny plik przydaje się, gdy chcesz zachować oba wyniki takiego
 powtórzenia.
 
-## Uruchomienie i podsumowanie
+## Uruchomienie i analiza
 
 ```powershell
-python -m benchmark          # albo: ... configs/agreement/binary/all.toml
-python -m analysis.summary   # domyślnie out_file z configu
-python -m analysis.summary data/results/regression.parquet 0.98 0.99   # + koszt przy tych agree_full
+python -m benchmark configs/agreement/binary/all.toml
+python -m analysis2.binary_analysis          # CSV w data/results/analysis2/binary/
+python -m analysis2.binary_analysis.view     # tabele i wykresy tych CSV (komórki # %%)
 ```
 
-`summary.py` ([[summary]]) wypisuje średnie metryk po przebiegach (seedy × foldy) dla
-każdego zbioru i metody,
-osobno dla `batch` i `online`, a na końcu przebiegi z `agree_full < pi`. Ustawienia, które
-w pliku się zmieniają (np. dwa `max_depth`), stają się dodatkowymi poziomami tabeli, więc
-nie są uśredniane razem.
+Wieloklasowa i regresja: `python -m analysis2.multiclass_analysis` /
+`python -m analysis2.regression_analysis` (plik wyników, liczba drzew i metody są na
+początku ich `data.py`). Analiza obejmuje wybrane warianty metod na plikach celu zgodności
+([[binary_analysis]], [[multiclass_analysis]], [[regression_analysis]]); wyniki szybkich
+sprawdzeń z `configs/check/` czyta się wprost z pliku (niżej, [[#Analiza interaktywna]]).
 
 ## Protokół końcowych przebiegów
 
@@ -58,11 +58,12 @@ Badanie ma dwa cele z osobnymi configami
   z `real_data/<zadanie>` ([[Zbiory danych]]); najpierw
   `python -m data_generate.generate` i `python -m data_generate.download`. Zbiory z `generated/sanity` nie wchodzą do testów.
 - **Wszystkie warianty metod** (siatka jeden czynnik naraz, w regresji mała pełna siatka,
-  [[Konfiguracja#Gotowe konfiguracje]]), tylko `batch`, `n_repeats = 1`: czas nie jest mierzony, raport pomija metryki czasu.
+  [[Konfiguracja#Gotowe konfiguracje]]), tylko `batch`, `n_repeats = 1`: czas nie jest
+  mierzony, analiza pomija metryki czasu.
 - Trzy zadania mogą liczyć się równolegle (`python -m benchmark ...` w trzech terminalach);
   `--resume` jest tu bezpieczne, bo czasy nie są wynikiem.
-- **Raport**: `python -m analysis.report` bez argumentów czyta trzy pliki
-  `data/results/agreement/*.parquet` przebieg po przebiegu ([[report]]).
+- **Analiza**: `python -m analysis2.<zadanie>_analysis` czyta plik
+  `data/results/agreement/<zadanie>.parquet` las po lesie ([[binary_analysis]]).
 
 **Czas** — `configs/time/<zadanie>/`. Zasady pomiaru: jedna sesja dla całego
 pliku, bez `--resume` i z `skip_existing = false` (czasy metod z różnych sesji nie są
@@ -80,37 +81,38 @@ w celu zgodności. Wyniki `data/results/time/regression.parquet`.
 
 Oczekiwana moc: przy N = 16–19 zbiorach najmniejsze możliwe p Wilcoxona (2/2ᴺ) jest mniejsze
 od progu Holma także przy 65–73 porównaniach z kontrolą (0,05/73), więc test może odrzucić H0,
-choć z mniejszą mocą niż przy kilku metodach. Przy mniejszej liczbie zbiorów raport wypisuje
-ostrzeżenie.
+choć z mniejszą mocą niż przy kilku metodach. Najmniejsze możliwe p jest w kolumnie
+`min_possible_p` tabeli `T3_wilcoxon.csv`.
 
 ## Jak czytać testy statystyczne
 
-Wszystkie testy są w [[stat_tests]], a [[report]] i [[binary]] tylko je wywołują.
-Kontrolą jest pełny zespół (`full_voting` / `full_averaging`).
+Testy liczy `analysis2/common/` ([[common]]), tabele opisuje [[binary_analysis#Pliki]].
+Jednostką testów między metodami jest komórka (zbiór, `class_weight`), z wartością uśrednioną
+po przebiegach (seed, fold); odniesieniem testów par jest metoda własna (`PROPOSED`).
 
-| Tabela | Pytanie | Jednostka | Jak czytać |
-|---|---|---|---|
-| `pi_guarantee_*` | czy zgodność z pełnym lasem jest >= `pi` | przejście (zbiór, seed) | `violations`: przejścia z istotnym naruszeniem po Holmie w obrębie metody; `ci_lo`/`ci_hi`: przedział Cloppera–Pearsona zgodności łącznej |
-| `mcnemar_*` | czy metoda myli się inaczej niż pełny las | przejście | `reject_all`: zbiory, na których H0 odrzucono w każdym powtórzeniu; `full_better_all`: z tego zawsze na korzyść pełnego lasu |
-| `tost_*` | czy jakość jest równoważna w ±`eq_margin` (domyślnie 0,5 pp) | zbiór (łącznie), przebieg (per zbiór, poprawka Nadeau–Bengio) | `equivalent` / `better` / `worse` / `inconclusive`; `datasets_equiv`: zbiory z równoważnością |
-| `wilcoxon_control_*` | **test główny**: czy metoda różni się od kontroli | zbiór (mediana po przebiegach) | Holm po k − 1; `better`: metoda albo kontrola |
-| `friedman_*`, `posthoc_control_*`, `nemenyi_*` | czy rangi metod się różnią | zbiór | decyzja Friedmana z F Imana–Davenporta; post-hoc tylko po jej odrzuceniu |
-| `wilcoxon_pairs_*.csv` | wszystkie pary (dodatkowo) | zbiór | Holm po wszystkich parach: przy wielu metodach mała moc |
+| Tabela | Pytanie | Jak czytać |
+|---|---|---|
+| `T2_main.csv` | ile wynosi metryka metody na komórce | średnia po przebiegach z przedziałem 95%: t z wariancją Nadeau–Bengio, dla `wr` / `dis` bootstrap BCa |
+| `T3_friedman.csv`, `T3_ranks.csv` | czy rangi metod się różnią | Friedman i średnie rangi z CD Nemenyiego (diagramy CD w `view.py`) |
+| `T3_wilcoxon.csv` | **test główny**: czy `PROPOSED` różni się od metody | Wilcoxon po komórkach, Holm, średnia różnica z przedziałem, korelacja rangowo-dwuseryjna |
+| `T3_within_dataset.csv`, `T3_wtl.csv` | na ilu komórkach `PROPOSED` wygrywa | różnica na każdej komórce (Nadeau–Bengio, Holm po komórkach), wygrane / remisy / porażki |
+| `S4_sensitivity.csv`, `S4_pi_target.csv` | czy metody dotrzymują `pi` | odsetek zbiorów z `agree ≥ target` i stratą ≤ `loss`; cel `pi` a obserwowana zgodność |
+| `T6_speed.csv` | jakie jest przyspieszenie | czas `full_voting` / czas metody na tym samym lesie, z pliku celu czasu |
 
 ## Jak czytać wyniki
 
-- **Zgodność.** Dla IB `agree_full` powinno być ≥ `pi`, zwykle jest *znacznie* wyższe
+- **Zgodność** (`agree`: zgodność z pełnym lasem). Dla IB powinna być ≥ `pi`, zwykle jest *znacznie* wyższe
   (np. 0,997 przy `pi = 0.98`): `pi` to minimalne prawdopodobieństwo zgodności w chwili
   stopu, a większość próbek jest daleko od granicy decyzyjnej. HYPER i OWN dają zgodność
-  bliską `pi` (gwarancja średnia). MARGIN nie ma `pi` — jego `agree_full` zależy od `k`;
+  bliską `pi` (gwarancja średnia). MARGIN nie ma `pi` — jego zgodność zależy od `k`;
   MARGINPI i MARGINWC mają `pi` (zgodność na zbiorze kalibracyjnym, MARGINWC bardzo
   zachowawczo, [[Metoda MARGIN#Wariant własny: MARGINWC]]).
 - **Porównuj przy tej samej zgodności, nie przy tym samym `pi`.** Metody o tym samym `pi`
-  dają różne gwarancje ([[Przegląd metod#Jak metody się od siebie różnią]]). [[tradeoff]]
-  z kilku `pi` / `k` jednej rodziny buduje krzywą (zgodność, koszt) i odczytuje koszt
-  (`trees_frac`, `ms_per_sample`) potrzebny do zadanej zgodności.
-- **Klasa rzadka.** `agree_full` bliskie 1 nie wyklucza, że metoda gubi predykcje klasy
-  rzadkiej — patrz `agree_full_minclass` ([[Metoda HYPER#Czego się spodziewać]]).
+  dają różne gwarancje ([[Przegląd metod#Jak metody się od siebie różnią]]). Kilka
+  `pi` / `k` jednej rodziny daje krzywą (zgodność, koszt), z której odczytuje się koszt
+  potrzebny do zadanej zgodności.
+- **Klasa rzadka.** Zgodność bliska 1 nie wyklucza, że metoda gubi predykcje klasy
+  rzadkiej ([[Metoda HYPER#Czego się spodziewać]]).
 - **Jakość.** `accuracy` metod z wczesnym stopem jest bardzo blisko `full_voting`; różnica
   względem `rf_sklearn` wynika głównie z soft vs hard voting, a nie z przycinania.
 - **Oszczędność pracy.** `trees_frac` to zysk niezależny od implementacji — najlepszy do
@@ -144,57 +146,35 @@ ten sam soft voting na `FastTree` ([[reference#SklearnRF]]), więc w nowych wyni
 ## Analiza interaktywna
 
 Wyniki są w pliku, a nie w obiektach benchmarku, więc analiza zaczyna się od jego
-wczytania. Z katalogu głównego:
+wczytania czytnikami [[storage]]. Z katalogu głównego:
 
 ```python
-import sys
-sys.path.insert(0, "analysis")               # moduły analysis/ (quick_inference jest zainstalowany)
 import numpy as np, pandas as pd
-from metrics import compute_metrics
-from summary import aggregate, summary
+from benchmark.storage import iter_runs, read_identity, read_results
 
-f = "data/results/binary.parquet"
-raw = pd.read_parquet(f)
-m = compute_metrics(raw)                            # te same wiersze, tablice → metryki
-summary(m)                                          # to samo, co python -m analysis.summary
-aggregate(m, by=["dataset"], mode="batch")          # mean/std po seedach
-aggregate(m, by=[], mode="online", stats="mean")    # wiersz na metodę
+f = "data/results/check/binary.parquet"
+raw = read_results(f)                               # cały plik (tylko małe pliki)
+ids = read_identity(f)                              # bez kolumn tablicowych
 
-# część pliku: kolumny i wiersze wybrane przy czytaniu
-pd.read_parquet(f, columns=["dataset", "seed", "method", "time_s"],
-                filters=[("mode", "==", "batch"), ("dataset", "==", "imbalanced")])
+# zgodność z pełnym lasem w każdym przebiegu, bez wczytywania całego pliku
+for run in iter_runs(f):
+    batch = run[run["mode"] == "batch"].set_index("method")
+    full = batch.loc["full_voting", "y_pred"]
+    agree = {m: np.mean(y == full) for m, y in batch["y_pred"].items()}
 
 # dane per próbka: rozkład liczby drzew IB na jednym zbiorze, wszystkie seedy
-r = raw.query("mode == 'batch' and method == 'IB_pi98' and dataset == 'binary_small'")
+r = raw.query("mode == 'batch' and method == 'IB_pi98' and dataset == 'binary_check'")
 np.bincount(np.concatenate(r["n_used"].to_numpy()))
 ```
 
-`compute_metrics` potrzebuje kolumn `method`, `mode`, `time_s`, `T`, `task` i tablic
-(w regresji też `delta`). Przebiegi rozpoznaje po pozostałych kolumnach, więc można mu dać
-tabelę zawężoną do części zbiorów, seedów lub scenariuszy. **Metody filtruj dopiero
-w wyniku**: bez wiersza `full_voting` pozostałe metody tracą `agree_full`
-i `speedup_vs_full`. Dla 100 przebiegów po 7 metod liczy ok. 3 s. Czasy metod policzonych
-w różnych uruchomieniach (różne `finished_at`) porównuj ostrożnie.
+Duże pliki (cel zgodności) czytaj przebieg po przebiegu (`iter_runs`): pięć seedów zajmuje
+w pandas ok. 17 GB. Czasy metod policzonych w różnych uruchomieniach (różne `finished_at`)
+porównuj ostrożnie.
 
-## Pełna analiza i raport
+## Pełna analiza
 
-- [[binary]] (`python -m analysis.binary`, komórki `# %%`): klasyfikacja binarna — jakość
-  (accuracy, balanced accuracy, precision/recall/F1 klasy rzadkiej, macro F1, MCC), koszt
-  (drzewa na próbkę, też per klasa), zgodność z `full_voting` (ogólna, zbalansowana, na
-  klasie rzadkiej), szybkość i testy z [[stat_tests]] (dwumianowy `agree ≥ pi` i McNemar
-  per przejście, TOST ±0,5 pp z poprawką Nadeau–Bengio, Friedman + post-hoc, Wilcoxon
-  z kontrolą). Domyślnie czyta szybki plik `binary_test.parquet` (seed 1, wszystkie
-  foldy) budowany z `agreement/binary.parquet` (a bez niego ze starszych
-  `binary_main.parquet` / `binary_full.parquet`); analiza jest na poziomie próbek
-  i wczytuje plik w całości, więc pełny plik pięciu seedów może się nie zmieścić w pamięci.
-- [[report]]: porównanie z dokumentu wymagań (WF-05–WF-07, [[Wymagania]]) dla
-  klasyfikacji binarnej, wieloklasowej i regresji naraz; tabele (CSV, Markdown, LaTeX)
-  i `report.md` z diagramami różnic krytycznych w `data/results/report/`:
-
-  ```powershell
-  python -m analysis.report                          # data/results/agreement/*.parquet
-  python -m analysis.report data/results/agreement/binary.parquet --target 0.98 --eq-margin 0.005
-  ```
-
-  Z `--target` progi każdej rodziny metod są najpierw kalibrowane do tej zgodności na
-  części walidacyjnej zbioru testowego (`--val-frac`).
+[[binary_analysis]], [[multiclass_analysis]] i [[regression_analysis]] (wspólny kod:
+[[common]]) liczą z pliku celu zgodności metryki przebiegów (jakość, różnica jakości
+z pełnym lasem, zgodność, `wr = 1 − n_used / T`), tabele z przedziałami, testy rangowe
+i przyspieszenie z pliku celu czasu. Wynikiem są pliki CSV w `data/results/analysis2/<zadanie>/`
+i notatniki `view.py` z wykresami.

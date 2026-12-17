@@ -8,8 +8,8 @@
 # Generowany siatką z sekcji niżej; nowa opcja metody = nowy blok z jej wartością niedomyślną.
 # Uruchomienie (trzy zadania mogą liczyć się równolegle, każde ma osobny out_file):
 #   python -m benchmark configs/agreement/binary/all.toml
-# raport z katalogu głównego (wszystkie trzy pliki celu zgodności):
-#   python -m analysis.report
+# analiza z katalogu głównego:
+#   python -m analysis2.binary_analysis
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
@@ -61,7 +61,7 @@ class_weight = ["none", "balanced"]
 
 
 # -------------------------------------------------------------------------------------------
-# metody: 65 bloków (+ rf_sklearn)
+# metody: 71 bloków (+ rf_sklearn)
 # -------------------------------------------------------------------------------------------
 # --- odniesienie -------------------------------------------------------------------------
 [[methods]]
@@ -426,3 +426,38 @@ ranking = "none"
 type = "margin_wc"                  # MARGINWC_pi98_val
 pi = 0.98
 calib = "val"
+
+# --- SOFTMAX (metoda własna; beta kalibrowana na urnach z głosów out-of-bag) -------------
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi95
+pi = 0.95
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98
+pi = 0.98
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_b1: stała beta = 1, bez kalibracji
+pi = 0.98
+beta = 1.0
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_val
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_cp
+pi = 0.98
+bound = "cp"
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_rand
+pi = 0.98
+order = "random"
+seed = 0
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_soft: soft voting, kalibracja pod rf.predict
+pi = 0.98
+voting = "soft"

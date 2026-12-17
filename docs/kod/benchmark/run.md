@@ -115,7 +115,7 @@ Stan jednego uruchomienia: config, `out_file`, [[storage#BenchmarkSuite]], przy 
 [[#print_header]], [[#run_dataset]] dla każdego zbioru, na końcu [[storage#save]] — scala
 części z `out_file` jednym zapisem. Gdy się nie uda (np. plik otwarty w innym programie),
 kończy się komunikatem, a części zostają do następnego uruchomienia. Metryki liczy się
-osobno: `python -m analysis.summary` ([[summary]]).
+osobno w `analysis2` ([[binary_analysis]]).
 
 ### run_dataset
 [[data#load_dataset]], [[data#can_stratify]] (klasyfikacja i każda klasa ma

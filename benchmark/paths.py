@@ -5,7 +5,7 @@ głównego repozytorium (katalog nad benchmark/), więc nie zależą od katalogu
       generated/{binary,multiclass,regression}/   zbiory syntetyczne (data_generate/generate.py)
       real_data/{binary,multiclass,regression}/   zbiory rzeczywiste (data_generate/download.py)
       results/                                    pliki wyników benchmarku (out_file)
-        report/                                   raport analysis/report.py
+        analysis2/{binary,multiclass,regression}/ pliki CSV analizy analysis2/
 
 Tablice progów IB pruning są w bibliotece (src/quick_inference/tables/)."""
 from pathlib import Path
@@ -15,4 +15,3 @@ DATA_DIR = ROOT / "data"
 GENERATED_DIR = DATA_DIR / "generated"
 REAL_DIR = DATA_DIR / "real_data"
 RESULTS_DIR = DATA_DIR / "results"
-REPORT_DIR = RESULTS_DIR / "report"

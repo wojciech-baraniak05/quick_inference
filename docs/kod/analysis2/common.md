@@ -7,8 +7,7 @@ aliases: [analysis2 common]
 # common — `analysis2/common/`
 
 Wspólna część trzech analiz: [[binary_analysis]], [[multiclass_analysis]]
-i [[regression_analysis]]. Nie zależy od zadania: różnice opisuje `data.Setup`. Nie importuje
-niczego z `analysis/`.
+i [[regression_analysis]]. Nie zależy od zadania: różnice opisuje `data.Setup`.
 
 | Plik | Rola |
 |---|---|
