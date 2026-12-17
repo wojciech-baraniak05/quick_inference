@@ -216,6 +216,7 @@ classDiagram
   SequentialPruning <|-- IBPruning
   SequentialPruning <|-- Hyper
   SequentialPruning <|-- Glee
+  SequentialPruning <|-- SoftmaxStop
   Hyper <|-- Own
   RegressionMethod <|-- SklearnRFReg
   RegressionMethod <|-- FullAveraging

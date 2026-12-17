@@ -9,7 +9,7 @@ from numpy.typing import ArrayLike
 from scipy.ndimage import uniform_filter
 
 from .base import FitData, SequentialPruning, top_votes
-from .calib_data import calibration_votes
+from .calib_data import calibration_votes, nonempty_votes
 from .memo import array_key, forest_memo
 from .params import check_choice, check_multiclass, check_pi, multiclass_suffix, pi_tag, top_k
 from .types import (CALIBS, CALIB_SUFFIX, BoolArray, Calib, FloatArray, IntArray, Multiclass,
@@ -30,14 +30,6 @@ PRIOR_BALANCES: tuple[PriorBalance, ...] = get_args(PriorBalance)
 # rywale bez tożsamości) | "identified" osobne a priori dla każdego podzbioru k klas
 Rivals = Literal["anonymous", "identified"]
 RIVALS: tuple[Rivals, ...] = get_args(Rivals)
-
-
-def _nonempty_votes(votes: ArrayLike) -> IntArray:
-    votes = np.asarray(votes)
-    votes = votes[votes.sum(axis=1) > 0]
-    if len(votes) == 0:
-        raise ValueError("no votes to estimate the prior (no out-of-bag or validation samples)")
-    return votes
 
 
 def leader_weights(votes: IntArray, balance: PriorBalance = "none") -> FloatArray:
@@ -102,7 +94,7 @@ def prior_from_votes(votes: ArrayLike, T: int, smooth: int = 5,
                      smooth_mode: SmoothMode = "mean",
                      balance: PriorBalance = "none") -> FloatArray:
     """A priori składu urny z głosów (n, l): tablica (T+1,)^(l-1) indeksowana T_1..T_{l-1}."""
-    votes = _nonempty_votes(votes)
+    votes = nonempty_votes(votes)
     return composition_prior(urn_composition(votes, T), leader_weights(votes, balance), T,
                              smooth, smooth_mode)
 
@@ -121,7 +113,7 @@ def topk_prior(votes: ArrayLike, T: int, k: int = 2, smooth: int = 5,
     z niej i jej rywali (T_c = T - suma: klasa c niejawna, ostatnia), z próbek, w których c jest
     wśród k klas o największej liczbie głosów. Rozkład jest symetryczny względem osi rywali.
     Klasa bez takich próbek ma rozkład jednostajny."""
-    votes = _nonempty_votes(votes)
+    votes = nonempty_votes(votes)
     n, l = votes.shape
     k = min(k, l)
     top = _top_classes(votes, k)
@@ -155,7 +147,7 @@ def subset_priors(votes: ArrayLike, T: int, k: int, smooth: int = 5,
     jest pierwszą k którejś próbki; podzbiory posortowane leksykograficznie. Próbki z klasą bez
     głosów w pierwszej k (przy l > k wybraną przypadkiem) są pomijane. Wagi leader_weights
     liczone na wszystkich próbkach."""
-    votes = _nonempty_votes(votes)
+    votes = nonempty_votes(votes)
     n, l = votes.shape
     k = min(k, l)
     top = _top_classes(votes, k)

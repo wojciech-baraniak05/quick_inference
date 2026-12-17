@@ -15,7 +15,7 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | zbiory wieloklasowe | `datasets = ["generated/multiclass/…"]`; dla 4+ klas `multiclass = 2` (albo `3`) |
 | rzeczywiste dane | `datasets = ["real_data/binary"]` (11 zbiorów z UCI, do 100 000 wierszy, [[Zbiory danych]]) |
 | rzetelne czasy | `n_repeats = 3–5`, większe `n_online` |
-| out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` / `margin_pi` / `margin_wc` bez `calib` i z `calib = "val"` |
+| out-of-bag a zbiór walidacyjny | `val_size = 0.1` i bloki `hyper` / `own` / `margin` / `margin_pi` / `margin_wc` / `softmax` bez `calib` i z `calib = "val"` |
 | koszt przy tej samej zgodności | kilka bloków każdej metody z różnym `pi` (MARGIN: różnym `k`) |
 | wpływ wag klas lasu | `class_weight = ["none", "balanced"]` w `[forest.per_dataset.<zbiór>]`: dwa lasy na tym samym podziale, porównanie w parach (tabela `class_weight_variants` w [[report]]) |
 | wpływ parametrów metod, kolejności drzew, `pi` (zgodność, drzewa, jakość) | gotowe `configs/agreement/<zadanie>/all.toml` (protokół niżej): wszystkie warianty metod naraz |

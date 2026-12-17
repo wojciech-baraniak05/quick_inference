@@ -53,7 +53,8 @@ Wszystkie lasy mają `T = 51` drzew, a dane `flip_y = 0.05` (część próbek z 
 
 Każda metoda jest opisana jedną fabryką, a każda fabryka przechodzi oba testy. Fabryki to
 po jednym przedstawicielu każdej ścieżki kodu: IB (`SequentialPruning`), MarginPi
-(`FixedVoting`) na zbiorze `three` i GLEEREG (pętla regresyjna).
+(`FixedVoting`) na zbiorze `three` i GLEEREG (pętla regresyjna), a także SOFTMAX
+(kalibracja OOB) i SOFTMAX z `voting = "soft"` (pętla soft) na `binary` i `three`.
 
 | Test | Wejście → oczekiwane | Wykrywa |
 |---|---|---|
@@ -108,6 +109,62 @@ Odniesienie: głosy out-of-bag z `rf.estimators_samples_` (próbki z ≥ 2 takim
 - `test_trees_needed_brute_force` (MAT): wszystkie podzbiory drzew dla `T = 7` (podstawa
   MarginPi i MarginWorstCase).
 
+## test_softmax.py — SOFTMAX
+
+Odniesienie: przewaga z `logit(pi)` policzona ręcznie, `scipy.special.softmax`,
+pierwiastki `scipy.optimize.brentq`, dystrybuanta `scipy.stats.binom` i naiwna symulacja
+stopu (wektorowo po próbkach, softmax ze scipy) dla wszystkich progów `beta` znalezionych
+przez `brentq`.
+- `test_fixed_beta_binary_lead` (SK + ręcznie, `beta` = 1 i 0,5, `pi = 0,95`): predykcja =
+  hard voting pierwszych `n_used` drzew; w chwili stopu przewaga ≥ 3 (6), drzewo wcześniej
+  < 3 (6).
+- `test_fixed_beta_multiclass_rule` (SK + MAT, 3 klasy): softmax lidera ≥ `pi` w chwili
+  stopu, < `pi` drzewo wcześniej.
+- `test_min_beta_root` (MAT): `min_beta` = pierwiastek z `brentq` dla 200 losowych stanów
+  4 klas i stanów z równymi rywalami, remis → `inf`, dwie klasy → `logit(pi) / d`.
+- `test_calibrate_beta_by_hand` (ręcznie): trzy próbki z remisem w pełnym głosowaniu i
+  brakami `-1`, wynik tuż pod `ln 3`; same jednomyślne próbki → tuż nad `ln 3`.
+- `test_calibrate_beta_brute_force` (MAT, 2–3 klasy, braki `-1`): zgodność naiwnej
+  symulacji ≥ `pi` przy wybranej `beta` i każdym progu poniżej, a wynik jest ten sam co
+  tuż pod pierwszym złym progiem (albo nad ostatnim).
+- `test_val_calibration` (SK + MAT, `calib = "val"`, kolejność lasu i `shuffled`): ten sam
+  warunek na trajektoriach walidacyjnych sklearn w kolejności odpytywania (permutacja
+  `default_rng(seed).permutation(T)`), a predykcja na zbiorze walidacyjnym zgadza się z
+  pełnym lasem na ≥ `pi` próbek.
+- `test_cp_bound_definition` (MAT): `bound = "cp"` ⇔ `P(Binom(n, 1 − pi) ≤ d) ≤ 0,05`.
+- `test_urn_trajectories_composition` (ręcznie): liczby kul różnią się od `T · udział`
+  o mniej niż 1 i sumują do `T`.
+- `test_parameter_checks`: `pi = 0,5` i `1`, `beta = 0`, `bound` przy stałej `beta`, zły
+  `voting`; nazwa `SOFTMAX_pi98_soft`.
+
+Soft voting (`voting = "soft"`). Odniesienie: `e.predict_proba` każdego drzewa sklearn
+(`tree_probas` w conftest), `rf.estimators_samples_`, `rf.predict`. Pomocnicze funkcje
+naiwnej symulacji (`naive_outcomes`, `breakpoints`, `assert_calibrated`) biorą wkład drzew
+jako wektory: jedynki klas (`one_hot`) albo rozkłady klas liści.
+- `test_fixed_beta_soft_rule` (SK + MAT, 2 i 3 klasy, stała `beta`): `S` = suma
+  `predict_proba` pierwszych `n_used` drzew; predykcja = argmax `S`,
+  `predict_proba_batch = S / n_used`, softmax(`beta S`) lidera ≥ `pi` w chwili stopu
+  i < `pi` drzewo wcześniej.
+- `test_calibrate_beta_soft_brute_force` (MAT, 2–4 klasy, braki `-1`): losowa tabela
+  rozkładów (Dirichlet), warunek `assert_calibrated` na przewagach rzeczywistych.
+- `test_calibrate_beta_scaled_brute_force` (MAT, 2–3 klasy, braki `-1`): wkład każdego
+  drzewa zamieniony wprost na `średnia + scale (wektor − średnia)` z losowym
+  `scale ∈ [1; 1,4]`; `assert_calibrated` na tych wektorach = kalibracja z `scale`.
+- `test_urn_scale_restores_variance` (MAT): urna z `m = 3, 4, 6` drzew, każde `T/m` razy;
+  po poprawce wariancja populacji urny = nieobciążona wariancja `m` wektorów ·
+  `(T − 1)/T`; `m = 1` → 1.
+- `test_val_calibration_soft` (SK + MAT, `calib = "val"`, kolejność lasu i `shuffled`,
+  60 próbek walidacyjnych, bo przy przewagach rzeczywistych prawie każdy stan to osobny
+  próg): `assert_calibrated` na trajektoriach `predict_proba`, a zgodność z `rf.predict`
+  ≥ `pi`.
+- `test_oob_leaf_ids` (SK): `-1` dokładnie tam, gdzie drzewo widziało próbkę, a wiersz
+  tabeli = `e.predict_proba` próbki.
+- `test_urn_leaf_trajectories_composition` (ręcznie): w kolumnie tylko jej liście OOB,
+  każdy `⌊T/m⌋` albo `⌈T/m⌉` razy, razem `T`; kolumna bez OOB odpada; przy 20 ziarnach
+  nadwyżka trafia do każdego z trzech liści; kolejność nieposortowana.
+
+Fabryka `softmax_soft` w `test_contract.py` sprawdza online = batch dla pętli soft.
+
 ## test_regression.py — regresja
 
 Odniesienie: wzory `c[t]` i `σ_t` z [[Metody regresyjne]], odchylenia liczone przez numpy.
@@ -148,6 +205,30 @@ błędzie, uruchamiano wskazane testy i przywracano plik (pełny zestaw, przed o
 | OWNREG: średnia zamiast mediany | `test_own_reg_prior_and_rule` |
 | t-Student: `t` zamiast `t − 1` stopni swobody | `test_rule_by_definition` |
 | rejestr nie pomija `enabled` | `test_build_method` |
+| SOFTMAX: reguła z luzem `1/pi + 0,05` | `test_fixed_beta_binary_lead` |
+| SOFTMAX: `min_beta` bez kroków Newtona | `test_min_beta_root` |
+| SOFTMAX: próbka bez stopu liczona jako niezgodna | `test_calibrate_beta_by_hand` |
+| SOFTMAX: ostatni zamiast pierwszego złego progu | `test_calibrate_beta_brute_force` |
+| SOFTMAX: wynik na złym progu zamiast tuż pod nim | `test_calibrate_beta_brute_force` |
+| SOFTMAX: Newton tylko dla stanów z różnymi przewagami rywali | `test_min_beta_root` |
+| SOFTMAX: online z luzem `1/pi + 0,05` | `test_online_equals_batch` |
+| SOFTMAX: kalibracja `val` w kolejności lasu przy `shuffled` | `test_val_calibration` |
+| SOFTMAX: poziom `1 − CP_LEVEL` w granicy Cloppera-Pearsona | `test_cp_bound_definition` |
+| SOFTMAX: remis pełnego głosowania → wyższy indeks | `test_calibrate_beta_by_hand` |
+| SOFTMAX: urna o złym składzie | `test_urn_trajectories_composition` |
+| SOFTMAX: wynik bez złego progu poniżej ostatniego | `test_calibrate_beta_by_hand` |
+| SOFTMAX soft: `0,9 beta` w regule | `test_fixed_beta_soft_rule` |
+| SOFTMAX soft: pełne głosowanie kalibracji jako hard voting liści | `test_calibrate_beta_soft_brute_force`, `test_val_calibration_soft` |
+| SOFTMAX soft: zaokrąglone głosy w kalibracji | `test_calibrate_beta_soft_brute_force`, `test_val_calibration_soft` |
+| SOFTMAX soft: nadwyżka urny zawsze dla pierwszego drzewa OOB | `test_urn_leaf_trajectories_composition` |
+| SOFTMAX soft: urna gubi jedno drzewo | `test_urn_leaf_trajectories_composition` |
+| SOFTMAX soft: identyfikatory liści bez przesunięcia drzewa | `test_oob_leaf_ids`, `test_val_calibration_soft` |
+| SOFTMAX soft: kalibracja `val` w kolejności lasu przy `shuffled` | `test_val_calibration_soft` |
+| SOFTMAX soft: online `n_used` o 1 za mało | `test_online_equals_batch` |
+| SOFTMAX soft: poprawka urny bez czynnika `(T − 1)/T` | `test_urn_scale_restores_variance` |
+| SOFTMAX soft: średnia poprawki po wszystkich krokach zamiast głosach próbki | `test_calibrate_beta_scaled_brute_force` |
+| SOFTMAX soft: licznik głosów poprawki rośnie dla wszystkich próbek | `test_calibrate_beta_scaled_brute_force` |
+| SOFTMAX soft: `scale` pominięte przy sumach | `test_calibrate_beta_scaled_brute_force` |
 | brak kontroli kształtu | — (usunięty `test_bad_shape`) |
 | wynik wspólny nie tylko do odczytu | — (usunięty `test_shared_results_readonly`) |
 | pamięć drzew po ponownym uczeniu | — (usunięty `test_cache_invalidated_on_refit`) |

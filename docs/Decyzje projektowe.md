@@ -322,6 +322,74 @@ zgodność na klasie rzadkiej), a jakość względem `y_true` porównuje się wp
 
 ## Metody
 
+### softmax: temperatura kalibrowana na urnach z głosów OOB
+
+(2026-12-17) SOFTMAX stopuje, gdy `softmax(beta · głosy)` daje liderowi `≥ pi`
+([[Metoda SOFTMAX]]).
+
+- **Kalibracja `beta`, a nie stały softmax.** `beta = 1` to posterior przy założeniu, że
+  każde drzewo ma rację z `q ≈ 0,73` dla każdej próbki; na próbkach bez konsensusu stała
+  przewaga pada przypadkiem (sprawdzenie na 51 drzewach: `agree_full` do 0,887 przy
+  `pi = 0,95`). Wariant `beta = 1.0` zostaje w configach jako ablacja.
+- **Jedna `beta` zamiast temperatury dla każdej próbki.** Temperatura dla próbki wymaga
+  a priori na `q` i rozkładu reszty lasu, czyli prowadzi do IB / HYPER; SOFTMAX ma być ich
+  najprostszym punktem odniesienia. Z tego samego powodu bez EM: cel (decyzja pełnego
+  lasu) jest obserwowany na danych kalibracyjnych, więc nie ma zmiennej ukrytej.
+- **Urny z głosów OOB zamiast uciętych trajektorii.** Na próbkę uczącą głosuje ok. 37%
+  lasu, a próbka, która nie stanie w tym czasie, liczyłaby się jako zgodna: kalibracja
+  zawyżała zgodność (3 klasy, 51 drzew: 0,922 na teście przy `pi = 0,95`). Głosy OOB
+  przeskalowane do `T` (jak a priori HYPER) i losowane bez zwracania dają `beta` bliską
+  kalibracji na zbiorze walidacyjnym. Kolejność drzew przy `calib = "oob"` nie gra więc roli
+  w kalibracji, tylko w predykcji.
+- **Największa `beta` z warunkiem dla wszystkich mniejszych**, tuż pod pierwszym złym
+  progiem (względnie `1e-9`): krzywa zgodności nie musi być monotoniczna (jak w MARGINPI),
+  a odstęp chroni przed zaokrągleniami na progu. Ta sama decyzja na kalibracji co każda
+  `beta` z przedziału pod złym progiem, więc wybór największej daje najwcześniejszy stop.
+- **Tablica `exp(−beta d)` zamiast `exp` w predykcji.** Przewagi lidera są całkowite
+  z `0..T`, więc reguła to suma odczytów z tablicy; online krok stopu jest ok. 3× tańszy
+  (mierzone: 4,9 → 1,7 µs), a czas online porównuje się z IB.
+- **Krzywa kalibracji strumieniowo i raz na las.** Z milionów rekordów (stanów, w których
+  próbka mogłaby stanąć) zmienia zgodność ok. 0,1%; pętla zapisuje tylko te zmiany (pamięć
+  ok. 600 MB → 11 MB przy 20000 próbkach i 501 drzewach). Krzywa zależy tylko od
+  trajektorii, `l` i `pi`, więc warianty `_cp` i `_rand` (przy OOB) dzielą ją przez
+  `forest_memo`.
+- **`pi ∈ (0,5; 1)`.** Przy `pi ≤ 0,5` remis lidera mógłby stopować, a `pi = 1` nigdy nie
+  jest osiągalne.
+
+### softmax: soft voting kalibrowany pod `rf.predict`, urny z liści OOB
+
+(2026-12-17) `voting = "soft"` stosuje tę samą regułę do sum prawdopodobieństw klas z liści.
+
+- **Cel kalibracji to soft voting całego lasu** (`rf.predict`), a nie `full_voting`.
+  Stop na głosach miękkich z kalibracją pod twarde głosowanie mieszałby dwie definicje
+  wyniku. Tak samo działa `GLEE_soft`. W `agree_full` (względem `full_voting`) wariant
+  wypada więc gorzej. Właściwe porównanie to zgodność z `rf_sklearn`.
+- **Urny z liści OOB, nie z przeskalowanych głosów.** Wektorów nie da się przeskalować do
+  `T` jak liczby głosów. Urna powtarza rozkład liścia każdego drzewa OOB `⌊T/m⌋` albo
+  `⌈T/m⌉` razy (największe reszty przy równych wagach). Trajektorie trzymają identyfikatory
+  liści (`int32`, `T × n`) i małą tabelę osiągniętych liści, a nie tablicę `T × n × l`
+  liczb zmiennoprzecinkowych (40 MB zamiast ok. 240 MB przy 3 klasach i 20000 próbkach).
+- **Jedna `change_points` dla obu wariantów** (`table=None` to dotychczasowa ścieżka,
+  bitowo bez zmian). `min_beta` i krzywa nie zależą od tego, czy przewagi są całkowite.
+- **Bez tablicy w predykcji soft.** Przewagi są rzeczywiste, a `l` wywołań `exp` na krok
+  to mało wobec przejścia drzewa. Analiza, gdzie tablica ma sens: [[Metoda SOFTMAX]].
+- **Poprawka rozrzutu urny `c = √(m (T − 1) / ((m − 1) T))`.** Bez niej kalibracja OOB
+  była optymistyczna (7 z 12 przebiegów małego sprawdzenia poniżej `pi`). Diagnoza
+  (30 przebiegów, [[Metoda SOFTMAX]]) rozdzieliła dwa źródła. Główne to zmienność:
+  nawet wyrocznia skalibrowana na samym zbiorze testowym daje pod `pi` połowę przebiegów,
+  bo przy stałej kolejności wszystkie próbki dzielą te same pierwsze drzewa, a cel
+  punktowy leży na `pi`. Drugie to obciążenie urny: `beta` z urny z 37% drzew próbki
+  testowej wychodziła o ok. 2% za duża, a z urny OOB tyle samo, więc różnica OOB / test
+  nie gra roli. Przyczyną jest zaniżona wariancja populacji `m` wektorów. Pełna poprawka
+  `√(m/(m − 1))` przesadzała, a dokładny czynnik z `(T − 1)/T` sprowadza `beta` do
+  poziomu wyroczni. Liczy się go w locie z sum (`c S_k + k (1 − c) S̄`), bez tabeli
+  wektorów dla każdej próbki (ok. 90 MB przy 3 klasach, 20000 próbkach i 501 drzewach).
+  Urna wersji hard zostaje bez poprawki: głosy są całkowite, a całkowite progi przewagi
+  dają zapas.
+- **Zmienności nie usuwa żadna poprawka urny.** Cel punktowy obiecuje zgodność `pi`
+  średnio, a nie w każdym przebiegu. Zapas daje `bound = "cp"` (częściowo, bo bierze pod
+  uwagę tylko losowość zbioru kalibracyjnego) albo `calib = "val"`.
+
 ### own_reg: GLEE z wartością startową z OOB zamiast a priori odwrotnego chi-kwadrat
 
 (2026-12-14) `own_reg` był regresyjnym IB z a priori wariancji wyjść: σ²ₓ każdej próbki

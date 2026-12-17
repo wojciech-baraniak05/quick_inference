@@ -359,6 +359,8 @@ class TreeOrder:
     _rng_start: dict[str, Any]      # stan rng zaraz po fit() (reset_rng)
     trees: list[Any]
     T: int
+    # tree_ids[k] = indeks w rf.estimators_ k-tego drzewa self.trees (shuffled: permutacja)
+    tree_ids: IntArray
 
     def _set_order(self, order: Order, seed: int | None) -> None:
         check_choice(type(self).__name__, "order", order, self.ORDERS)
@@ -366,8 +368,10 @@ class TreeOrder:
 
     def _init_order(self) -> None:
         self.rng = np.random.default_rng(self.seed)
-        if self.order == "shuffled":
-            self.trees = [self.trees[j] for j in self.rng.permutation(self.T)]
+        shuffled = self.order == "shuffled"
+        self.tree_ids = self.rng.permutation(self.T) if shuffled else np.arange(self.T)
+        if shuffled:
+            self.trees = [self.trees[j] for j in self.tree_ids]
         self._rng_start = self.rng.bit_generator.state      # stan po fit(), dla reset_rng
 
     def reset_rng(self) -> None:

@@ -83,6 +83,12 @@ def tree_preds(rf, X) -> np.ndarray:
     return np.stack([e.predict(X).astype(int) for e in rf.estimators_])
 
 
+def tree_probas(rf, X) -> np.ndarray:
+    """(T, n, l): prawdopodobieństwa klas każdego drzewa (e.predict_proba, soft voting)."""
+    X = np.asarray(X, dtype=np.float64)
+    return np.stack([e.predict_proba(X) for e in rf.estimators_])
+
+
 def reg_tree_outputs(rf, X) -> np.ndarray:
     """(T, n): wyjście każdego drzewa regresyjnego."""
     X = np.asarray(X, dtype=np.float64)

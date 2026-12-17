@@ -29,6 +29,7 @@ lasy są w benchmarku: [[methods|benchmark/methods]].
 | `margin_pi` | [[margin#MarginPi]] | klasyfikacja |
 | `margin_wc` | [[margin#MarginWorstCase]] | klasyfikacja |
 | `own` | [[own#Own]] | klasyfikacja |
+| `softmax` | [[softmax#SoftmaxStop]] | klasyfikacja |
 | `full_averaging` | [[reference#FullAveraging]] | regresja |
 | `glee_reg` | [[glee_regression#GleeRegression]] | regresja |
 | `own_reg` | [[own_regression#OwnRegression]] | regresja |

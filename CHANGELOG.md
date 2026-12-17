@@ -1,3 +1,77 @@
+# Changes: `softmax` with soft voting (`voting = "soft"`) (2026-12-17)
+
+- **New option `voting = "soft"`** in `SoftmaxStop` (own suggestion, name suffix `_soft`).
+  The rule `sum_j exp(-beta (S_lead - S_j)) <= 1 / pi` runs on the sums of the trees'
+  leaf class probabilities; the prediction is their argmax and `beta` is calibrated for
+  agreement with soft voting of the whole forest (`rf.predict`), as in `GLEE_soft`.
+- **Calibration data.** `calib = "oob"`: urns of out-of-bag leaves, each out-of-bag tree
+  `floor(T / m)` or `ceil(T / m)` times (`urn_leaf_trajectories`), with a spread
+  correction (`urn_scale`): deviations from the urn mean are scaled by
+  `sqrt(m (T - 1) / ((m - 1) T))`, because a population of only `m` distinct vectors has
+  `(m - 1) / m` of the trees' variance (applied on the fly in `change_points(..., scale)`:
+  state `c S_k + k (1 - c) mean`, full vote unchanged); `calib = "val"`: the
+  validation leaves in query order. `change_points` / `calibrate_beta` take an optional
+  `table` of leaf class distributions (`None` keeps the hard path bit for bit). New
+  `calib_data.oob_leaf_ids`, `val_leaf_ids`, `calibration_leaf_ids`: leaf ids `(T, n)` plus
+  a table of only the reached leaves, shared through `forest_memo`.
+- **Prediction** computes `exp` on the real-valued leads (`l` values per active sample per
+  step); the hard variant keeps its `exp(-beta d)` table. `docs/metody/Metoda SOFTMAX.md`
+  now explains where a table can and cannot replace the computation.
+- **Configs.** `SOFTMAX_pi98_soft` in `configs/agreement/{binary,multiclass}/all.toml` and
+  `configs/check/multiclass.toml`.
+- **Tests.** Fixed-`beta` soft rule against scipy softmax of sklearn `predict_proba` sums,
+  brute-force soft calibration (Dirichlet table), validation calibration, out-of-bag leaf
+  ids against `rf.estimators_samples_`, urn composition, the spread correction (explicitly
+  transformed vectors; urn variance equals the unbiased variance times `(T - 1) / T`);
+  `softmax_soft` contract factory. All 12 injected mutations are caught.
+- **Quick check** (51 trees, `imbalanced`, `hard_nonlinear`, `noisy_labels` and their
+  multiclass versions, seed 1, 2 folds, `pi = 0.95`, no validation set): `SOFTMAX_pi95_soft`
+  5.3 / 12.9 trees (binary / multiclass) against 7.0 / 14.6 for `SOFTMAX_pi95`, agreement
+  with `rf_sklearn` 0.961 / 0.951, 4 of 12 runs below `pi` (7 without the spread
+  correction); `SOFTMAX_pi95_cp_soft` 5.5 / 13.4 trees, 2 of 12. A 30-run diagnosis showed
+  that even a `beta` calibrated on the test set itself leaves about half the fixed-order
+  runs below `pi` (the shared first trees make test agreement vary around the point
+  target); the uncorrected urn added a ~2% upward `beta` bias, which the correction removes.
+
+# Changes: new method `softmax` (`SoftmaxStop`) (2026-12-17)
+
+- **New classification method `softmax`** (`src/quick_inference/softmax.py`, own method).
+  Stops when `softmax(beta * votes)` gives the leader at least `pi`; for two classes this
+  is a fixed vote lead `ceil(logit(pi) / beta)` (the "score margin" rule of Daghero et
+  al. 2021, the SPRT region compared in Schwing et al. 2011). `beta` is either given
+  (`beta = 1.0`: plain softmax, an ablation) or calibrated: the largest `beta` whose
+  agreement with the full forest on the calibration set is at least `pi` for it and every
+  smaller `beta` (`bound = "cp"`: one-sided 95% Clopper-Pearson bound instead of the point
+  estimate), just below the first threshold that fails. One pass over the calibration
+  trajectories gives the agreement for every `beta`.
+- **Calibration data.** `calib = "oob"` (default) draws full-length trajectories without
+  replacement from urns of the out-of-bag votes scaled to `T` (as the HYPER prior):
+  truncated out-of-bag trajectories (about 37% of the forest) overstated the agreement
+  (0.922 instead of 0.95 on a 3-class test forest). `calib = "val"` uses the validation
+  predictions in the query order (`order`).
+- **Parameters.** `pi` (default 0.99, in (0.5, 1)), `beta`, `calib`, `n_calib`, `bound`,
+  `order`, `seed`. Default names `SOFTMAX_pi{pi}` + `_b{beta}`, `_val`, `_cp`, order suffix.
+- **Library.** `TreeOrder` stores `tree_ids` (the forest index of each tree in query order);
+  new `calib_data.val_predictions` (validation tree predictions without labels;
+  `val_votes` uses it with `votes_from_predictions`); `hyper._nonempty_votes` moved to
+  `calib_data.nonempty_votes` (shared with `softmax`; its error message no longer says
+  "prior").
+- **Cost.** Prediction reads a table `exp(-beta * d)`, d = 0..T, instead of calling `exp`
+  (online stop check about 3x cheaper). Calibration streams the curve (only the events
+  that change the agreement are kept: about 11 MB instead of about 600 MB at 20000
+  samples and 501 trees, 0.9 / 1.9 / 5.1 s for 2 / 3 / 7 classes) and is shared through
+  `forest_memo` by variants that differ only in `bound` (or `order` with `calib = "oob"`).
+- **Configs.** Six `softmax` blocks in `configs/agreement/{binary,multiclass}/all.toml`
+  (`pi` 0.95 / 0.98, `_b1`, `_val`, `_cp`, `_rand`); `SOFTMAX_pi98` in
+  `configs/check/{binary,multiclass}.toml`.
+- **Tests.** `tests/test_softmax.py` (hand-worked lead, scipy softmax, `brentq` roots,
+  binomial definition of the CP bound, brute-force calibration); `softmax` in the contract
+  and registry tests.
+- **Quick check** (51 trees, `imbalanced`, `hard_nonlinear`, `noisy_labels` and their
+  multiclass versions, seed 1, 2 folds, `pi = 0.95`, batch): `SOFTMAX_pi95` 7.6 trees and
+  `agree_full` 0.972 (binary; `IB_pi95` 8.9 / 0.979, `HYPER_pi95` 7.4 / 0.974), 16.7 trees
+  and 0.960 (multiclass), no run below `pi`; `SOFTMAX_pi95_b1` falls to 0.887 on
+  `multi_hard_nonlinear`. Docs: `docs/metody/Metoda SOFTMAX.md`, `docs/kod/methods/softmax.md`.
 # Changes: multiclass and regression analysis in `analysis2` (2026-12-16)
 
 - **New `analysis2/multiclass_analysis/` and `analysis2/regression_analysis/`**
