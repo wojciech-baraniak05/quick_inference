@@ -384,6 +384,21 @@ własnego modelu bazowego; kombinacja z wagami jest błędem configu, a nie cich
 pominięciem. Opakowanie członków i blokada soft votingu w bibliotece:
 [[#Bagging modeli liniowych i MLP: tylko hard voting]].
 
+**Bagging w celu zgodności (2026-12-17).** `configs/agreement/{binary,multiclass}/bagging.toml`
+liczą bagging LR, LinearSVC i MLP16 osobnym configiem, ale do tego samego `out_file` co
+`all.toml`. Osobny config, bo `[forest]` jest iloczynem kartezjańskim kluczy, a las losowy
+ma `max_depth = 5`, którego bagging nie przyjmuje (lista `max_depth` dałaby też las bez limitu
+głębokości). Ten sam plik, bo przebieg odtwarza się z seeda: zbiór testowy jest ten sam,
+a `analysis2` widzi bagging jako kolejne komórki obok lasu z wagami klas, bez zmian w kodzie
+analizy; testy między zbiorami i tak biorą tylko las domyślny. 501 członków, bo tablice IB są
+dla T = 501. `val_size = 0` i tylko warianty out-of-bag: drugi zespół (`train_no_val`)
+podwoiłby czas, który i tak w całości zjada trening sieci (członek MLP16 uczy się 5–25 s, czyli
+kilka minut na zespół przy 16 rdzeniach, ok. doby na zadanie). Metody to warianty z
+`analysis2` i podstawowe warianty pozostałych rodzin (23 bloki), a nie cała siatka z `all.toml`:
+pytaniem jest, czy ranking metod przenosi się na inne zespoły, a nie wpływ każdej opcji.
+Bez `class_weight` per zbiór, bo `MLPClassifier` nie ma wag klas (porównanie wag dla modeli
+liniowych: `configs/check/bagging.toml`).
+
 ## Metody
 
 ### softmax: temperatura kalibrowana na urnach z głosów OOB

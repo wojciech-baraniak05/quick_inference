@@ -1,3 +1,24 @@
+# Changes: bagging in the agreement configs, regression_t51 check config (2026-12-17)
+
+- **New `configs/agreement/{binary,multiclass}/bagging.toml`**: bagging of logistic
+  regression, linear SVM and an MLP (`model = ["bagging_lr", "bagging_linsvc",
+  "bagging_mlp16"]`, 501 members, `bag_max_features = 0.7`, `max_depth = "none"`) on the same
+  datasets, seeds and folds as `all.toml`, written to the same `out_file`, so `analysis2`
+  sees them as extra forest-variant cells. `val_size = 0` (out-of-bag calibration only), no
+  `rf_sklearn` and no soft-voting variants (bagging supports hard voting only), no per-dataset
+  `class_weight` (`MLPClassifier` has none). 23 method blocks: the variants `analysis2` reads
+  plus the basic variants of the other families at `pi` 0.95 / 0.98; multiclass uses
+  `_top2` for IB / HYPER / OWN. Must not run in parallel with `all.toml` (same results file).
+  Checked on `binary_small` / `multi_small` (1 seed, 2 folds): all 23 methods fit on every
+  ensemble.
+- **`configs/check/regression_t51.toml` fixed** to match its header: `reg_small` (was every
+  regression dataset), 51 trees (was 201), `folds = 0` with `test_size = 0.3`; the `t_min = 10`
+  block is named `OWNREG_toob5_pi95_ds0.05_tmin10` (`t_min` is not in the default name, so it
+  needs one), and the per-block name comments match the parameters.
+- Docs: `docs/Konfiguracja.md` (both configs), `docs/Decyzje projektowe.md` (why a separate
+  config writing into the same file, `val_size = 0`, the reduced method set),
+  `analysis2/binary_analysis/view.py` glossary (cells now include bagging), CLAUDE.md.
+
 # Changes: class weights for bagging members (2026-12-17)
 
 - **`class_weight = "balanced"` with `model = "bagging_lr"` / `"bagging_linsvc"`** (was a
