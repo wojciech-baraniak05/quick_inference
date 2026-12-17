@@ -19,7 +19,7 @@ aliases: [Eksperymenty, Jak prowadzić badania]
 | koszt przy tej samej zgodności | kilka bloków każdej metody z różnym `pi` (MARGIN: różnym `k`) |
 | wpływ wag klas lasu | `class_weight = ["none", "balanced"]` w `[forest.per_dataset.<zbiór>]`: dwa lasy na tym samym podziale; `analysis2` traktuje każdy jako osobną komórkę (zbiór, `class_weight`) |
 | wpływ parametrów metod, kolejności drzew, `pi` (zgodność, drzewa, jakość) | gotowe `configs/agreement/<zadanie>/all.toml` (protokół niżej): wszystkie warianty metod naraz |
-| czas | `configs/time/<zadanie>/` (protokół niżej); na razie `binary/real.toml` |
+| czas | `configs/time/<zadanie>/` (protokół niżej): `binary/real.toml`, `multiclass/all.toml`, `regression/all.toml` |
 
 `out_file` nie trzeba zmieniać przy nowym eksperymencie: ustawienia przebiegu są kolumnami
 pliku, więc przebiegi z innym `n_trees` (kolumna `T`), `max_depth` czy `val_size` dopisują się obok.
@@ -57,7 +57,8 @@ Badanie ma dwa cele z osobnymi configami
 - **Wszystkie zbiory zadania**: syntetyczne z `generated/<zadanie>` i rzeczywiste
   z `real_data/<zadanie>` ([[Zbiory danych]]); najpierw
   `python -m data_generate.generate` i `python -m data_generate.download`. Zbiory z `generated/sanity` nie wchodzą do testów.
-- **Wszystkie warianty metod** (siatka jeden czynnik naraz, w regresji mała pełna siatka,
+- **Wszystkie warianty metod** (siatka jeden czynnik naraz; w wieloklasowej wybrany
+  zestaw pięciu metod, w regresji mała pełna siatka,
   [[Konfiguracja#Gotowe konfiguracje]]), tylko `batch`, `n_repeats = 1`: czas nie jest
   mierzony, analiza pomija metryki czasu.
 - Trzy zadania mogą liczyć się równolegle (`python -m benchmark ...` w trzech terminalach);
@@ -75,12 +76,16 @@ lasy jak w celu zgodności (501 drzew, głębokość 5). Metody przy `pi = 0.98`
 `GLEE_pi98`, `MARGIN_k{-1,0,1,2}`, `MARGINWC_k{-1,0,1,2}_norm`. Wyniki
 `data/results/time/binary_real.parquet`.
 
+Wieloklasowa, `configs/time/multiclass/all.toml`: wszystkie 17 zbiorów zadania, ten sam
+protokół i te same metody i lasy co w celu zgodności (bez lasu z `class_weight = "balanced"`).
+Wyniki `data/results/time/multiclass.parquet`.
+
 Regresja, `configs/time/regression/all.toml`: wszystkie 16 zbiorów zadania, ten sam protokół
 (1 seed × 5 foldów, `n_online = 500`, `n_repeats = 5`) i dokładnie te same metody i lasy co
 w celu zgodności. Wyniki `data/results/time/regression.parquet`.
 
 Oczekiwana moc: przy N = 16–19 zbiorach najmniejsze możliwe p Wilcoxona (2/2ᴺ) jest mniejsze
-od progu Holma także przy 65–73 porównaniach z kontrolą (0,05/73), więc test może odrzucić H0,
+od progu Holma także przy ponad 70 porównaniach z kontrolą (0,05/73), więc test może odrzucić H0,
 choć z mniejszą mocą niż przy kilku metodach. Najmniejsze możliwe p jest w kolumnie
 `min_possible_p` tabeli `T3_wilcoxon.csv`.
 

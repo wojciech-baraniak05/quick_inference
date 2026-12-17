@@ -49,18 +49,18 @@ skorelowane: pojedynczy las może wypaść gorzej niż średnia (widać to w reg
 Jak metoda radzi sobie z więcej niż dwiema klasami.
 
 - `"full"` (domyślnie): tablica progów dla wszystkich klas naraz. Dokładna, ale ma rzędu
-  `(T+1)^(l−1)` komórek: przy 501 drzewach wykonalna tylko dla 2–3 klas. Dla 4+ klas
-  metoda jest pomijana z ostrzeżeniem.
+  `(T+1)^(l−1)` komórek: przy 501 drzewach działa dla 2–3 klas (IB: 2–4). Przy większej
+  liczbie klas metoda jest pomijana z ostrzeżeniem.
 - `k` (liczba `>= 2`): warunek stopu tylko dla **lidera i `k − 1` najsilniejszych rywali**
   `(t_1, …, t_k)`, na tablicach dla `k` klas, tak jakby wszystkie pozostałe głosy miały
   trafić do tych `k` klas. Działa dla dowolnej liczby klas lasu; przy `l <= k` tablica jest
   dla `l` klas. Przyrostek `_top{k}` (ustalone `k` z configu, nie zależy od zbioru).
-  - IB: tablica `T{T}_L{k}_pi….npz` (w repozytorium dla 501 drzew: `L2` i `L3`;
-    `k >= 4` trzeba wygenerować `generate_table`, co trwa bardzo długo),
+  - IB: tablica `T{T}_L{k}_pi….npz` (w repozytorium dla 501 drzew: `L2`, `L3`
+    i `L4`; `k >= 5` jest niewykonalne),
   - HYPER i OWN: a priori dla każdej klasy prowadzącej z próbek kalibracyjnych, w których ta
     klasa była w pierwszej `k` (założenie projektu — artykuł HYPER tego nie definiuje).
     Rywali opisuje opcja `rivals` (niżej). Limit `MAX_CELLS` dotyczy `(T+1)^(k−1)`, więc przy
-    501 drzewach `k <= 3`,
+    501 drzewach `k <= 3`, a przy `k = 3` `fit` trwa ok. 12 s na każdą klasę lasu,
   - GLEE działa zawsze z `k = 2`.
 - `"pair"`: dawna nazwa `k = 2` (lider i druga klasa), nadal przyjmowana; przyrostek `_top2`.
 

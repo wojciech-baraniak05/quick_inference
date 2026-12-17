@@ -57,6 +57,12 @@
   config writing into the same file, `val_size = 0`, the reduced method set),
   `analysis2/binary_analysis/view.py` glossary (cells now include bagging), CLAUDE.md.
 
+# Changes: multiclass configs with a chosen set of five methods (2026-12-17)
+
+- **`configs/agreement/multiclass/all.toml` rewritten.** 25 method blocks instead of 79: IB
+  (`multiclass` 2 / 3 / 4), HYPER (`multiclass = 2`), OWN (`multiclass = 2`, `lam` 0.25 / 0.5 /
+  0.75) and GLEE for `pi` 0.95 / 0.98, MARGIN and MARGIN_WC (`rule = "normal"`) for `k` -1 / 0 /
+
 # Changes: class weights for bagging members (2026-12-17)
 
 - **`class_weight = "balanced"` with `model = "bagging_lr"` / `"bagging_linsvc"`** (was a

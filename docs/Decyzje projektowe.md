@@ -312,6 +312,18 @@ których nie ma w domyślnej nazwie metody (`n_prior`, `smooth`, `min_votes`, `f
 `_sm0`, `_mv5`, `_nofpc`, `_2s`, `_nc1000`, `_pg95`, `_tmin10`). Wychodzi 65 / 73 bloków
 (binarne / wieloklasowe) + `rf_sklearn`.
 
+**Wieloklasowa: wybrany zestaw pięciu metod (2026-12-17).** Zamiast siatki „jeden czynnik naraz”
+(79 bloków) 25 bloków: IB, HYPER, OWN, GLEE i MARGIN (z MARGIN_WC `rule = "normal"`), bez SOFTMAX
+i MARGIN_PI. Dla metod z `pi` poziomy 0,95 i 0,98; IB z `multiclass` 2 / 3 / 4, OWN z `lam`
+0,25 / 0,5 / 0,75, MARGIN i MARGIN_WC z `k` −1 / 0 / 1 / 2. Bez `"full"`, bo przy 4+ (IB: 5+)
+klasach metoda jest pomijana i wypada z testów między zbiorami. Kolejność wszędzie `fixed` (także
+GLEE), kalibracja tylko out-of-bag, więc jeden las na przebieg (`val_size = 0`). Cel czasu mierzy
+te same metody na tych samych zbiorach. HYPER i OWN tylko z `multiclass = 2`: przy `k = 3`
+i 501 drzewach `fit` liczy osobną tablicę dla każdej klasy, ok. 12 s na klasę i wariant (`letter`,
+26 klas: 329 s, a `k = 2` 2,7 s), czyli ok. 95 h samego uczenia przy ośmiu wariantach i 25 lasach
+na zbiór. W próbie na trzech zbiorach (po jednym lesie, `pi = 0.98`) HYPER z `k = 3` pytał prawie
+tyle samo drzew co z `k = 2` (165 i 179, 20 i 21, 5 i 5). To za mało na wniosek, że `k = 3` nic nie daje.
+
 **Regresja: mała pełna siatka (2026-12-17).** Zamiast jednego czynnika naraz: `pi` 0,95 / 0,98 ×
 `delta_std` 0,05 / 0,1, a dla `own_reg` także × `t_oob` 5 / 20 / 50, czyli 4 warianty `glee_reg`
 i 12 `own_reg`; kalibracja, kolejność drzew, `fpc`, `t_min` i rozmiary próbek zostają domyślne.
