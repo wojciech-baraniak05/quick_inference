@@ -456,3 +456,8 @@ type = "softmax"                    # SOFTMAX_pi98_rand
 pi = 0.98
 order = "random"
 seed = 0
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_soft: soft voting, kalibracja pod rf.predict
+pi = 0.98
+voting = "soft"

@@ -20,7 +20,8 @@ Dwa źródła, wybierane opcją `calib`:
 ([[margin#RankedVoting]]) zbiór z etykietami przez [[#calibration_set]] — jedno miejsce
 wyboru źródła i jeden komunikat o brakujących danych ([[base#FitData]]). Metody regresyjne
 ([[regression#SequentialRegression]], [[own_regression#OwnRegression]]) biorą wyjścia
-out-of-bag ([[#oob_outputs]], [[#oob_variance_stats]]). Do 2026-12-06 były to dwa moduły,
+out-of-bag ([[#oob_outputs]], [[#oob_variance_stats]]), a SOFTMAX z soft votingiem liście
+drzew z ich rozkładami klas ([[#calibration_leaf_ids]]). Do 2026-12-06 były to dwa moduły,
 `oob.py` i `validation.py`, a zbiór kalibracyjny MARGIN był w `margin.py`.
 
 ## Wybór źródła
@@ -39,6 +40,24 @@ def calibration_set(rf, calib, data: FitData, n_max, owner) -> (pred, y)
 ```
 [[#val_calibration_set]] z `data.labelled_val(...)` albo [[#oob_calibration_set]]
 z `data.labelled_train(...)`.
+
+### calibration_leaf_ids
+```python
+def calibration_leaf_ids(rf, calib, data: FitData, n_max, owner) -> (ids, table)
+```
+Dla soft votingu ([[softmax#_trajectories]]): [[#val_leaf_ids]] z `data.val(...)` albo
+[[#oob_leaf_ids]] z `data.train(...)`.
+
+### _leaf_ids
+```python
+def _leaf_ids(parts, n, l) -> (ids, table)
+```
+`parts`: dla każdego drzewa trójka (drzewo, pozycje próbek, ich cechy). `ids[i, p]` to wiersz
+`table` z rozkładem klas (`FastTree.leaf_proba`) liścia drzewa `i` dla próbki `p` (`int32`,
+`-1`: drzewo jej nie ocenia). Tabela `(R, l)` ma tylko liście, do których doszła któraś
+próbka (`np.unique` na drzewo), więc las bez limitu głębokości nie daje tabeli wszystkich
+węzłów. Przy 501 drzewach i 20 000 próbkach `ids` zajmuje ok. 40 MB, a tabela trójwymiarowa
+`(T, n, l)` w `float64` zajęłaby ok. 240 MB.
 
 ### nonempty_votes
 `nonempty_votes(votes) -> IntArray`: wiersze `(n, l)` z choć jednym głosem (próbka bez drzew
@@ -86,7 +105,7 @@ po generatorze, więc wyniki są identyczne. Różne `n_max` (np. `n_prior = 200
 i `n_calib = 5000`) to różne wiersze, więc osobne wpisy. Pamięć: przy 20 000 wierszy
 i 501 drzewach ok. 60 MB na las, zwalniane razem z lasem.
 
-Jak (w `_oob_predictions`):
+Jak (w `_oob_positions`, wspólnym z [[#oob_leaf_ids]]; `_oob_predictions` dokłada predykcje):
 - indeksy bootstrapu: `rf._get_estimators_indices()` (generator sklearn, nie trzyma
   wszystkich naraz) albo `rf.estimators_samples_` w starszych wersjach,
 - `np.bincount(in_bag, minlength=n)[rows] == 0` → próbki spoza bootstrapu,
@@ -99,6 +118,14 @@ def oob_votes(rf, X_train, n_prior=None, seed=0) -> IntArray
 Macierz `votes[n, i]` = ile drzew OOB dla próbki `n` głosuje na klasę `i`. Suma w wierszu
 to liczba drzew OOB dla próbki (ok. `0.37 T`), **nie** `T`. Używa [[#sample_rows]]
 i [[#oob_predictions]]. Wejście dla [[hyper#prior_from_votes]] / [[hyper#topk_prior]] / [[hyper#subset_priors]].
+
+### oob_leaf_ids
+```python
+def oob_leaf_ids(rf, X_train, n_max=None, seed=0) -> (ids, table)
+```
+[[#_leaf_ids]] dla próbek uczących: `ids[i, n] = -1`, gdy drzewo `i` widziało próbkę `n`.
+Raz na las i wiersze ([[memo#forest_memo]], klucz jak w [[#oob_predictions]]). Wejście urn
+[[softmax#urn_leaf_trajectories]].
 
 ### oob_variance_stats
 ```python
@@ -163,6 +190,13 @@ def val_predictions(rf, X_val, n_max=None, seed=0) -> NDArray[int16]
 losowych próbek walidacyjnych, z [[#_tree_predictions]] (tylko do odczytu, wspólne
 z [[#val_votes]]). Bez etykiet: [[softmax#_trajectories]] (`calib = "val"`) bierze z niego
 trajektorie głosów w kolejności odpytywania.
+
+### val_leaf_ids
+```python
+def val_leaf_ids(rf, X_val, n_max=None, seed=0) -> (ids, table)
+```
+[[#_leaf_ids]] dla próbek walidacyjnych (wszystkie drzewa, bez `-1`), raz na las i cechy.
+Odpowiednik [[#oob_leaf_ids]].
 
 ### val_votes
 ```python

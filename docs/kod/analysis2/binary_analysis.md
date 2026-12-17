@@ -98,8 +98,8 @@ są usuwane z katalogu wyjściowego przy każdym uruchomieniu.
 - Klasa pozytywna (macierz pomyłek, MCC) to klasa mniejszościowa w całym pliku zbioru,
   więc jest ta sama we wszystkich foldach.
 - Kontrola „próbki po wszystkich `T` drzewach zgadzają się z pełnym lasem” pomija
-  `rf_sklearn` i GLEE z `voting = "soft"`: miękki głos wszystkich drzew może się różnić
-  od twardego.
+  `rf_sklearn` i metody z `voting = "soft"` w `params` (GLEE, SOFTMAX): miękki głos
+  wszystkich drzew może się różnić od twardego.
 - Kontrola krzyżowa (2026-12-05, wersja z rodzinami): zgodność i odsetek drzew na
   wariant i komórkę są równe wartościom z [[guarantee]] (różnica ≤ 1e-6). Accuracy,
   balanced accuracy i MCC jednego przebiegu zgadzają się z `sklearn.metrics`.

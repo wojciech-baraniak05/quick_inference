@@ -1,3 +1,38 @@
+# Changes: `softmax` with soft voting (`voting = "soft"`) (2026-12-17)
+
+- **New option `voting = "soft"`** in `SoftmaxStop` (own suggestion, name suffix `_soft`).
+  The rule `sum_j exp(-beta (S_lead - S_j)) <= 1 / pi` runs on the sums of the trees'
+  leaf class probabilities; the prediction is their argmax and `beta` is calibrated for
+  agreement with soft voting of the whole forest (`rf.predict`), as in `GLEE_soft`.
+- **Calibration data.** `calib = "oob"`: urns of out-of-bag leaves, each out-of-bag tree
+  `floor(T / m)` or `ceil(T / m)` times (`urn_leaf_trajectories`), with a spread
+  correction (`urn_scale`): deviations from the urn mean are scaled by
+  `sqrt(m (T - 1) / ((m - 1) T))`, because a population of only `m` distinct vectors has
+  `(m - 1) / m` of the trees' variance (applied on the fly in `change_points(..., scale)`:
+  state `c S_k + k (1 - c) mean`, full vote unchanged); `calib = "val"`: the
+  validation leaves in query order. `change_points` / `calibrate_beta` take an optional
+  `table` of leaf class distributions (`None` keeps the hard path bit for bit). New
+  `calib_data.oob_leaf_ids`, `val_leaf_ids`, `calibration_leaf_ids`: leaf ids `(T, n)` plus
+  a table of only the reached leaves, shared through `forest_memo`.
+- **Prediction** computes `exp` on the real-valued leads (`l` values per active sample per
+  step); the hard variant keeps its `exp(-beta d)` table. `docs/metody/Metoda SOFTMAX.md`
+  now explains where a table can and cannot replace the computation.
+- **Configs.** `SOFTMAX_pi98_soft` in `configs/agreement/{binary,multiclass}/all.toml` and
+  `configs/check/multiclass.toml`.
+- **Tests.** Fixed-`beta` soft rule against scipy softmax of sklearn `predict_proba` sums,
+  brute-force soft calibration (Dirichlet table), validation calibration, out-of-bag leaf
+  ids against `rf.estimators_samples_`, urn composition, the spread correction (explicitly
+  transformed vectors; urn variance equals the unbiased variance times `(T - 1) / T`);
+  `softmax_soft` contract factory. All 12 injected mutations are caught.
+- **Quick check** (51 trees, `imbalanced`, `hard_nonlinear`, `noisy_labels` and their
+  multiclass versions, seed 1, 2 folds, `pi = 0.95`, no validation set): `SOFTMAX_pi95_soft`
+  5.3 / 12.9 trees (binary / multiclass) against 7.0 / 14.6 for `SOFTMAX_pi95`, agreement
+  with `rf_sklearn` 0.961 / 0.951, 4 of 12 runs below `pi` (7 without the spread
+  correction); `SOFTMAX_pi95_cp_soft` 5.5 / 13.4 trees, 2 of 12. A 30-run diagnosis showed
+  that even a `beta` calibrated on the test set itself leaves about half the fixed-order
+  runs below `pi` (the shared first trees make test agreement vary around the point
+  target); the uncorrected urn added a ~2% upward `beta` bias, which the correction removes.
+
 # Changes: new method `softmax` (`SoftmaxStop`) (2026-12-17)
 
 - **New classification method `softmax`** (`src/quick_inference/softmax.py`, own method).

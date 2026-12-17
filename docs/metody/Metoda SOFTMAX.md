@@ -1,6 +1,6 @@
 ---
 tags: [metoda, klasyfikacja]
-aliases: [SOFTMAX, SOFTMAX_pi98, softmax]
+aliases: [SOFTMAX, SOFTMAX_pi98, SOFTMAX_pi98_soft, softmax]
 źródło: "metoda własna; reguła stałej przewagi: Daghero i in., VLSI-SoC 2021 (score margin), Schwing i in., CVPR 2011 (porównanie z SPRT)"
 ---
 
@@ -54,6 +54,40 @@ stąd kalibracja `beta`.
 **Predykcja.** Jak IB: drzewo po drzewie, stop przy spełnionej regule (pętla
 [[base#SequentialPruning]]).
 
+**Soft voting (`voting = "soft"`, sugestia własna).** Zamiast liczby głosów `v` reguła
+dostaje sumę prawdopodobieństw klas z liści odpytanych drzew `S` (jak `rf.predict`):
+stop, gdy `Σ_j exp(−beta (S_c − S_j)) ≤ 1 / pi`, a predykcja to argmax `S`. Kalibracja
+szuka zgodności z **soft votingiem całego lasu** (`rf.predict`, `rf_sklearn`), a nie
+z `full_voting`, tak jak `GLEE_soft`. Trajektorie:
+- `calib = "oob"`: urna próbki z `m` drzewami OOB zawiera rozkład klas liścia każdego z nich
+  `⌊T/m⌋` albo `⌈T/m⌉` razy (metoda największych reszt przy równych wagach), a trajektoria
+  to losowanie z urny bez zwracania. To ta sama idea co urna z głosów w wersji hard.
+  **Poprawka rozrzutu:** urna ma tylko `m ≈ 0,37 T` różnych wektorów, więc wariancja jej
+  populacji (dzielnik `m`) to w oczekiwaniu `(m − 1)/m` wariancji drzew, a populacji `T`
+  drzew lasu `(T − 1)/T`. Bez poprawki kroki urny są za mało losowe, więc mniej próbek
+  stopuje po złej stronie i `beta` wychodzi za duża. Dlatego odchylenia każdego wkładu od
+  średniej urny są mnożone przez `c = √(m (T − 1) / ((m − 1) T))` (`m = 1`: `c = 1`). Stan
+  po `k` losowaniach to `c S_k + k (1 − c) S̄`, a pełne głosowanie urny się nie zmienia.
+- `calib = "val"`: rozkłady klas liści każdego drzewa na zbiorze walidacyjnym, w kolejności
+  odpytywania (bez poprawki, bo głosują prawdziwe drzewa).
+
+Wszystkie kroki kalibracji (`beta*` stanu, krzywa, wybór) działają bez zmian na przewagach
+rzeczywistych. Przy drzewach bez limitu głębokości liście są czyste, więc soft = hard.
+
+**Czy obliczenia da się zastąpić tablicą?**
+- *Predykcja hard:* już jest tablicą. Przewagi są całkowite z `0..T`, więc `_fit` liczy
+  raz `exp(−beta d)` i reguła tylko indeksuje. Dalej można by zapisać obszar stopu jak IB
+  (`threshold[t2..tk]`, dla dwóch klas jeden próg przewagi `⌈logit(pi) / beta⌉`), ale to
+  nadal `O(l)` indeksowania na krok, więc zysku nie ma wobec przejścia drzewa.
+- *Predykcja soft:* przewagi są rzeczywiste, więc tablica po przewadze nie działa. Zostaje
+  `l` wywołań `exp` na aktywną próbkę na krok, mało wobec `tree.apply`. Iloczyn
+  stablicowanych `exp(beta p)` z liści grozi przepełnieniem (`beta · T`) i nic nie daje.
+- *Kalibracja:* `beta` zależy od danych (od tego, jak trudne są próbki), więc nie da się
+  jej policzyć z góry jak tablic IB, które zależą tylko od `T`, `l` i `pi`, bo IB ma model
+  a priori. Stablicować można tylko `beta*` stanu (dwie klasy: `logit(pi) / d`, trzy klasy:
+  `(T+1)²` pierwiastków zamiast metody Newtona). Przyspieszyłoby to tylko `fit` wersji hard,
+  który przy 501 drzewach i 20 000 próbkach trwa ok. 1–5 s.
+
 ## Parametry
 
 | Parametr  | Domyślnie | Co zmienia                                                                                  | Więcej drzew, gdy…           | Przyrostek nazwy | Źródło          |
@@ -62,6 +96,7 @@ stąd kalibracja `beta`.
 | `beta`    | `None`    | liczba: stała odwrotność temperatury bez kalibracji (ablacja: `beta = 1` to zwykły softmax) | `beta` maleje                | `_b1`            | Daghero i in.   |
 | `calib`   | `"oob"`   | `"val"`: trajektorie z predykcji na zbiorze walidacyjnym zamiast urn z głosów OOB           | —                            | `_val`           | [[Opcje wspólne#calib]] |
 | `bound`   | `"point"` | `"cp"`: zgodność przez jednostronną 95% granicę Cloppera-Pearsona, z zapasem na błąd próby | `"cp"`, mały zbiór kalibracji | `_cp`            | sugestia własna |
+| `voting`  | `"hard"`  | `"soft"`: reguła na sumach prawdopodobieństw klas z liści, kalibracja pod `rf.predict`      | —                            | `_soft`          | sugestia własna |
 | `n_calib` | `20000`   | ile próbek kalibracji; `None` = wszystkie                                                   | —                            | —                | kod             |
 | `order`, `seed` | `"fixed"`, `None` | kolejność drzew ([[Opcje wspólne#order]]); przy `calib = "oob"` kalibracja jej nie używa | — | `_shuf`, `_rand` | kod |
 | `name`    | auto      | własna nazwa                                                                                | —                            | —                | kod             |
@@ -77,6 +112,7 @@ pi = 0.98                 # SOFTMAX_pi98
 # beta = 1.0              # SOFTMAX_pi98_b1: bez kalibracji
 # calib = "val"           # SOFTMAX_pi98_val
 # bound = "cp"            # SOFTMAX_pi98_cp
+# voting = "soft"         # SOFTMAX_pi98_soft
 ```
 
 ## Różnice względem oryginału
@@ -117,7 +153,40 @@ Sprawdzenie na małym configu (51 drzew, 1 seed × 2 foldy, `imbalanced`, `hard_
   wynik bywa już przesądzony, jak IB.
 - `fit` trwa poniżej sekundy przy 51 drzewach; działa dla dowolnej liczby klas, bez tablic.
 
+**Soft voting** (te same zbiory, 51 drzew, `max_depth = 5`, 1 seed × 2 foldy, `pi = 0,95`,
+bez zbioru walidacyjnego, więc lasy uczone na innych danych niż w tabeli wyżej; zgodność
+wersji soft z `rf_sklearn`, hard z `full_voting`):
+
+| Wariant | 2 klasy: drzewa / zgodność | wiele klas: drzewa / zgodność | przebiegi ze zgodnością `< pi` |
+|---|---|---|---|
+| `SOFTMAX_pi95` | 7,0 / 0,968 | 14,6 / 0,955 | 1 / 12 (0,949) |
+| `SOFTMAX_pi95_soft` | 5,3 / 0,961 | 12,9 / 0,951 | 4 / 12 (0,944–0,948) |
+| `SOFTMAX_pi95_cp_soft` | 5,5 / 0,963 | 13,4 / 0,956 | 2 / 12 (0,948–0,950) |
+| `GLEE_pi95_soft_rand` | 17,3 / 0,989 | 20,8 / 0,977 | 0 / 12 |
+
+- Wersja soft pyta o 12–25% mniej drzew niż hard. Bez poprawki rozrzutu urny dawała
+  5,1 / 12,6 drzewa i 7 / 12 przebiegów poniżej `pi` (0,941–0,949).
+- **Skąd brały się przebiegi poniżej `pi`** (osobne sprawdzenie: 30 przebiegów, czyli
+  `hard_nonlinear`, `noisy_labels`, `multi_imbalanced`, `multi_hard_nonlinear`,
+  `multi_noisy_labels`, 3 seedy × 2 foldy, podział 50/50). Odniesieniem była „wyrocznia”:
+  `beta` skalibrowana na **samym zbiorze testowym** przy losowej kolejności drzew. Mimo to
+  w predykcji ze stałą kolejnością dała zgodność `< pi` w 15 z 30 przebiegów. Przy
+  `order = "fixed"` wszystkie próbki dzielą te same pierwsze drzewa (wersja soft stopuje
+  po kilku), a cel punktowy leży dokładnie na `pi`. Zgodność na teście waha się więc wokół
+  `pi` i mniej więcej połowa przebiegów wypada pod nim. To cecha celu punktowego, nie
+  obciążenie. W wersji hard nie widać tego, bo progi przewagi są całkowite i dają zapas.
+- **Obciążenie dawała urna.** Urny z losowego 37-procentowego podzbioru drzew każdej
+  próbki testowej dawały `beta` średnio o ok. 2% większą niż wyrocznia (OOB tyle samo),
+  czyli 18–22 z 30 przebiegów pod `pi`. Z poprawką rozrzutu `beta` z OOB wypada średnio
+  ok. 1,6% poniżej wyroczni, a liczba przebiegów pod `pi` spada z 22 do 16 (wyrocznia: 15).
+  Przy `order = "random"` w predykcji spadek jest z 19 do 11.
+  Poprawka `√(m/(m − 1))` bez czynnika `(T − 1)/T` przesadzała (`beta` o 2–4% za mała).
+- Zapas na wahania daje `bound = "cp"`, choć tylko częściowo, bo granica Cloppera-Pearsona
+  uwzględnia losowość zbioru kalibracyjnego, a nie wybór pierwszych drzew. Pewniej działa
+  `calib = "val"` z tą samą kolejnością drzew co predykcja.
+
 ## W kodzie
 
 [[softmax]] (`src/quick_inference/softmax.py`): `SoftmaxStop`, `min_beta`,
-`urn_trajectories`, `change_points`, `choose_beta`, `calibrate_beta`. Testy: [[Testy#test_softmax.py — SOFTMAX]].
+`urn_trajectories`, `urn_leaf_trajectories`, `urn_scale`, `change_points`, `choose_beta`,
+`calibrate_beta`; liście dla soft votingu: [[calib_data#calibration_leaf_ids]]. Testy: [[Testy#test_softmax.py — SOFTMAX]].

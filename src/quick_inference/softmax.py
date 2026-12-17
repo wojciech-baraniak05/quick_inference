@@ -3,21 +3,25 @@ daje liderowi prawdopodobieństwo >= pi. Dla dwóch klas to stały próg przewag
 "score margin" (Daghero i in., VLSI-SoC 2021) albo granica SPRT (porównanie w Schwing i in.,
 CVPR 2011). beta (odwrotność temperatury) jest podana wprost albo kalibrowana: największa
 beta, przy której zgodność z pełnym lasem na zbiorze kalibracyjnym (out-of-bag albo
-walidacyjnym) jest >= pi dla niej i każdej mniejszej.
+walidacyjnym) jest >= pi dla niej i każdej mniejszej. voting="soft": ta sama reguła na
+sumach prawdopodobieństw klas z liści drzew, kalibrowana pod soft voting całego lasu.
 Opis: docs/metody/Metoda SOFTMAX.md, kod: docs/kod/methods/softmax.md."""
 import math
-from typing import ClassVar, Literal, get_args
+from typing import Any, ClassVar, Literal, get_args
 
 import numpy as np
+from numpy.typing import NDArray
 from scipy.stats import beta as beta_dist
 
-from .base import FitData, SequentialPruning, top_votes
-from .calib_data import (calibration_votes, nonempty_votes, val_predictions,
-                         votes_from_predictions, VAL_PURPOSE)
+from .base import ActiveSet, FitData, SequentialPruning, top_votes
+from .calib_data import (calibration_leaf_ids, calibration_votes, nonempty_votes,
+                         val_predictions, votes_from_predictions, VAL_PURPOSE)
+from .glee import VOTINGS, Voting
 from .hyper import urn_composition
 from .memo import array_key, forest_memo
 from .params import check_choice, check_pi, pi_tag
-from .types import CALIB_SUFFIX, CALIBS, BoolArray, Calib, FloatArray, IntArray, Order, Suffix
+from .types import (CALIB_SUFFIX, CALIBS, BoolArray, Calib, Features, FloatArray, IntArray,
+                    Order, Suffix)
 
 # warunek zgodności przy kalibracji: odsetek punktowy | górna granica Cloppera-Pearsona
 Bound = Literal["point", "cp"]
@@ -74,12 +78,47 @@ def urn_trajectories(votes: IntArray, T: int, rng: np.random.Generator) -> IntAr
     return rng.permuted(balls.reshape(n, T), axis=1).T
 
 
-def change_points(ordered: IntArray, l: int, pi: float) -> tuple[FloatArray, IntArray, float]:
+def urn_leaf_trajectories(ids: IntArray, T: int, rng: np.random.Generator) -> IntArray:
+    """(T, n'): urny dla soft votingu. ids[i, n] to liść (wiersz tabeli rozkładów klas)
+    drzewa i dla próbki n, -1: drzewo widziało próbkę. Urna próbki z m drzewami out-of-bag
+    ma każde z nich floor(T / m) albo ceil(T / m) razy: metoda największych reszt przy
+    równych wagach (jak urn_composition), więc nadwyżki dostają losowe drzewa. Trajektoria
+    to urna w losowej kolejności. Próbki bez drzew out-of-bag odpadają (n' kolumn)."""
+    ids = ids[:, (ids >= 0).any(axis=0)]
+    m = (ids >= 0).sum(axis=0)
+    shuffled = rng.permuted(ids, axis=0)
+    # liście out-of-bag na początek kolumny, w losowej kolejności; slot k urny to liść k mod m
+    front = np.take_along_axis(shuffled, np.argsort(shuffled < 0, axis=0, kind="stable"),
+                               axis=0)
+    urn = np.take_along_axis(front, np.arange(T)[:, None] % m, axis=0)
+    return rng.permuted(urn, axis=0)
+
+
+def urn_scale(ids: IntArray, T: int) -> FloatArray:
+    """(n',): poprawka rozrzutu urn z urn_leaf_trajectories (te same kolumny), sqrt(m (T - 1)
+    / ((m - 1) T)) dla m drzew out-of-bag próbki; m = 1: 1 (rozrzutu nie da się ocenić).
+    Urna ma tylko m różnych wektorów, więc wariancja jej populacji (dzielnik m) jest
+    w oczekiwaniu (m - 1) / m wariancji drzew, a wariancja populacji T drzew lasu - (T - 1) / T.
+    Bez poprawki krok urny jest za mało losowy i beta wychodzi za duża (kalibracja
+    optymistyczna); change_points z scale mnoży odchylenia od średniej urny przez ten czynnik."""
+    m = (ids >= 0).sum(axis=0)
+    m = m[m > 0].astype(float)
+    return np.sqrt(np.where(m > 1, m * (T - 1) / (np.maximum(m - 1, 1) * T), 1.0))
+
+
+def change_points(ordered: IntArray, l: int, pi: float, table: FloatArray | None = None,
+                  scale: FloatArray | None = None) -> tuple[FloatArray, IntArray, float]:
     """Krzywa kalibracji: ordered[k, n] to głos k-tego odpytanego drzewa dla próbki n (-1:
-    brak głosu). Zwraca (values, disagree, top): rosnące progi beta, przy których zmienia się
-    liczba próbek niezgodnych z głosowaniem wszystkich swoich drzew, tę liczbę od progu
-    values[j] do następnego (poniżej values[0]: 0) i największą beta, przy której któraś
-    próbka w ogóle zaczyna stopować (-inf: żadna, np. same remisy).
+    brak głosu). Przy table (soft voting) ordered[k, n] to wiersz table (R, l): rozkład klas
+    liścia drzewa, który dodaje się do głosów zamiast jedynki. scale (n,), tylko z table
+    (urn_scale): wkład drzewa próbki to średnia + scale (wektor - średnia), gdzie średnia
+    to średni wkład wszystkich drzew jej trajektorii. Stan po k głosach to więc
+    scale S_k + k (1 - scale) średnia, a pełne głosowanie się nie zmienia.
+    Zwraca (values, disagree, top):
+    rosnące progi beta, przy których zmienia się liczba próbek niezgodnych z głosowaniem
+    wszystkich swoich drzew (remis -> niższy indeks), tę liczbę od progu values[j] do
+    następnego (poniżej values[0]: 0) i największą beta, przy której któraś próbka w ogóle
+    zaczyna stopować (-inf: żadna, np. same remisy).
 
     Próbka stopuje przy danej beta w pierwszym stanie z min_beta <= beta, więc liczą się
     tylko rekordy, czyli stany, w których bieżące minimum min_beta spada (kolejne rekordy
@@ -89,8 +128,22 @@ def change_points(ordered: IntArray, l: int, pi: float) -> tuple[FloatArray, Int
     pętla trzyma tylko ostatni rekord każdej próbki i zapisuje niezerowe zmiany. Próbka bez
     stopu na zbiorze kalibracyjnym liczy się jako zgodna."""
     n_samples = ordered.shape[1]
-    full = votes_from_predictions(ordered, l).argmax(axis=1)    # remis -> niższy indeks
-    votes = np.zeros((n_samples, l), dtype=np.int64)
+    if scale is not None and table is None:
+        raise ValueError("change_points: scale needs table (soft voting)")
+    if table is None:
+        full = votes_from_predictions(ordered, l).argmax(axis=1)    # remis -> niższy indeks
+        votes = np.zeros((n_samples, l), dtype=np.int64)
+    else:
+        # sumy w tej samej kolejności co w pętli niżej i w predykcji: te same liczby, bitowo
+        total = np.zeros((n_samples, l))
+        for row in ordered:
+            voted = row >= 0
+            total[voted] += table[row[voted]]
+        full = total.argmax(axis=1)
+        votes = np.zeros((n_samples, l))
+        if scale is not None:
+            mean = total / np.maximum((ordered >= 0).sum(axis=0), 1)[:, None]
+            asked = np.zeros(n_samples)             # liczba głosów każdej próbki do tej pory
     best = np.full(n_samples, np.inf)               # próg ostatniego rekordu próbki
     agree = np.ones(n_samples, dtype=np.int64)      # zgodność w nim (bez rekordu: koniec, 1)
     cols = np.arange(n_samples)
@@ -105,13 +158,21 @@ def change_points(ordered: IntArray, l: int, pi: float) -> tuple[FloatArray, Int
     for row in ordered:
         voted = row >= 0
         n = cols[voted]
-        votes[n, row[voted]] += 1
-        b = min_beta(top_gaps(votes[n]), pi)
+        if table is None:
+            votes[n, row[voted]] += 1
+        else:
+            votes[n] += table[row[voted]]
+        state = votes[n]
+        if scale is not None:
+            asked[n] += 1
+            c = scale[n, None]
+            state = c * state + (asked[n, None] * (1 - c)) * mean[n]
+        b = min_beta(top_gaps(state), pi)
         new = b < best[n]
         if new.any():
-            n, b = n[new], b[new]
+            n, b, state = n[new], b[new], state[new]
             top = max(top, float(b.max()))
-            now = (votes[n].argmax(axis=1) == full[n]).astype(np.int64)
+            now = (state.argmax(axis=1) == full[n]).astype(np.int64)
             had = np.isfinite(best[n])
             emit(n[had], now[had])
             best[n], agree[n] = b, now
@@ -153,9 +214,12 @@ def choose_beta(values: FloatArray, disagree: IntArray, top: float, n: int, pi: 
     return float(values[bad[0]]) / (1 + EDGE_SLACK)
 
 
-def calibrate_beta(ordered: IntArray, l: int, pi: float, bound: Bound = "point") -> float:
-    """choose_beta dla krzywej change_points trajektorii ordered (T, n)."""
-    return choose_beta(*change_points(ordered, l, pi), ordered.shape[1], pi, bound)
+def calibrate_beta(ordered: IntArray, l: int, pi: float, bound: Bound = "point",
+                   table: FloatArray | None = None, scale: FloatArray | None = None) -> float:
+    """choose_beta dla krzywej change_points trajektorii ordered (T, n) (table, scale: soft
+    voting)."""
+    return choose_beta(*change_points(ordered, l, pi, table, scale), ordered.shape[1], pi,
+                       bound)
 
 
 class SoftmaxStop(SequentialPruning):
@@ -164,17 +228,22 @@ class SoftmaxStop(SequentialPruning):
     out-of-bag (urn_trajectories) albo (calib="val") na predykcjach na zbiorze walidacyjnym,
     w tej samej kolejności drzew co predykcja.
     beta=liczba: stała odwrotność temperatury bez kalibracji (beta=1 to zwykły softmax
-    licznika głosów; dla dwóch klas stop przy przewadze >= logit(pi))."""
+    licznika głosów; dla dwóch klas stop przy przewadze >= logit(pi)).
+    voting="soft" (sugestia własna): "głosy" to sumy prawdopodobieństw klas z liści drzew,
+    predykcja = ich argmax (przybliżenie rf.predict), a kalibracja szuka zgodności z soft
+    votingiem wszystkich drzew: trajektorie z urn liści out-of-bag (urn_leaf_trajectories)
+    albo z liści na zbiorze walidacyjnym."""
 
     SUFFIXES: ClassVar[dict[str, Suffix]] = {"calib": CALIB_SUFFIX,
-                                             "bound": {"point": "", "cp": "_cp"}}
+                                             "bound": {"point": "", "cp": "_cp"},
+                                             "voting": {"hard": "", "soft": "_soft"}}
     inv_temp: float             # beta używana w predykcji (podana albo z kalibracji)
     _weights: FloatArray        # _weights[d] = exp(-inv_temp d), d = 0..T
     _limit: float               # 1 / pi
 
     def __init__(self, pi: float = 0.99, beta: float | None = None, calib: Calib = "oob",
                  n_calib: int | None = 20000, bound: Bound = "point",
-                 name: str | None = None, order: Order = "fixed",
+                 voting: Voting = "hard", name: str | None = None, order: Order = "fixed",
                  seed: int | None = None) -> None:
         owner = type(self).__name__
         check_pi(owner, pi, lower=0.5)
@@ -182,6 +251,7 @@ class SoftmaxStop(SequentialPruning):
             raise ValueError(f"{owner}: pi must be < 1, a softmax probability never reaches 1")
         check_choice(owner, "calib", calib, CALIBS)
         check_choice(owner, "bound", bound, BOUNDS)
+        check_choice(owner, "voting", voting, VOTINGS)
         if beta is not None:
             if not beta > 0:
                 raise ValueError(f"{owner}: beta must be > 0, got {beta}")
@@ -189,11 +259,13 @@ class SoftmaxStop(SequentialPruning):
                 raise ValueError(f"{owner}: calib and bound are used only with beta=None "
                                  f"(calibrated temperature)")
         self.pi, self.beta, self.calib, self.n_calib, self.bound = pi, beta, calib, n_calib, bound
+        self.voting = voting
         super().__init__(name, order=order, seed=seed)
 
     def _default_name(self) -> str:
         fixed = "" if self.beta is None else f"_b{self.beta:g}"
-        return f"SOFTMAX_pi{pi_tag(self.pi)}{fixed}{self._suffix('calib', 'bound', 'order')}"
+        suffix = self._suffix('calib', 'bound', 'voting', 'order')
+        return f"SOFTMAX_pi{pi_tag(self.pi)}{fixed}{suffix}"
 
     def _fit(self, data: FitData) -> None:
         super()._fit(data)
@@ -208,20 +280,43 @@ class SoftmaxStop(SequentialPruning):
         zgodność; kolejność drzew nie gra wtedy roli. calib="val": prawdziwe predykcje drzew
         w kolejności odpytywania (order="random": każda próbka osobno). Losowanie z własnego
         generatora (CALIB_SEED), żeby nie zmieniać strumienia self.rng, którego używa
-        predykcja. Krzywa zależy tylko od trajektorii, l i pi, więc warianty różniące się
-        bound albo order (przy OOB) liczą ją raz na las (forest_memo)."""
-        rng = np.random.default_rng(CALIB_SEED)
+        predykcja. Krzywa zależy tylko od trajektorii (i tabeli liści, poprawki rozrzutu),
+        l i pi, więc warianty różniące się bound albo order (przy OOB) liczą ją raz na las
+        (forest_memo)."""
+        ordered, table, scale = self._trajectories(data, np.random.default_rng(CALIB_SEED))
+        key = ("softmax_curve", self.l, self.pi, *array_key(ordered))
+        if table is not None:
+            key += ("soft", *array_key(table))
+        if scale is not None:
+            key += ("scale", *array_key(scale))
+        curve = forest_memo(self.rf, key,
+                            lambda: change_points(ordered, self.l, self.pi, table, scale))
+        return choose_beta(*curve, ordered.shape[1], self.pi, self.bound)
+
+    def _trajectories(self, data: FitData, rng: np.random.Generator
+                      ) -> tuple[IntArray, FloatArray | None, FloatArray | None]:
+        """(ordered (T, n), table, scale): trajektorie kalibracji dla change_points; table=None
+        przy hard votingu (ordered to indeksy klas), przy soft tabela rozkładów klas liści;
+        scale: poprawka rozrzutu urn liści out-of-bag (urn_scale), inaczej None."""
+        if self.voting == "soft":
+            ids, table = calibration_leaf_ids(self.rf, self.calib, data, self.n_calib,
+                                              self.name)
+            if self.calib == "oob":
+                return (urn_leaf_trajectories(ids, self.T, rng), table,
+                        urn_scale(ids, self.T))
+            return self._in_order(ids, rng), table, None
         if self.calib == "oob":
             votes = nonempty_votes(calibration_votes(self.rf, "oob", data, self.n_calib,
                                                      self.name))
-            ordered = urn_trajectories(votes, self.T, rng)
-        else:
-            pred = val_predictions(self.rf, data.val(self.name, VAL_PURPOSE), self.n_calib)
-            ordered = (rng.permuted(pred, axis=0) if self.order == "random"
-                       else pred[self.tree_ids])
-        curve = forest_memo(self.rf, ("softmax_curve", self.l, self.pi, *array_key(ordered)),
-                            lambda: change_points(ordered, self.l, self.pi))
-        return choose_beta(*curve, ordered.shape[1], self.pi, self.bound)
+            return urn_trajectories(votes, self.T, rng), None, None
+        pred = val_predictions(self.rf, data.val(self.name, VAL_PURPOSE), self.n_calib)
+        return self._in_order(pred, rng), None, None
+
+    def _in_order(self, per_tree: IntArray, rng: np.random.Generator) -> IntArray:
+        """Wiersze per_tree (drzewa w kolejności rf.estimators_) w kolejności odpytywania:
+        tree_ids, a przy order="random" osobna permutacja każdej kolumny (próbki)."""
+        return (rng.permuted(per_tree, axis=0) if self.order == "random"
+                else per_tree[self.tree_ids])
 
     def _stop_batch(self, votes: IntArray) -> BoolArray:
         """softmax(beta * votes) daje liderowi >= pi <=> sum_j exp(-beta (v_lider - v_j))
@@ -232,3 +327,40 @@ class SoftmaxStop(SequentialPruning):
 
     def _stop_one(self, votes: IntArray) -> bool:
         return bool(self._weights[votes.max() - votes].sum() <= self._limit)
+
+    # --- voting="soft": "głosy" to sumy prawdopodobieństw klas (n, l), więc predict_batch
+    # (argmax) i predict_proba_batch (podział przez n_used) z SequentialPruning działają bez
+    # zmian. Przewagi są rzeczywiste, więc reguła liczy exp zamiast tablicy _weights.
+
+    def _soft_stop(self, S: FloatArray) -> BoolArray:
+        """Reguła _stop_batch dla sum prawdopodobieństw S (n, l). Przewagi lidera są >= 0,
+        więc każdy składnik exp(-beta * przewaga) leży w (0, 1]: bez przepełnienia."""
+        lead = S.max(axis=1, keepdims=True)
+        return np.exp(-self.inv_temp * (lead - S)).sum(axis=1) <= self._limit
+
+    def _votes_batch(self, X: Features) -> tuple[NDArray[Any], IntArray]:
+        if self.voting == "hard":
+            return super()._votes_batch(X)
+        out = np.empty((len(X), self.l))
+        S = np.zeros((len(X), self.l))              # sumy próbek aktywnych
+        active = ActiveSet(self, X, proba=True)
+        for k in range(self.T):
+            S += active.predict(k)
+            stop = self._soft_stop(S)
+            if stop.any():
+                out[active.idx[stop]] = S[stop]
+                S, = active.drop(stop, k, S)
+                if not active:
+                    break
+        out[active.idx] = S
+        return out, active.n_used
+
+    def _votes_one(self, x: Features) -> tuple[NDArray[Any], int]:
+        if self.voting == "hard":
+            return super()._votes_one(x)
+        S = np.zeros(self.l)
+        for k, tree in enumerate(self._trees_for_one()):
+            S += tree.predict_proba(x)[0]
+            if self._soft_stop(S[None])[0]:
+                break
+        return S, k + 1

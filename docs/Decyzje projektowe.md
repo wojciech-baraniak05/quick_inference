@@ -356,6 +356,40 @@ zgodność na klasie rzadkiej), a jakość względem `y_true` porównuje się wp
 - **`pi ∈ (0,5; 1)`.** Przy `pi ≤ 0,5` remis lidera mógłby stopować, a `pi = 1` nigdy nie
   jest osiągalne.
 
+### softmax: soft voting kalibrowany pod `rf.predict`, urny z liści OOB
+
+(2026-12-17) `voting = "soft"` stosuje tę samą regułę do sum prawdopodobieństw klas z liści.
+
+- **Cel kalibracji to soft voting całego lasu** (`rf.predict`), a nie `full_voting`.
+  Stop na głosach miękkich z kalibracją pod twarde głosowanie mieszałby dwie definicje
+  wyniku. Tak samo działa `GLEE_soft`. W `agree_full` (względem `full_voting`) wariant
+  wypada więc gorzej. Właściwe porównanie to zgodność z `rf_sklearn`.
+- **Urny z liści OOB, nie z przeskalowanych głosów.** Wektorów nie da się przeskalować do
+  `T` jak liczby głosów. Urna powtarza rozkład liścia każdego drzewa OOB `⌊T/m⌋` albo
+  `⌈T/m⌉` razy (największe reszty przy równych wagach). Trajektorie trzymają identyfikatory
+  liści (`int32`, `T × n`) i małą tabelę osiągniętych liści, a nie tablicę `T × n × l`
+  liczb zmiennoprzecinkowych (40 MB zamiast ok. 240 MB przy 3 klasach i 20000 próbkach).
+- **Jedna `change_points` dla obu wariantów** (`table=None` to dotychczasowa ścieżka,
+  bitowo bez zmian). `min_beta` i krzywa nie zależą od tego, czy przewagi są całkowite.
+- **Bez tablicy w predykcji soft.** Przewagi są rzeczywiste, a `l` wywołań `exp` na krok
+  to mało wobec przejścia drzewa. Analiza, gdzie tablica ma sens: [[Metoda SOFTMAX]].
+- **Poprawka rozrzutu urny `c = √(m (T − 1) / ((m − 1) T))`.** Bez niej kalibracja OOB
+  była optymistyczna (7 z 12 przebiegów małego sprawdzenia poniżej `pi`). Diagnoza
+  (30 przebiegów, [[Metoda SOFTMAX]]) rozdzieliła dwa źródła. Główne to zmienność:
+  nawet wyrocznia skalibrowana na samym zbiorze testowym daje pod `pi` połowę przebiegów,
+  bo przy stałej kolejności wszystkie próbki dzielą te same pierwsze drzewa, a cel
+  punktowy leży na `pi`. Drugie to obciążenie urny: `beta` z urny z 37% drzew próbki
+  testowej wychodziła o ok. 2% za duża, a z urny OOB tyle samo, więc różnica OOB / test
+  nie gra roli. Przyczyną jest zaniżona wariancja populacji `m` wektorów. Pełna poprawka
+  `√(m/(m − 1))` przesadzała, a dokładny czynnik z `(T − 1)/T` sprowadza `beta` do
+  poziomu wyroczni. Liczy się go w locie z sum (`c S_k + k (1 − c) S̄`), bez tabeli
+  wektorów dla każdej próbki (ok. 90 MB przy 3 klasach, 20000 próbkach i 501 drzewach).
+  Urna wersji hard zostaje bez poprawki: głosy są całkowite, a całkowite progi przewagi
+  dają zapas.
+- **Zmienności nie usuwa żadna poprawka urny.** Cel punktowy obiecuje zgodność `pi`
+  średnio, a nie w każdym przebiegu. Zapas daje `bound = "cp"` (częściowo, bo bierze pod
+  uwagę tylko losowość zbioru kalibracyjnego) albo `calib = "val"`.
+
 ### own_reg: GLEE z wartością startową z OOB zamiast a priori odwrotnego chi-kwadrat
 
 (2026-12-14) `own_reg` był regresyjnym IB z a priori wariancji wyjść: σ²ₓ każdej próbki

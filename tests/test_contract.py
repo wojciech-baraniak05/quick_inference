@@ -18,6 +18,7 @@ CLASSIFICATION = {
     "ib": (lambda: IBPruning(pi=0.95), ("three",)),
     "marginpi": (lambda: MarginPi(pi=0.95), ("three",)),
     "softmax": (lambda: SoftmaxStop(pi=0.95), ("binary", "three")),
+    "softmax_soft": (lambda: SoftmaxStop(pi=0.95, voting="soft"), ("binary", "three")),
 }
 REGRESSION = {
     "glee_reg": lambda: GleeRegression(pi=0.95, delta_std=0.1),

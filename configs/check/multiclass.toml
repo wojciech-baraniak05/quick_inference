@@ -111,3 +111,8 @@ glee = true
 [[methods]]
 type = "softmax"                    # SOFTMAX_pi98
 pi = 0.98
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_soft: soft voting (sugestia własna)
+pi = 0.98
+voting = "soft"
