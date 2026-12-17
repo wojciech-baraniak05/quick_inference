@@ -10,7 +10,7 @@ Druga, niezależna analiza pliku zgodności dla klasyfikacji binarnej
 (`data/results/agreement/binary.parquet`, [[Konfiguracja]]: `configs/agreement/binary/all.toml`),
 zawężona do 12 wybranych wariantów (`data.METHODS`), oraz ich czasów predykcji
 (`data/results/time/binary_real.parquet`, `configs/time/binary/real.toml`).
-Nie importuje niczego z `analysis/`. Kod jest napisany od nowa, z czytelnością przed
+Powstała jako niezależna od dawnego pakietu `analysis/` (usuniętego 2026-12-17). Kod jest napisany od nowa, z czytelnością przed
 szybkością. Z reszty repozytorium bierze tylko czytniki [[storage]] (`iter_runs`,
 `read_identity`), katalogi
 [[paths]] i opis zbiorów syntetycznych z `data/generated/manifest.csv` ([[generate]]).
@@ -103,7 +103,7 @@ są usuwane z katalogu wyjściowego przy każdym uruchomieniu.
   `rf_sklearn` i metody z `voting = "soft"` w `params` (GLEE, SOFTMAX): miękki głos
   wszystkich drzew może się różnić od twardego.
 - Kontrola krzyżowa (2026-12-05, wersja z rodzinami): zgodność i odsetek drzew na
-  wariant i komórkę są równe wartościom z [[guarantee]] (różnica ≤ 1e-6). Accuracy,
+  wariant i komórkę są równe wartościom z ówczesnego `analysis/guarantee.py` (różnica ≤ 1e-6). Accuracy,
   balanced accuracy i MCC jednego przebiegu zgadzają się z `sklearn.metrics`.
 - Czas na próbkę w T6: `time_s / n_test` w scenariuszu batch, `time_s / n_online`
   w online (`n_online` jest już ograniczone do `n_test`).

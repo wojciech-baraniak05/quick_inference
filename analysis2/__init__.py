@@ -1,1 +1,1 @@
-"""Druga, niezależna analiza wyników benchmarku (nie korzysta z kodu analysis/)."""
+"""Analiza wyników benchmarku: metryki i testy statystyczne z pliku wyników, osobno dla zadania."""

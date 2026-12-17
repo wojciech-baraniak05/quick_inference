@@ -12,7 +12,7 @@ kilka configów można wczytać w jednym procesie (tak robią testy). Do 2026-12
 moduł stałych `src/config.py` wczytywany przy imporcie, z plikiem wskazywanym zmienną
 `QI_CONFIG`.
 
-Używają go: [[run]], [[summary#main]] (domyślny plik wyników), [[generate]]
+Używają go: [[run]], [[generate]]
 i [[download]] (sam `seed`, [[#config_seed]]).
 
 ## Config

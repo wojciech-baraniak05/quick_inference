@@ -4,7 +4,7 @@
 
 CONFIG domyślnie config.toml w katalogu głównym. Pętla: zbiór -> seed -> fold -> las(y) ->
 nowe instancje metod -> pomiar -> zapis surowych wyników do out_file (.parquet). Metryki
-i podsumowanie: python -m analysis.summary."""
+liczy z pliku analysis2/ (docs/kod/analysis2/)."""
 import argparse
 import time
 from collections.abc import Collection, Iterator, Mapping, Sequence
@@ -176,7 +176,6 @@ class BenchmarkRun:
         print(f"saved {len(self.suite)} runs to {self.out_file}"
               + (f"; {self.n_resumed} (run, method) pairs were already there"
                  if self.resume else ""))
-        print("metrics and summary: python -m analysis.summary")
 
     def run_dataset(self, path: Path) -> None:
         cfg = self.cfg

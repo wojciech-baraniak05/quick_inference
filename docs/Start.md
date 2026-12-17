@@ -90,30 +90,13 @@ Dokumentacja ma trzy poziomy:
 | [[measure]] | `measure.py` | metody jednego lasu i pomiar czasu (`ForestMethods`), jeden las × jeden zbiór testowy → wiersze wyników (`measure_forest`) |
 | [[storage]] | `storage.py` | format pliku wyników (kolumny, wersja), zapis części i strumieniowe scalanie (`BenchmarkSuite`, `store_runs`), odczyt (`read_results`, przebieg po przebiegu: `iter_runs`) |
 
-### Analiza (`analysis/`)
+### Analiza (`analysis2/`)
 | Notatka | Plik | Rola |
 |---|---|---|
-| [[metrics]] | `analysis/metrics.py` | metryki z surowych wyników |
-| [[summary]] | `analysis/summary.py` | podsumowanie w konsoli, kontrola `agree_full >= pi` |
-| [[tradeoff]] | `analysis/tradeoff.py` | koszt metod przy tej samej zgodności (krzywe po `pi` / `k`) |
-| [[binary]] | `analysis/binary.py` | pełna analiza klasyfikacji binarnej, testy statystyczne |
-| [[report]] | `analysis/report.py` | raport WF-05–WF-07 dla wszystkich zadań, tabele zbiorcze w katalogu wyników |
-| [[evaluation]] | `analysis/evaluation.py` | metryki jakości, kosztu i zgodności, kalibracja progów |
-| [[guarantee]] | `analysis/guarantee.py` | niezależna kontrola gwarancji `agree_full >= pi` (IUT po zbiorach, Nadeau–Bengio), koszt, marginesy głosowania |
-| [[stat_tests]] | `analysis/stat_tests.py` | wszystkie testy: McNemar i gwarancja `pi` per przejście, TOST (Nadeau–Bengio), Wilcoxon z kontrolą i par, Friedman (F Imana–Davenporta) + post-hoc, Holm |
-
-### Analiza niezależna (`analysis2/`)
-| Notatka | Plik | Rola |
-|---|---|---|
-| [[binary_analysis]] | `analysis2/binary_analysis/` | zgodność binarna od nowa (bez kodu `analysis/`): 12 wariantów, testy rangowe, czasy, pliki CSV + notatnik `view.py` |
+| [[binary_analysis]] | `analysis2/binary_analysis/` | zgodność binarna: 12 wariantów, testy rangowe, czasy, pliki CSV + notatnik `view.py` |
 | [[multiclass_analysis]] | `analysis2/multiclass_analysis/` | to samo dla klasyfikacji wieloklasowej (macro-F1, wieloklasowe MCC) |
 | [[regression_analysis]] | `analysis2/regression_analysis/` | to samo dla regresji (R², odsetek próbek w granicach delta, odchylenie od pełnego lasu) |
 | [[common]] | `analysis2/common/` | wspólne testy, tabele, cache, zapis CSV i wykresy |
-
-### Strojenie (`tuning/`)
-| Notatka | Plik | Rola |
-|---|---|---|
-| [[tuning]] | `tuning/` | bayesowskie strojenie hiperparametrów lasu (Optuna, TPE, 3-fold CV) na każdym zbiorze, raport CSV |
 
 ### Dane (`data_generate/`)
 | Notatka | Plik | Rola |

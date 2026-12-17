@@ -1,3 +1,18 @@
+# Changes: remove `analysis/` and `tuning/` (2026-12-17)
+
+- **Removed `analysis/`** (summary, report, binary analysis, metrics, statistical tests,
+  trade-off curves, guarantee check) and its notes in `docs/kod/analysis/`. Nothing imported
+  it; `analysis2/` is now the only analysis. Lost with it: average precision, MAE / MSE,
+  McNemar per dataset, TOST, Wilcoxon over all pairs, `--target` calibration and the console
+  summary of any results file (`docs/Wymagania.md` statuses updated).
+- **Removed `tuning/`**, `configs/tuning/` and `docs/kod/tuning/`; `optuna` and `seaborn`
+  (used only by these packages) dropped from `requirements-dev.txt`.
+- `benchmark.paths.REPORT_DIR` removed (only `analysis/` used it); `python -m benchmark` no
+  longer prints the `analysis.summary` hint.
+- Comments in `config.toml` and `configs/{agreement,check}/` point to `analysis2` or to the
+  `benchmark.storage` readers; docs (README, CLAUDE.md, `docs/`) updated, dead wikilinks
+  replaced.
+
 # Changes: `softmax` with soft voting (`voting = "soft"`) (2026-12-17)
 
 - **New option `voting = "soft"`** in `SoftmaxStop` (own suggestion, name suffix `_soft`).

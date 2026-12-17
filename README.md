@@ -63,9 +63,8 @@ python -m benchmark                                     # ustawienia z config.to
 python -m benchmark configs/check/binary.toml           # szybkie sprawdzenie
 python -m benchmark configs/agreement/binary/all.toml   # cel zgodności (wszystkie warianty metod)
 python -m benchmark configs/agreement/binary/all.toml --resume  # bez zapisanych
-python -m analysis.summary                              # metryki z pliku wyników, kontrola agree_full >= pi
-python -m analysis.report                               # raport z testami (data/results/agreement/*.parquet)
-python -m tuning configs/tuning/binary.toml             # strojenie hiperparametrów lasu (Optuna), raport CSV
+python -m analysis2.binary_analysis                     # analiza z testami -> CSV w data/results/analysis2/binary/
+python -m analysis2.binary_analysis.view                # notatnik z tabelami i wykresami tych CSV
 ```
 
 Configi mają dwa cele. **Zgodność** — `configs/agreement/{binary,multiclass,regression}/all.toml`:
@@ -85,9 +84,9 @@ pip install .                     # albo: pip install git+<adres repozytorium>
 python -c "from quick_inference import Hyper"
 ```
 
-Benchmark (`benchmark/`), skrypty danych (`data_generate/`) i analiza (`analysis/`) nie są
+Benchmark (`benchmark/`), skrypty danych (`data_generate/`) i analiza (`analysis2/`) nie są
 instalowane: uruchamia się je z katalogu głównego repozytorium (`python -m benchmark`,
-`python -m analysis.summary`, ...). Ścieżki configu są liczone od bieżącego katalogu albo od
+`python -m analysis2.binary_analysis`, ...). Ścieżki configu są liczone od bieżącego katalogu albo od
 katalogu głównego. Komórki `# %%` w VS Code wymagają katalogu roboczego = katalog główny
 (`"jupyter.notebookFileRoot": "${workspaceFolder}"`).
 
@@ -101,7 +100,7 @@ dochodzi po ustawieniu `sklearn_soft_voting = true`. Regresja: `task = "regressi
 
 Wyniki trafiają do jednego pliku Parquet (`data/<out_file>`), wiersz na (przebieg,
 scenariusz, metoda), z surowymi predykcjami i liczbami odpytanych drzew. Benchmark nie
-liczy metryk — robi to `analysis/` z pliku, więc nowa metryka obejmuje też stare przebiegi
+liczy metryk — robi to `analysis2/` z pliku, więc nowa metryka obejmuje też stare przebiegi
 ([Formaty danych](docs/Formaty%20danych.md), [Jak prowadzić badania](docs/Badania.md)).
 
 Testy: `pytest` z katalogu głównego ([Testy](docs/Testy.md)).
@@ -150,8 +149,7 @@ src/quick_inference/       BIBLIOTEKA (instalowana): metody inferencji, moduł n
   tables/                  tablice progów IB pruning (.npz), dane pakietu
 benchmark/                 config, pętla benchmarku (run.py), pomiar batch / online, zapis wyników, paths.py
 data_generate/             generowanie i pobieranie zbiorów
-analysis/                  metryki, podsumowanie, porównanie przy tej samej zgodności, raport, testy statystyczne
-tuning/                    bayesowskie strojenie hiperparametrów lasu (Optuna), tylko raport
+analysis2/                 analiza pliku zgodności per zadanie: metryki, testy statystyczne, CSV + notatniki view.py
 tests/                     pytest: biblioteka quick_inference (docs/Testy.md)
 docs/                      dokumentacja (vault Obsidiana)
 ```

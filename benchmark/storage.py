@@ -1,7 +1,7 @@
 """Plik wyników: wszystkie przebiegi w jednym pliku Parquet (opis:
 docs/kod/benchmark/storage.md).
 
-Wiersz na (przebieg, scenariusz, metoda); tylko dane surowe. Metryki liczy analysis/.
+Wiersz na (przebieg, scenariusz, metoda); tylko dane surowe. Metryki liczy analysis2/.
 Moduł definiuje format (grupy i kolejność kolumn, wersja), zapisuje go (BenchmarkSuite:
 części po każdym przebiegu; store_runs: strumieniowe scalanie z plikiem) i czyta
 (read_results, iter_runs, read_identity, StoredRuns, proba_matrix). Warstwy pomiaru nie
@@ -88,7 +88,7 @@ def check_format(path: str | Path) -> None:
     version = file_format(path)
     if version != FORMAT_VERSION:
         raise ValueError(f"results file {path} has format {version}, this benchmark writes "
-                         f"format {FORMAT_VERSION}: use a new out_file (analysis reads both)")
+                         f"format {FORMAT_VERSION}: use a new out_file (the readers read both)")
 
 
 def _row_group_starts(pf: pq.ParquetFile) -> NDArray[np.int64]:
@@ -325,7 +325,7 @@ class BenchmarkSuite:
     wyników (<out_file>.parts/), a save() scala części z plikiem wyników jednym zapisem.
     Plik wyników (nawet setki MB) nie jest więc czytany i przepisywany po każdym przebiegu.
     Części po przerwanym przebiegu są scalane przy następnym utworzeniu BenchmarkSuite dla
-    tego pliku (recover). Wyników nie trzyma: metryki liczy analysis/."""
+    tego pliku (recover). Wyników nie trzyma: metryki liczy analysis2/."""
 
     def __init__(self, out_file: str | Path) -> None:
         self.out_file = Path(out_file)
