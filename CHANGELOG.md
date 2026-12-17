@@ -72,6 +72,22 @@
   `agree_full` 0.972 (binary; `IB_pi95` 8.9 / 0.979, `HYPER_pi95` 7.4 / 0.974), 16.7 trees
   and 0.960 (multiclass), no run below `pi`; `SOFTMAX_pi95_b1` falls to 0.887 on
   `multi_hard_nonlinear`. Docs: `docs/metody/Metoda SOFTMAX.md`, `docs/kod/methods/softmax.md`.
+# Changes: multiclass and regression analysis in `analysis2` (2026-12-16)
+
+- **New `analysis2/multiclass_analysis/` and `analysis2/regression_analysis/`**
+  (`python -m analysis2.<name>`, notebook `.view`): the tables and tests of
+  `binary_analysis` for the other two tasks, written to `data/results/analysis2/<task>/`.
+  Multiclass adds macro-F1 and the multiclass MCC. Regression uses R2 and RMSE, agreement =
+  share of samples within the method's own `delta` of the full forest, and `dev` (RMSE to the
+  full forest / standard deviation of the target) in the tests.
+- **New `analysis2/common/`**: statistics, tables, count cache, timing and CSV output moved out
+  of `binary_analysis`, parametrised by `Setup`; `pipeline.py` and `plots.py` serve the two
+  new analyses. The binary CSV files are byte-identical before and after the move.
+- **Input files.** The settings at the top of each `data.py` describe the test files
+  `data/results/report/{multiclass,regression}_t201.parquet` (1 seed x 2 folds, `pi = 0.95`).
+  Only forests with `TREES` trees are analysed, so the 51-tree forests in those files are
+  skipped. A missing dataset file leaves only the number of features empty.
+
 # Changes: `own_reg` is GLEE with an out-of-bag starting spread (2026-12-14)
 
 - **`own_reg` (`OwnRegression`) rewritten.** It is now `glee_reg` (subclass of

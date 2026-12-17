@@ -490,6 +490,15 @@ obok średniej jest mediana i IQR, bo kilka zbiorów z bardzo wczesnym stopem za
 Usunięte, żeby kod był krótki i czytelny (~800 linii). Zamiast plików `*_fmt.csv` główne
 pliki CSV mają od razu jednostki w nazwach kolumn (`[%]`, `[pp]`).
 
+**Osobne moduły na zadanie, wspólne testy (2026-12-16).** Wieloklasowe i regresja mają własne
+[[multiclass_analysis]] i [[regression_analysis]], a nie przełączniki w [[binary_analysis]]:
+różnią się metodami i metrykami jednego lasu, a testy i tabele są te same, więc są
+w [[common]]. Po wydzieleniu pliki CSV analizy binarnej są identyczne co do bajtu.
+
+**Regresja: `dev` w testach zamiast niezgodności.** Zgodność jest liczona z deltą danej metody,
+więc metoda z większą deltą ma ją z definicji łatwiejszą. Odchylenie od pełnego lasu podzielone
+przez odchylenie standardowe celu nie zależy od delty i daje się uśredniać po zbiorach.
+
 ## Strojenie hiperparametrów
 
 **Tylko raport (2026-12-14).** [[tuning]] szuka najlepszych parametrów lasu (501 drzew)

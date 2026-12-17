@@ -43,6 +43,8 @@ python -m analysis.summary        # metrics + agree_full >= pi check
 python -m analysis.report         # statistical report from data/results/agreement/*.parquet
 python -m analysis2.binary_analysis          # independent binary analysis -> CSVs in data/results/analysis2/binary/
 python -m analysis2.binary_analysis.view     # notebook (# %% cells) that displays those CSVs
+python -m analysis2.multiclass_analysis      # same for multiclass (+ .view); input file set in its data.py
+python -m analysis2.regression_analysis      # same for regression (+ .view)
 
 # hyperparameter tuning (Optuna TPE, 501 trees, 3-fold CV) -> data/results/tuning/<task>.csv (+ .db)
 python -m tuning configs/tuning/binary.toml
@@ -101,7 +103,11 @@ The layers are strictly separated:
   nothing from `analysis/` (only `benchmark.storage` readers and `benchmark.paths`); code is
   written for readability over speed. `analysis2/binary_analysis/` reads the binary agreement
   file forest by forest into counts (cached in `<out>/cache/`) and writes only CSVs in
-  readable units (`[%]`, `[pp]` in column names); `view.py` displays them. Doc: `docs/kod/analysis2/binary_analysis.md`.
+  readable units (`[%]`, `[pp]` in column names); `view.py` displays them.
+  `multiclass_analysis/` and `regression_analysis/` hold only the task's methods and per-forest
+  metrics (results file, tree count and method list at the top of their `data.py`); tests,
+  tables, cache, CSV output and plots are shared in `analysis2/common/` through `Setup`.
+  Docs: `docs/kod/analysis2/`.
 - **`tuning/`** (repo root, not installed): Bayesian search of random forest hyperparameters
   per dataset (Optuna TPE, `max_depth`/`min_samples_leaf`/`max_features`/`max_samples`/
   `class_weight`, objective F1 of class 1 / macro-F1 / R² by inner CV). Report only: it

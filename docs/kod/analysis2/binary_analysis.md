@@ -54,11 +54,13 @@ więc zmiana `METHODS` nie wymaga `--rebuild`.
 
 | Plik | Rola |
 |---|---|
-| `data.py` | wybrane warianty i ich rodziny, właściwości zbiorów, liczniki z pliku wyników (las po lesie, cache), metryki przebiegów, czasy z pliku celu CZAS |
-| `stats.py` | Holm, przedział t Nadeau–Bengio, BCa, przedział t, CD Nemenyiego, korelacja rangowo-dwuseryjna |
-| `tables.py` | każda tabela wyników (opis niżej) |
-| `__main__.py` | kolejność kroków i zapis CSV w czytelnych jednostkach |
+| `data.py` | wybrane warianty i ich rodziny, właściwości zbiorów, liczniki jednego lasu, metryki przebiegów |
+| `tables.py` | kontrole poprawności i T1 |
+| `__main__.py` | kolejność kroków |
 | `view.py` | notatnik do przeglądania wyników |
+
+Testy, pozostałe tabele, cache, czasy i zapis CSV są wspólne z [[multiclass_analysis]]
+i [[regression_analysis]]: [[common]].
 
 ## Jednostki i oznaczenia
 

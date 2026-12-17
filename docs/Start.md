@@ -105,7 +105,10 @@ Dokumentacja ma trzy poziomy:
 ### Analiza niezależna (`analysis2/`)
 | Notatka | Plik | Rola |
 |---|---|---|
-| [[binary_analysis]] | `analysis2/binary_analysis/` | analiza zgodności binarnej od nowa (bez kodu `analysis/`): widoki A (strojenie leave-one-fold-out) / B (stały budżet) / C (wszystkie warianty), testy rangowe, tylko pliki CSV + notatnik `view.py` |
+| [[binary_analysis]] | `analysis2/binary_analysis/` | zgodność binarna od nowa (bez kodu `analysis/`): 12 wariantów, testy rangowe, czasy, pliki CSV + notatnik `view.py` |
+| [[multiclass_analysis]] | `analysis2/multiclass_analysis/` | to samo dla klasyfikacji wieloklasowej (macro-F1, wieloklasowe MCC) |
+| [[regression_analysis]] | `analysis2/regression_analysis/` | to samo dla regresji (R², odsetek próbek w granicach delta, odchylenie od pełnego lasu) |
+| [[common]] | `analysis2/common/` | wspólne testy, tabele, cache, zapis CSV i wykresy |
 
 ### Strojenie (`tuning/`)
 | Notatka | Plik | Rola |
