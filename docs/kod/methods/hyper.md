@@ -26,8 +26,8 @@ Przy jednostajnym a priori HYPER daje tę samą tablicę co [[ib_pruning]].
 
 ## A priori
 
-### _nonempty_votes
-Usuwa wiersze bez żadnego głosu (np. próbka bez drzew OOB). Pusto → `ValueError`.
+Wiersze bez żadnego głosu (np. próbka bez drzew OOB) usuwa [[calib_data#nonempty_votes]]
+(wspólne z [[softmax]]; do 2026-12-17 `_nonempty_votes` w tym module).
 
 ### leader_weights
 ```python

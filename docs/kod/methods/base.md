@@ -215,7 +215,9 @@ Wołana w konstruktorze: waliduje `order` ([[params#check_choice]]), zapisuje `o
 #### _init_order
 Wołana w `fit` po ustawieniu `trees` i `T`: tworzy `rng = default_rng(seed)`; dla
 `shuffled` permutuje **własną kopię** listy drzew (lista ze wspólnego cache nie jest
-modyfikowana). Na końcu zapamiętuje stan generatora w `_rng_start` (dla [[#reset_rng]]).
+modyfikowana). `tree_ids[k]` to indeks w `rf.estimators_` `k`-tego drzewa `trees`
+(`arange(T)` albo permutacja), żeby kalibracja mogła ułożyć predykcje lasu w kolejności
+odpytywania ([[softmax#_trajectories]]). Na końcu zapamiętuje stan generatora w `_rng_start` (dla [[#reset_rng]]).
 
 #### reset_rng
 Przywraca stan generatora zaraz po `fit` (`_rng_start`), także przy `seed = None`:
@@ -322,7 +324,7 @@ predict_one(x)   -> (y, n_used)          x: (1, n_cech), jedna próbka
   `X_train` i `y_train` (z `calib="val"`: `X_val` i `y_val`), a `SequentialRegression`
   `X_train` (kalibracja `"oob"`) i `y_train` (`delta_std`).
 - `pi` jest atrybutem klasy bazowej o wartości `None`. Metody z poziomem ufności (IB,
-  HYPER, GLEE) ustawiają go w konstruktorze, a benchmark po tym atrybucie rozpoznaje,
+  HYPER, GLEE, SOFTMAX) ustawiają go w konstruktorze, a benchmark po tym atrybucie rozpoznaje,
   które metody sprawdzać względem `pi`.
 - `task` (`"classification"` w [[#ClassificationMethod]], `"regression"` w
   [[#RegressionMethod]]) mówi, do jakiego lasu metoda pasuje. `fit` metody klasyfikacyjnej na lesie regresyjnym (i odwrotnie) zgłasza

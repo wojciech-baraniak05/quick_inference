@@ -12,6 +12,7 @@ from .margin import MarginEarlyStop, MarginPi, MarginWorstCase
 from .own import Own
 from .own_regression import OwnRegression
 from .reference import FullAveraging, FullVoting, SklearnRF, SklearnRFReg
+from .softmax import SoftmaxStop
 
 MethodSpec = Mapping[str, Any]      # np. {"type": "ib_pruning", "pi": 0.98, "enabled": True}
 
@@ -26,6 +27,7 @@ METHOD_TYPES: dict[str, type[InferenceMethod]] = {
     "margin_pi": MarginPi,
     "margin_wc": MarginWorstCase,
     "own": Own,
+    "softmax": SoftmaxStop,
     # regresja
     FullAveraging.name: FullAveraging,
     "glee_reg": GleeRegression,

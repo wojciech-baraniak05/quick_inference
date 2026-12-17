@@ -1,3 +1,42 @@
+# Changes: new method `softmax` (`SoftmaxStop`) (2026-12-17)
+
+- **New classification method `softmax`** (`src/quick_inference/softmax.py`, own method).
+  Stops when `softmax(beta * votes)` gives the leader at least `pi`; for two classes this
+  is a fixed vote lead `ceil(logit(pi) / beta)` (the "score margin" rule of Daghero et
+  al. 2021, the SPRT region compared in Schwing et al. 2011). `beta` is either given
+  (`beta = 1.0`: plain softmax, an ablation) or calibrated: the largest `beta` whose
+  agreement with the full forest on the calibration set is at least `pi` for it and every
+  smaller `beta` (`bound = "cp"`: one-sided 95% Clopper-Pearson bound instead of the point
+  estimate), just below the first threshold that fails. One pass over the calibration
+  trajectories gives the agreement for every `beta`.
+- **Calibration data.** `calib = "oob"` (default) draws full-length trajectories without
+  replacement from urns of the out-of-bag votes scaled to `T` (as the HYPER prior):
+  truncated out-of-bag trajectories (about 37% of the forest) overstated the agreement
+  (0.922 instead of 0.95 on a 3-class test forest). `calib = "val"` uses the validation
+  predictions in the query order (`order`).
+- **Parameters.** `pi` (default 0.99, in (0.5, 1)), `beta`, `calib`, `n_calib`, `bound`,
+  `order`, `seed`. Default names `SOFTMAX_pi{pi}` + `_b{beta}`, `_val`, `_cp`, order suffix.
+- **Library.** `TreeOrder` stores `tree_ids` (the forest index of each tree in query order);
+  new `calib_data.val_predictions` (validation tree predictions without labels;
+  `val_votes` uses it with `votes_from_predictions`); `hyper._nonempty_votes` moved to
+  `calib_data.nonempty_votes` (shared with `softmax`; its error message no longer says
+  "prior").
+- **Cost.** Prediction reads a table `exp(-beta * d)`, d = 0..T, instead of calling `exp`
+  (online stop check about 3x cheaper). Calibration streams the curve (only the events
+  that change the agreement are kept: about 11 MB instead of about 600 MB at 20000
+  samples and 501 trees, 0.9 / 1.9 / 5.1 s for 2 / 3 / 7 classes) and is shared through
+  `forest_memo` by variants that differ only in `bound` (or `order` with `calib = "oob"`).
+- **Configs.** Six `softmax` blocks in `configs/agreement/{binary,multiclass}/all.toml`
+  (`pi` 0.95 / 0.98, `_b1`, `_val`, `_cp`, `_rand`); `SOFTMAX_pi98` in
+  `configs/check/{binary,multiclass}.toml`.
+- **Tests.** `tests/test_softmax.py` (hand-worked lead, scipy softmax, `brentq` roots,
+  binomial definition of the CP bound, brute-force calibration); `softmax` in the contract
+  and registry tests.
+- **Quick check** (51 trees, `imbalanced`, `hard_nonlinear`, `noisy_labels` and their
+  multiclass versions, seed 1, 2 folds, `pi = 0.95`, batch): `SOFTMAX_pi95` 7.6 trees and
+  `agree_full` 0.972 (binary; `IB_pi95` 8.9 / 0.979, `HYPER_pi95` 7.4 / 0.974), 16.7 trees
+  and 0.960 (multiclass), no run below `pi`; `SOFTMAX_pi95_b1` falls to 0.887 on
+  `multi_hard_nonlinear`. Docs: `docs/metody/Metoda SOFTMAX.md`, `docs/kod/methods/softmax.md`.
 # Changes: `own_reg` is GLEE with an out-of-bag starting spread (2026-12-14)
 
 - **`own_reg` (`OwnRegression`) rewritten.** It is now `glee_reg` (subclass of

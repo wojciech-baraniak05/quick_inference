@@ -1,8 +1,9 @@
 """Dane kalibracji: predykcje lasu na próbkach, których drzewo nie widziało przy uczeniu -
 out-of-bag na danych uczących (calib="oob") albo na zbiorze walidacyjnym, którego las nie
 widział wcale (calib="val"). HYPER i OWN biorą głosy (calibration_votes), metody MARGIN zbiór
-z etykietami (calibration_set), metody regresyjne wyjścia out-of-bag (oob_outputs,
-oob_variance_stats). Opis: docs/kod/methods/calib_data.md."""
+z etykietami (calibration_set), SOFTMAX przy calib="val" predykcje drzew (val_predictions),
+metody regresyjne wyjścia out-of-bag (oob_outputs, oob_variance_stats).
+Opis: docs/kod/methods/calib_data.md."""
 from collections.abc import Iterator
 from typing import Any
 
@@ -39,6 +40,16 @@ def calibration_set(rf: RandomForestClassifier, calib: Calib, data: FitData,
     if calib == "val":
         return val_calibration_set(rf, *data.labelled_val(owner, VAL_PURPOSE), n_max)
     return oob_calibration_set(rf, *data.labelled_train(owner, OOB_PURPOSE), n_max)
+
+
+def nonempty_votes(votes: ArrayLike) -> IntArray:
+    """Wiersze votes (n, l) z choć jednym głosem (próbka bez drzew OOB odpada); żaden ->
+    ValueError."""
+    votes = np.asarray(votes)
+    votes = votes[votes.sum(axis=1) > 0]
+    if len(votes) == 0:
+        raise ValueError("no votes to calibrate on (no out-of-bag or validation samples)")
+    return votes
 
 
 def votes_from_predictions(pred: IntArray, l: int) -> IntArray:
@@ -181,13 +192,19 @@ def _tree_predictions(rf: RandomForestClassifier, X: Features) -> NDArray[np.int
     return forest_memo(rf, ("val_predictions", *array_key(X)), compute)
 
 
+def val_predictions(rf: RandomForestClassifier, X_val: ArrayLike, n_max: int | None = None,
+                    seed: int = 0) -> NDArray[np.int16]:
+    """pred[i, n] = indeks klasy drzewa i (kolejność rf.estimators_) dla próbki walidacyjnej n
+    (co najwyżej n_max losowych wierszy X_val); tylko do odczytu, wspólne z val_votes."""
+    rows = val_rows(X_val, n_max, seed)
+    return _tree_predictions(rf, _features(rf, X_val, rows))
+
+
 def val_votes(rf: RandomForestClassifier, X_val: ArrayLike, n_max: int | None = None,
               seed: int = 0) -> IntArray:
     """votes[n, i] = ile drzew głosuje na klasę i dla próbki walidacyjnej n (w wierszu
     suma T)."""
-    rows = val_rows(X_val, n_max, seed)
-    pred = _tree_predictions(rf, _features(rf, X_val, rows))
-    return np.stack([(pred == c).sum(axis=0) for c in range(len(rf.classes_))], axis=1)
+    return votes_from_predictions(val_predictions(rf, X_val, n_max, seed), len(rf.classes_))
 
 
 def val_calibration_set(rf: RandomForestClassifier, X_val: ArrayLike, y_val: ArrayLike,

@@ -126,6 +126,9 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
 - klasyfikacja: `Own` (`src/quick_inference/own.py`) — HYPER z a priori
   `lam · P_OOB + (1 − lam) · P_jednostajny`, wariant z regułą GLEE (`glee = true`)
   i dla `k` klas (`multiclass = k`);
+- klasyfikacja: `SoftmaxStop` (`src/quick_inference/softmax.py`, `type = "softmax"`) —
+  stop, gdy softmax(`beta` · głosy) daje liderowi `≥ pi`, z `beta` kalibrowaną pod zgodność
+  `pi` ([[Metoda SOFTMAX]]);
 - regresja: `OwnRegression` (`own_regression.py`) — GLEE z rozrzutem startującym od mediany wariancji OOB (`t_oob`, `sigmaoob_2`);
 - próg ufności `pi`; kilka coraz bardziej restrykcyjnych progów = kilka bloków `[[methods]]`
   z różnym `pi`, a krzywą koszt–zgodność czyta [[tradeoff]] (`at_agreement`,

@@ -165,7 +165,7 @@ posortowane).
 
 ## Zbiór walidacyjny
 
-`calib = "val"` (w `hyper`, `own`, `margin`, `margin_pi`, `margin_wc`, [[Opcje wspólne#calib]]) potrzebuje
+`calib = "val"` (w `hyper`, `own`, `margin`, `margin_pi`, `margin_wc`, `softmax`, [[Opcje wspólne#calib]]) potrzebuje
 `val_size > 0`; bez tego metoda jest pomijana z komunikatem.
 
 - `val_size` to część **całego** zbioru odkładana z danych uczących **przed** treningiem

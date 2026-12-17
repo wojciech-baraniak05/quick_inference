@@ -40,6 +40,10 @@ def calibration_set(rf, calib, data: FitData, n_max, owner) -> (pred, y)
 [[#val_calibration_set]] z `data.labelled_val(...)` albo [[#oob_calibration_set]]
 z `data.labelled_train(...)`.
 
+### nonempty_votes
+`nonempty_votes(votes) -> IntArray`: wiersze `(n, l)` z choć jednym głosem (próbka bez drzew
+OOB odpada); żaden → `ValueError`. Używają [[hyper]] (a priori) i [[softmax]] (urny).
+
 ### votes_from_predictions
 ```python
 def votes_from_predictions(pred, l) -> IntArray
@@ -151,12 +155,21 @@ def _tree_predictions(rf, X) -> ndarray (T, n), int16
 z `calib = "val"` jednego lasu przechodzą drzewami przez zbiór walidacyjny raz (tablica
 tylko do odczytu).
 
+### val_predictions
+```python
+def val_predictions(rf, X_val, n_max=None, seed=0) -> NDArray[int16]
+```
+`pred[i, n]` = indeks klasy drzewa `i` (kolejność `rf.estimators_`) dla co najwyżej `n_max`
+losowych próbek walidacyjnych, z [[#_tree_predictions]] (tylko do odczytu, wspólne
+z [[#val_votes]]). Bez etykiet: [[softmax#_trajectories]] (`calib = "val"`) bierze z niego
+trajektorie głosów w kolejności odpytywania.
+
 ### val_votes
 ```python
 def val_votes(rf, X_val, n_max=None, seed=0) -> IntArray
 ```
 `votes[n, i]` = ile drzew głosuje na klasę `i` dla próbki walidacyjnej `n`; suma w wierszu
-= `T`. Liczone z [[#_tree_predictions]]. Odpowiednik [[#oob_votes]].
+= `T`. Liczone z [[#val_predictions]]. Odpowiednik [[#oob_votes]].
 
 ### val_calibration_set
 ```python

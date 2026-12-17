@@ -10,8 +10,8 @@ import pytest
 
 from quick_inference import (METHOD_TYPES, FullAveraging, FullVoting, Glee, GleeRegression,
                              Hyper, IBPruning, MarginEarlyStop, MarginPi,
-                             MarginWorstCase, Own, OwnRegression, build_method, method_type,
-                             params_json)
+                             MarginWorstCase, Own, OwnRegression, SoftmaxStop, build_method,
+                             method_type, params_json)
 
 SPECS = {
     "full_voting": ({}, FullVoting, {}),
@@ -22,6 +22,7 @@ SPECS = {
     "margin_pi": ({"pi": 0.9}, MarginPi, {"pi": 0.9}),
     "margin_wc": ({"rule": "normal", "k": 1.0}, MarginWorstCase, {"rule": "normal", "k": 1.0}),
     "own": ({"pi": 0.95, "lam": 0.3}, Own, {"pi": 0.95, "lam": 0.3}),
+    "softmax": ({"pi": 0.9, "beta": 2.0}, SoftmaxStop, {"pi": 0.9, "beta": 2.0}),
     "full_averaging": ({}, FullAveraging, {}),
     "glee_reg": ({"delta_std": 0.2}, GleeRegression, {"delta_std": 0.2}),
     "own_reg": ({"delta": 1.0, "t_oob": 3}, OwnRegression, {"t_oob": 3.0}),

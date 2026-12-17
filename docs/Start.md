@@ -31,6 +31,7 @@ Dokumentacja ma trzy poziomy:
 | [[Metoda GLEE]] | `glee` | przedział ufności dla odsetka głosów lidera |
 | [[Metoda MARGIN]] | `margin`, `margin_pi`, `margin_wc` | stała liczba najlepszych drzew z rankingu (warianty własne: `margin_pi` — liczba dobrana pod zgodność `pi`, `margin_wc` — z pesymistycznego marginesu) |
 | [[Metoda własna OWN]] | `own` | HYPER zmieszany z IB, opcjonalnie + GLEE |
+| [[Metoda SOFTMAX]] | `softmax` | softmax głosów z temperaturą kalibrowaną pod zgodność `pi` |
 | [[Metody regresyjne]] | `glee_reg`, `own_reg` (`ib_reg` w archiwum) | średnia pełnego lasu w tolerancji `delta` |
 | [[Opcje wspólne]] | — | `order`, `multiclass`, `calib` |
 

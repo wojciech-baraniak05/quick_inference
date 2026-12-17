@@ -322,6 +322,40 @@ zgodność na klasie rzadkiej), a jakość względem `y_true` porównuje się wp
 
 ## Metody
 
+### softmax: temperatura kalibrowana na urnach z głosów OOB
+
+(2026-12-17) SOFTMAX stopuje, gdy `softmax(beta · głosy)` daje liderowi `≥ pi`
+([[Metoda SOFTMAX]]).
+
+- **Kalibracja `beta`, a nie stały softmax.** `beta = 1` to posterior przy założeniu, że
+  każde drzewo ma rację z `q ≈ 0,73` dla każdej próbki; na próbkach bez konsensusu stała
+  przewaga pada przypadkiem (sprawdzenie na 51 drzewach: `agree_full` do 0,887 przy
+  `pi = 0,95`). Wariant `beta = 1.0` zostaje w configach jako ablacja.
+- **Jedna `beta` zamiast temperatury dla każdej próbki.** Temperatura dla próbki wymaga
+  a priori na `q` i rozkładu reszty lasu, czyli prowadzi do IB / HYPER; SOFTMAX ma być ich
+  najprostszym punktem odniesienia. Z tego samego powodu bez EM: cel (decyzja pełnego
+  lasu) jest obserwowany na danych kalibracyjnych, więc nie ma zmiennej ukrytej.
+- **Urny z głosów OOB zamiast uciętych trajektorii.** Na próbkę uczącą głosuje ok. 37%
+  lasu, a próbka, która nie stanie w tym czasie, liczyłaby się jako zgodna: kalibracja
+  zawyżała zgodność (3 klasy, 51 drzew: 0,922 na teście przy `pi = 0,95`). Głosy OOB
+  przeskalowane do `T` (jak a priori HYPER) i losowane bez zwracania dają `beta` bliską
+  kalibracji na zbiorze walidacyjnym. Kolejność drzew przy `calib = "oob"` nie gra więc roli
+  w kalibracji, tylko w predykcji.
+- **Największa `beta` z warunkiem dla wszystkich mniejszych**, tuż pod pierwszym złym
+  progiem (względnie `1e-9`): krzywa zgodności nie musi być monotoniczna (jak w MARGINPI),
+  a odstęp chroni przed zaokrągleniami na progu. Ta sama decyzja na kalibracji co każda
+  `beta` z przedziału pod złym progiem, więc wybór największej daje najwcześniejszy stop.
+- **Tablica `exp(−beta d)` zamiast `exp` w predykcji.** Przewagi lidera są całkowite
+  z `0..T`, więc reguła to suma odczytów z tablicy; online krok stopu jest ok. 3× tańszy
+  (mierzone: 4,9 → 1,7 µs), a czas online porównuje się z IB.
+- **Krzywa kalibracji strumieniowo i raz na las.** Z milionów rekordów (stanów, w których
+  próbka mogłaby stanąć) zmienia zgodność ok. 0,1%; pętla zapisuje tylko te zmiany (pamięć
+  ok. 600 MB → 11 MB przy 20000 próbkach i 501 drzewach). Krzywa zależy tylko od
+  trajektorii, `l` i `pi`, więc warianty `_cp` i `_rand` (przy OOB) dzielą ją przez
+  `forest_memo`.
+- **`pi ∈ (0,5; 1)`.** Przy `pi ≤ 0,5` remis lidera mógłby stopować, a `pi = 1` nigdy nie
+  jest osiągalne.
+
 ### own_reg: GLEE z wartością startową z OOB zamiast a priori odwrotnego chi-kwadrat
 
 (2026-12-14) `own_reg` był regresyjnym IB z a priori wariancji wyjść: σ²ₓ każdej próbki

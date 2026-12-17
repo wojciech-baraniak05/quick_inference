@@ -56,7 +56,7 @@ class_weight = ["none", "balanced"]
 
 
 # -------------------------------------------------------------------------------------------
-# metody: 73 bloków (+ rf_sklearn)
+# metody: 79 bloków (+ rf_sklearn)
 # IB / HYPER / OWN domyślnie w wariancie _top2 (lider i druga klasa), bo działa przy każdej
 # liczbie klas; "full" i _top3 (warianty) działają do 3-4 klas, na pozostałych zbiorach fit
 # się nie udaje i metoda jest pomijana z komunikatem (run.py), a w testach Friedmana wypada.
@@ -504,3 +504,33 @@ ranking = "none"
 type = "margin_wc"                  # MARGINWC_pi98_val
 pi = 0.98
 calib = "val"
+
+# --- SOFTMAX (metoda własna; beta kalibrowana na urnach z głosów out-of-bag) -------------
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi95
+pi = 0.95
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98
+pi = 0.98
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_b1: stała beta = 1, bez kalibracji
+pi = 0.98
+beta = 1.0
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_val
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_cp
+pi = 0.98
+bound = "cp"
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98_rand
+pi = 0.98
+order = "random"
+seed = 0
