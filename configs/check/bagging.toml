@@ -1,7 +1,8 @@
 # Szybkie sprawdzenie zespołów innych niż las losowy: bagging regresji logistycznej, liniowego
 # SVM i małej sieci MLP (sklearn BaggingClassifier, każdy członek to StandardScaler + model)
 # na małych zbiorach binarnych. Trzy modele = trzy zespoły na tym samym podziale (warianty
-# lasu, kolumna model). Do sprawdzenia, czy wszystko się liczy, nie do wniosków. Uruchomienie:
+# lasu, kolumna model); na imbalanced modele liniowe także z wagami klas (kolumna
+# class_weight). Do sprawdzenia, czy wszystko się liczy, nie do wniosków. Uruchomienie:
 #   python -m benchmark configs/check/bagging.toml
 # wyniki: benchmark.storage.read_results("data/results/check/bagging.parquet")
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
@@ -35,9 +36,16 @@ sklearn_soft_voting = false
 
 [forest]
 n_trees = 51                        # liczba członków zespołu (nieparzysta: binarne)
-# max_depth i class_weight zostają domyślne ("none"): bagging ich nie przyjmuje
+# max_depth zostaje domyślne ("none"): bagging go nie przyjmuje
 model = ["bagging_lr", "bagging_linsvc", "bagging_mlp16"]
 bag_max_features = 0.7              # udział cech losowany dla każdego członka
+
+# zbiór niezrównoważony (94% / 6%): członkowie liniowi z wagami klas i bez, na tym samym
+# podziale (porównanie w parach). Wagi liczy każdy członek ze swojej próbki bootstrapowej.
+# MLPClassifier nie ma class_weight, więc sieć tu odpada (kombinacja byłaby błędem configu)
+[forest.per_dataset.imbalanced]
+model = ["bagging_lr", "bagging_linsvc"]
+class_weight = ["none", "balanced"]
 
 
 # ---------------------------------------------------------------------------

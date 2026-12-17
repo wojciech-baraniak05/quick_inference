@@ -125,6 +125,8 @@ Walidacja `folds`: `0` (jeden podział train/test na seed) albo liczba całkowit
 ### _class_weight
 `"none"` → `None`, `"balanced"` / `"balanced_subsample"` bez zmian (jak w
 `RandomForestClassifier`), inne → `ValueError` (`CLASS_WEIGHTS`, [[params#check_choice]]).
+Przy baggingu dozwolone są tylko `"none"` i `"balanced"`, i to nie dla sieci: sprawdza to
+[[#_check_ensembles]].
 
 ### _model
 `"rf"` → `None`; inna wartość musi być nazwą zrozumiałą dla [[data#base_estimator]]
@@ -136,10 +138,12 @@ Liczba (nie bool) w (0, 1] → `float`, inaczej `ValueError`.
 
 ### _check_ensembles
 Dla `[forest]` i każdej tabeli `per_dataset` przegląda [[#forest_variants]]: wariant
-z `model` innym niż las losowy wymaga `task = "classification"`, `max_depth = "none"`
-i `class_weight = "none"` (inaczej `ValueError` z sekcją). Sprawdza kombinacje, nie klucze
-osobno, bo `max_depth = 5` przy `model = ["rf", "bagging_lr"]` jest błędem tylko dla jednego
-z lasów.
+z `model` innym niż las losowy wymaga `task = "classification"` i `max_depth = "none"`,
+a jego `class_weight` musi przyjąć [[data#base_estimator]]: `"none"` albo `"balanced"`, przy
+`bagging_mlp*` tylko `"none"` (inaczej `ValueError` z sekcją). Sprawdza kombinacje, nie klucze
+osobno, bo `max_depth = 5` przy `model = ["rf", "bagging_lr"]` albo `class_weight =
+["none", "balanced"]` przy `model = ["bagging_lr", "bagging_mlp16"]` jest błędem tylko dla
+jednego z lasów.
 
 ### _forest_values
 Wartości klucza lasu jako krotka: skalar → jedna wartość przez parser klucza

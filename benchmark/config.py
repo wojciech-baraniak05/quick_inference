@@ -20,7 +20,8 @@ VAL_FORESTS: tuple[ValForest, ...] = get_args(ValForest)
 # None) = las losowy, inaczej bagging modeli ("bagging_lr", ...; data.BAGGING_MODEL), wtedy
 # n_trees to liczba członków, a bag_max_features udział cech każdego członka
 FOREST_KEYS = ("n_trees", "max_depth", "class_weight", "model", "bag_max_features")
-# class_weight lasu klasyfikacyjnego; "none" (w Config: None) = bez wag, jak dotąd
+# class_weight lasu klasyfikacyjnego albo (tylko "none" / "balanced") członka baggingu modeli
+# liniowych; "none" (w Config: None) = bez wag, jak dotąd
 CLASS_WEIGHTS = ("none", "balanced", "balanced_subsample")
 
 
@@ -185,8 +186,9 @@ def _per_dataset(tables: dict[str, Any]) -> dict[str, dict[str, tuple[Any, ...]]
 
 
 def _check_ensembles(cfg: Config) -> None:
-    """Bagging (model inny niż "rf") tylko w klasyfikacji, bez max_depth i class_weight: w każdym
-    lesie z [forest] i z każdego nadpisania per_dataset."""
+    """Bagging (model inny niż "rf") tylko w klasyfikacji i bez max_depth, a class_weight tylko
+    "none" albo "balanced" i nie dla sieci (data.base_estimator): w każdym lesie z [forest]
+    i z każdego nadpisania per_dataset."""
     for dataset in [None, *cfg.forest_per_dataset]:
         where = "[forest]" if dataset is None else f"[forest.per_dataset.{dataset}]"
         for spec in cfg.forest_variants(dataset):
@@ -198,9 +200,10 @@ def _check_ensembles(cfg: Config) -> None:
             if spec.max_depth is not None:
                 raise ValueError(f'{where}: model = "{spec.model}" needs max_depth = "none" '
                                  f"(got {spec.max_depth}; max_depth applies to trees only)")
-            if spec.class_weight is not None:
-                raise ValueError(f'{where}: model = "{spec.model}" needs class_weight = "none" '
-                                 f'(got "{spec.class_weight}")')
+            try:
+                base_estimator(spec.model, class_weight=spec.class_weight)
+            except ValueError as e:
+                raise ValueError(f"{where}: {e}") from None
 
 
 def load_config(path: str | Path | None = None) -> Config:
