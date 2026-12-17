@@ -1,3 +1,62 @@
+# Changes: MLP bagging in its own configs (2026-12-17)
+
+- **`bagging_mlp16` moved out of the bagging configs** into
+  `configs/agreement/{binary,multiclass}/mlp.toml` and `configs/time/binary/mlp.toml`; the
+  `bagging.toml` files keep `bagging_lr` and `bagging_linsvc`. The settings and method blocks
+  are the same in both files, so the linear ensembles (seconds to train) can run apart from
+  the networks (most of a day per agreement task). The agreement MLP configs write into the
+  same `out_file` as `all.toml` and `bagging.toml` (no parallel runs); the timing MLP config
+  writes `data/results/time/binary_mlp.parquet`. Run identity is unchanged, so rows are the
+  same as from the former combined configs.
+- Docs: `docs/Konfiguracja.md`, `configs/time/README.md`, `docs/Decyzje projektowe.md`,
+  CLAUDE.md, `analysis2/binary_analysis/view.py` glossary.
+
+# Changes: early stopping for MLP bagging members (2026-12-17)
+
+- **`bagging_mlp*` members train with `early_stopping=True`** (`benchmark.data.base_estimator`;
+  stratified 10% of each member's sample held out, stop after 10 epochs without improvement).
+  A 501-member MLP16 ensemble trained in 65 s / 77 s instead of 355 s / 321 s (phishing /
+  magic, 16 cores). Cost: the full ensemble is less accurate (phishing 96.8 → 94.3%, magic
+  87.7 → 86.9%); agreement with the full ensemble and members queried barely change.
+  `lbfgs` cannot be combined with it (sklearn applies early stopping to `adam` / `sgd` only).
+- **Run identity unchanged** (the model is still `bagging_mlp16`): no `bagging_mlp*` results
+  existed except `configs/check/bagging.toml`, whose MLP rows now differ from a rerun.
+- Config headers (`configs/agreement/*/bagging.toml`, `configs/time/binary/bagging.toml`) give
+  the new cost: on the order of a day per agreement task, 1.5–3 h for the timing config.
+- Docs: `docs/kod/benchmark/data.md`, `docs/Decyzje projektowe.md` (measured alternatives),
+  `docs/Konfiguracja.md`.
+
+# Changes: timing config for bagging ensembles (2026-12-17)
+
+- **New `configs/time/binary/bagging.toml`**: the protocol, datasets (11 real binary) and 16
+  method blocks of `configs/time/binary/real.toml`, on bagging of logistic regression,
+  LinearSVC and MLP16 (501 members, `bag_max_features = 0.7`), without `rf_sklearn`.
+  Results in `data/results/time/binary_bagging.parquet`. A separate file because the random
+  forest has `max_depth = 5`; `speedup_vs_full` compares the models across files, absolute
+  times only when `real.toml` and `bagging.toml` run in one session (back to back).
+- Docs: `configs/time/README.md`, `docs/Konfiguracja.md`.
+
+# Changes: bagging in the agreement configs, regression_t51 check config (2026-12-17)
+
+- **New `configs/agreement/{binary,multiclass}/bagging.toml`**: bagging of logistic
+  regression, linear SVM and an MLP (`model = ["bagging_lr", "bagging_linsvc",
+  "bagging_mlp16"]`, 501 members, `bag_max_features = 0.7`, `max_depth = "none"`) on the same
+  datasets, seeds and folds as `all.toml`, written to the same `out_file`, so `analysis2`
+  sees them as extra forest-variant cells. `val_size = 0` (out-of-bag calibration only), no
+  `rf_sklearn` and no soft-voting variants (bagging supports hard voting only), no per-dataset
+  `class_weight` (`MLPClassifier` has none). 23 method blocks: the variants `analysis2` reads
+  plus the basic variants of the other families at `pi` 0.95 / 0.98; multiclass uses
+  `_top2` for IB / HYPER / OWN. Must not run in parallel with `all.toml` (same results file).
+  Checked on `binary_small` / `multi_small` (1 seed, 2 folds): all 23 methods fit on every
+  ensemble.
+- **`configs/check/regression_t51.toml` fixed** to match its header: `reg_small` (was every
+  regression dataset), 51 trees (was 201), `folds = 0` with `test_size = 0.3`; the `t_min = 10`
+  block is named `OWNREG_toob5_pi95_ds0.05_tmin10` (`t_min` is not in the default name, so it
+  needs one), and the per-block name comments match the parameters.
+- Docs: `docs/Konfiguracja.md` (both configs), `docs/Decyzje projektowe.md` (why a separate
+  config writing into the same file, `val_size = 0`, the reduced method set),
+  `analysis2/binary_analysis/view.py` glossary (cells now include bagging), CLAUDE.md.
+
 # Changes: multiclass configs with a chosen set of five methods (2026-12-17)
 
 - **`configs/agreement/multiclass/all.toml` rewritten.** 25 method blocks instead of 79: IB
