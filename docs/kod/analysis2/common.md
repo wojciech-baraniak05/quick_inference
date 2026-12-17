@@ -38,6 +38,14 @@ Analiza binarna ma własny `__main__.py` i `view.py`, ale te same testy i tabele
 na którymś zbiorze kończy analizę błędem, bo test Friedmana wymaga pełnej tabeli
 zbiór × metoda. `00_methods.csv` pokazuje, na ilu zbiorach jest każda metoda pliku.
 
+**Wariant lasu.** Komórka (`CELL`) to zbiór i wariant lasu: `class_weight`, `model`,
+`bag_max_features` (`VARIANT`). Puste wartości pliku wyników (także kolumny brakujące
+w starszych plikach) dostają etykiety lasu domyślnego `DEFAULT_VARIANT` (`"none"`, `"rf"`,
+`"none"`; `variant_label`, `fill_variants`, `forest_key`), `bag_max_features` jako tekst
+(`"0.7"`). Testy między zbiorami biorą tylko las domyślny (`is_default_forest`); zespoły
+bagging są osobnymi komórkami, jak las z `class_weight = "balanced"`. Cache liczników bez
+kolumn `FOREST` jest liczony od nowa.
+
 Cache liczników (`<out>/cache/<nazwa pliku wyników>.parquet`) obejmuje wszystkie lasy i metody,
 więc zmiana `METHODS` albo `--trees` nie wymaga `--rebuild`.
 

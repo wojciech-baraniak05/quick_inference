@@ -38,7 +38,8 @@ Zamrożona `dataclass` z polami:
 | `save_proba` | `save_proba` (domyślnie `true`) | zapis rozkładu głosów (`y_proba`) w klasyfikacji, scenariusze `batch` i `online`; tylko do metryk, liczony poza pomiarem czasu |
 | `skip_existing` | `skip_existing` (domyślnie `false`) | to samo co `--resume`: metody, których wiersze z tymi samymi ustawieniami przebiegu już są w `out_file`, nie są liczone ponownie ([[storage#StoredRuns]]) |
 | `n_trees`, `max_depth`, `class_weight` | `[forest]` | przez [[#_n_trees]], [[#_max_depth]] i [[#_class_weight]]; zawsze **krotka** wartości: skalar z TOML → jedna, lista → warianty ([[#_forest_values]]); `class_weight` domyślnie `"none"` (`None`), w regresji wartość inna niż `None` (także w `per_dataset`) → błąd |
-| `forest_per_dataset` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS` (`n_trees`, `max_depth`, `class_weight`), wartości jak wyżej (krotki); nieznany klucz → błąd |
+| `model`, `bag_max_features` | `[forest]` | przez [[#_model]] i [[#_bag_max_features]], krotki jak wyżej; `model` domyślnie `"rf"` (`None`, las losowy), `bag_max_features` domyślnie `0.7` (`data.BAG_MAX_FEATURES`); ograniczenia baggingu sprawdza [[#_check_ensembles]] |
+| `forest_per_dataset` | `[forest.per_dataset.*]` | tylko klucze z `FOREST_KEYS` (`n_trees`, `max_depth`, `class_weight`, `model`, `bag_max_features`), wartości jak wyżej (krotki); nieznany klucz → błąd |
 | `methods` | `[[methods]]` | lista słowników przekazywana do [[methods#build_methods]] |
 
 ### name
@@ -47,24 +48,29 @@ spoza repozytorium ścieżka bezwzględna.
 
 ### forest_params
 ```python
-def forest_params(dataset: str) -> dict[str, tuple]
+def forest_params(dataset: str | None) -> dict[str, tuple]
 ```
-Wartości parametrów lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`):
-`{"n_trees", "max_depth", "class_weight"}` z `[forest]` nadpisane wpisami z
-`[forest.per_dataset.<dataset>]`, każda jako krotka. [[run]] używa [[#forest_variants]].
+Wartości parametrów lasu dla zbioru o nazwie pliku `dataset` (bez `.parquet`): klucze
+`FOREST_KEYS` z `[forest]` nadpisane wpisami z `[forest.per_dataset.<dataset>]`, każda jako
+krotka; `dataset = None` → same wartości z `[forest]`. [[run]] używa [[#forest_variants]].
 
 ### forest_variants
 ```python
-def forest_variants(dataset: str) -> list[ForestSpec]
+def forest_variants(dataset: str | None) -> list[ForestSpec]
 ```
 Lasy jednego podziału zbioru: każda kombinacja wartości z [[#forest_params]]
 (`itertools.product`, w kolejności z configu), np. `class_weight = ["none", "balanced"]` →
 dwa [[#ForestSpec]] różniące się `class_weight`. Bez wariantów — jeden. [[run]] trenuje każdy
-wariant na tym samym podziale z tym samym seedem (porównanie w parach).
+wariant na tym samym podziale z tym samym seedem (porównanie w parach). Las losowy
+(`model = None`) dostaje `bag_max_features = None`, a powtórzone w ten sposób kombinacje są
+usuwane (np. `model = ["rf", "bagging_lr"]`, `bag_max_features = [0.5, 1.0]` → trzy lasy, nie
+cztery).
 
 ### ForestSpec
 Zamrożona `dataclass` jednego lasu: `n_trees: int`, `max_depth: int | None` (`None` = bez
-limitu), `class_weight: str | None` (`None` = bez wag). Do 2026-12-06 wariant lasu był
+limitu), `class_weight: str | None` (`None` = bez wag), `model: str | None` (`None` = las
+losowy, inaczej np. `"bagging_lr"`), `bag_max_features: float | None` (`None` przy lesie
+losowym). Do 2026-12-06 wariant lasu był
 słownikiem `dict[str, Any]`, a pola `Config` miały typ „skalar albo lista”, więc każde
 miejsce użycia sprawdzało `isinstance(v, list)` albo czytało `forest.get(...)`.
 
@@ -75,7 +81,7 @@ miejsce użycia sprawdzało `isinstance(v, list)` albo czytało `forest.get(...)
 def load_config(path=None) -> Config
 ```
 Wczytuje plik ([[#config_path]]) i sprawdza wszystkie klucze; błąd → `ValueError`
-z nazwą sekcji i klucza.
+z nazwą sekcji i klucza. Na końcu [[#_check_ensembles]] na gotowym `Config`.
 
 ### config_path
 ```python
@@ -119,6 +125,21 @@ Walidacja `folds`: `0` (jeden podział train/test na seed) albo liczba całkowit
 ### _class_weight
 `"none"` → `None`, `"balanced"` / `"balanced_subsample"` bez zmian (jak w
 `RandomForestClassifier`), inne → `ValueError` (`CLASS_WEIGHTS`, [[params#check_choice]]).
+
+### _model
+`"rf"` → `None`; inna wartość musi być nazwą zrozumiałą dla [[data#base_estimator]]
+(`"bagging_lr"`, `"bagging_linsvc"`, `"bagging_mlp<N>[x<M>...]"`), inaczej `ValueError`
+z nazwą sekcji. Jedna reguła nazw w jednym miejscu: config i trening lasu jej nie powielają.
+
+### _bag_max_features
+Liczba (nie bool) w (0, 1] → `float`, inaczej `ValueError`.
+
+### _check_ensembles
+Dla `[forest]` i każdej tabeli `per_dataset` przegląda [[#forest_variants]]: wariant
+z `model` innym niż las losowy wymaga `task = "classification"`, `max_depth = "none"`
+i `class_weight = "none"` (inaczej `ValueError` z sekcją). Sprawdza kombinacje, nie klucze
+osobno, bo `max_depth = 5` przy `model = ["rf", "bagging_lr"]` jest błędem tylko dla jednego
+z lasów.
 
 ### _forest_values
 Wartości klucza lasu jako krotka: skalar → jedna wartość przez parser klucza

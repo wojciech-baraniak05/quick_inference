@@ -6,9 +6,11 @@ aliases: [data.py]
 
 # data — `benchmark/data.py`
 
-Zbiory danych i trening lasu do benchmarku. `DATA_DIR` = `<repo>/data` (z [[paths]]),
-`TASKS` =
-`("classification", "regression")`.
+Zbiory danych i trening lasu (albo baggingu modeli liniowych / małych sieci) do
+benchmarku. `DATA_DIR` = `<repo>/data` (z [[paths]]), `TASKS` =
+`("classification", "regression")`, `BAGGING_MODEL` — wyrażenie regularne nazw modeli
+`^bagging_(lr|linsvc|mlp\d+(x\d+)*)$`, `BAG_MAX_FEATURES = 0.7` — domyślny udział cech
+członka baggingu.
 
 ## find_datasets
 ```python
@@ -78,11 +80,29 @@ Zbiór walidacyjny z części uczącej: `val_size` to udział **całego** zbioru
 uczącej odkłada się `val_size / (1 − test_size)` (`train_test_split`, `random_state=seed`,
 stratyfikacja po `y[train_idx]`, gdy `stratified`).
 
+## base_estimator
+```python
+def base_estimator(model, seed=None) -> ClassifierMixin
+```
+Model bazowy członka baggingu z nazwy (`BAGGING_MODEL`): `"bagging_lr"` →
+`LogisticRegression(max_iter=1000)`, `"bagging_linsvc"` → `LinearSVC()`,
+`"bagging_mlp<N>[x<M>...]"` → `MLPClassifier(hidden_layer_sizes=(N, M, ...), max_iter=500,
+random_state=seed)`. Nieznana nazwa albo warstwa o rozmiarze 0 → `ValueError`. Tej funkcji
+używa też walidacja configu ([[config#_model]]), więc reguła nazw jest w jednym miejscu.
+
 ## train_forest
 ```python
 def train_forest(X_train, y_train, n_trees, max_depth=None, seed=None, task="classification",
-                 class_weight=None) -> Forest
+                 class_weight=None, model=None, bag_max_features=None)
+    -> Forest | BaggingClassifier
 ```
+0. `model` inny niż `None`: tylko klasyfikacja bez `max_depth` i `class_weight` (inaczej
+   `ValueError`); `BaggingClassifier(make_pipeline(StandardScaler(), base_estimator(model,
+   seed)), n_estimators=n_trees, max_features=bag_max_features, random_state=seed,
+   n_jobs=-1)` (`bag_max_features = None` → `BAG_MAX_FEATURES`), potem `fit`
+   i `set_params(n_jobs=None)` jak w punkcie 3. Każdy członek dostaje próbkę bootstrapową,
+   własny podzbiór cech (`estimators_features_`) i własne ziarno (bagging nadpisuje
+   `random_state` modeli w potoku).
 1. Sprawdza `task`; `class_weight` w regresji → `ValueError`.
 2. `RandomForestClassifier` (z `class_weight`: `None`, `"balanced"`,
    `"balanced_subsample"`) albo `RandomForestRegressor` z `n_estimators=n_trees`,
@@ -102,3 +122,11 @@ Las jest uczony na wszystkich rdzeniach (`n_jobs=-1`), a potem przestawiany na
 z metodami, które odpytują drzewa po kolei, jest uczciwe. Od 2026-12-02 `rf_sklearn` nie
 woła już `rf.predict` (soft voting na `FastTree`, [[reference#SklearnRF]]), ale ustawienie
 zostaje dla kodu, który używa lasu bezpośrednio.
+
+### Bagging
+
+`StandardScaler` w każdym członku, bo modele liniowe i sieci (w przeciwieństwie do drzew)
+zależą od skali cech, a skaler uczy się na tej samej próbce co model, więc nic nie wycieka
+z danych testowych. `bag_max_features < 1` jest celowe: przy wszystkich cechach członkowie
+baggingu modelu liniowego zgadzają się na ~95% próbek, więc wczesne zatrzymanie nie
+miałoby czego mierzyć (uzasadnienie: [[Decyzje projektowe]]).

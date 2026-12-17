@@ -22,7 +22,7 @@ Grupy w kolejności zapisu (`COLUMNS`; [[#order_columns]]). Pełny opis kolumn:
 
 | Grupa | Kolumny |
 |---|---|
-| `RUN_COLS` | `dataset`, `dataset_path`, `task`, `seed`, `folds`, `fold`, `stratified`, `test_size`, `val_size`, `train_set`, `drop_columns`, `T`, `max_depth`, `class_weight`, `l`, `n_train`, `n_test`, `n_online`, `n_repeats`, `sklearn_soft_voting` — tożsamość przebiegu |
+| `RUN_COLS` | `dataset`, `dataset_path`, `task`, `seed`, `folds`, `fold`, `stratified`, `test_size`, `val_size`, `train_set`, `drop_columns`, `T`, `max_depth`, `class_weight`, `model`, `bag_max_features`, `l`, `n_train`, `n_test`, `n_online`, `n_repeats`, `sklearn_soft_voting` — tożsamość przebiegu |
 | `METHOD_COLS` | `mode`, `method`, `method_type`, `params`, `pi`, `delta` — scenariusz i metoda |
 | `TIME_COLS` | `time_s` |
 | `ARRAY_COLS` | `y_true`, `y_pred`, `n_used` — tablice, wartość na próbkę |
@@ -35,7 +35,9 @@ pozostałych grup ([[#run_columns]]), więc pliki formatu 1 (z `n_trees`, bez `f
 się w analizie poprawnie. Pochodzenie nie należy do tożsamości: ten sam przebieg z innego
 configu, commita albo dnia zastępuje zapisany. `class_weight` (od 2026-12-03) jest pusty
 dla lasu bez wag, tak jak brakująca kolumna w starszych plikach, więc ich wiersze nadal się
-zastępują i wznawiają. `method_type` i `params` opisują metodę
+zastępują i wznawiają. Tak samo `model` i `bag_max_features` (od 2026-12-17): puste dla lasu
+losowego, więc bez podbijania `FORMAT_VERSION`; przy scalaniu kolumna pusta w jednym źródle
+i `double` w drugim daje `double`. `method_type` i `params` opisują metodę
 ([[base#method_params / params_json]]), ale tożsamością wiersza zostaje nazwa `method`.
 
 ## Wersja formatu

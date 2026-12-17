@@ -13,8 +13,52 @@ from benchmark.paths import DATA_DIR, GENERATED_DIR
 from benchmark.storage import iter_runs, read_identity
 
 SKLEARN = "rf_sklearn"                                   # rf.predict: tylko w T6
-CELL = ["dataset", "class_weight"]                       # komórka: zbiór i wariant lasu
+# wariant lasu: kolumny przebiegu z etykietą lasu domyślnego (pusta wartość w pliku wyników,
+# także w plikach sprzed kolumny): las losowy bez wag klas. bag_max_features jako tekst ("0.7"),
+# żeby kolumna miała jeden typ
+DEFAULT_VARIANT = {"class_weight": "none", "model": "rf", "bag_max_features": "none"}
+VARIANT = list(DEFAULT_VARIANT)
+CELL = ["dataset", *VARIANT]                             # komórka: zbiór i wariant lasu
 FOREST = [*CELL, "seed", "fold", "train_set"]            # las = jeden przebieg benchmarku
+
+
+def variant_label(column: str, value: object) -> str:
+    """Wartość kolumny wariantu lasu (VARIANT) w analizie: pusta -> etykieta lasu domyślnego,
+    bag_max_features jako tekst ("0.7")."""
+    if value is None or pd.isna(value):
+        return DEFAULT_VARIANT[column]
+    return f"{value:g}" if column == "bag_max_features" else str(value)
+
+
+def fill_variants(t: pd.DataFrame) -> pd.DataFrame:
+    """t z kolumnami VARIANT jako etykietami (variant_label); brakująca kolumna (starszy plik
+    wyników) = las domyślny."""
+    t = t.copy()
+    for column in VARIANT:
+        values = t[column] if column in t.columns else pd.Series(None, index=t.index)
+        t[column] = [variant_label(column, v) for v in values]
+    return t
+
+
+def is_default_forest(t: pd.DataFrame) -> pd.Series:
+    """Maska wierszy lasu domyślnego (DEFAULT_VARIANT): tylko on wchodzi do testów między
+    zbiorami. Kolumny, której w t nie ma (np. CSV sprzed niej), nie sprawdza."""
+    mask = pd.Series(True, index=t.index)
+    for column, value in DEFAULT_VARIANT.items():
+        if column in t.columns:
+            mask &= t[column].astype(str) == value
+    return mask
+
+
+def variant_suffix(cell: pd.Series) -> str:
+    """Dopisek wariantu lasu do tytułu komórki: "" dla lasu domyślnego, inaczej np.
+    " (balanced)" albo " (bagging_lr, mf 0.7)"."""
+    parts = []
+    if str(cell.get("model", "rf")) != "rf":
+        parts.append(f"{cell['model']}, mf {cell['bag_max_features']}")
+    if str(cell.get("class_weight", "none")) != "none":
+        parts.append(str(cell["class_weight"]))
+    return f" ({', '.join(parts)})" if parts else ""
 
 
 @dataclass(frozen=True)
@@ -75,7 +119,10 @@ def counts(results: Path, forest_counts: Callable[[pd.DataFrame], list[dict]], c
            rebuild: bool) -> pd.DataFrame:
     """Liczniki całego pliku (wiersz na las i metodę; forest_counts: ramka jednego lasu ->
     wiersze), z cache, gdy jest nowszy od pliku wyników i nie podano rebuild."""
-    if cache.exists() and cache.stat().st_mtime > results.stat().st_mtime and not rebuild:
+    # cache sprzed kolumn wariantu lasu (model, bag_max_features) jest liczony od nowa
+    fresh = (cache.exists() and cache.stat().st_mtime > results.stat().st_mtime
+             and set(FOREST) <= set(pq.read_schema(cache).names))
+    if fresh and not rebuild:
         print(f"using cached counts: {cache}")
         return pd.read_parquet(cache)
     print(f"reading {results} forest by forest")
@@ -91,9 +138,9 @@ def counts(results: Path, forest_counts: Callable[[pd.DataFrame], list[dict]], c
 
 
 def forest_key(full: pd.Series) -> dict:
-    """Kolumny FOREST z wiersza pełnego lasu."""
-    cw = full["class_weight"]
-    return {"dataset": full["dataset"], "class_weight": "none" if pd.isna(cw) else cw,
+    """Kolumny FOREST z wiersza pełnego lasu (wariant lasu: variant_label)."""
+    return {"dataset": full["dataset"],
+            **{column: variant_label(column, full.get(column)) for column in VARIANT},
             "seed": int(full["seed"]), "fold": int(full["fold"]),
             "train_set": full["train_set"]}
 
@@ -142,7 +189,7 @@ def speed(results: Path, setup: Setup, trees: int | None = None) -> pd.DataFrame
     if t["n_repeats"].max() == 1:
         print("  WARNING: timing file with n_repeats = 1 (single measurements)")
     key = ["mode", *CELL, "seed", "fold", "train_set"]
-    t["class_weight"] = t["class_weight"].fillna("none")
+    t = fill_variants(t)
     full = t[t["method"] == setup.full].set_index(key)["time_s"].rename("time_full")
     t = t.join(full, on=key)
     t["speedup"] = t["time_full"] / t["time_s"]

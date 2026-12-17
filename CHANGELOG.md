@@ -1,3 +1,23 @@
+# Changes: bagging ensembles in the benchmark (2026-12-17)
+
+- **New forest keys `model` and `bag_max_features`** (`[forest]` and `per_dataset`, scalar or
+  list = forest variants). `model`: `"rf"` (default) or `"bagging_lr"`, `"bagging_linsvc"`,
+  `"bagging_mlp<N>[x<M>...]"`: a sklearn `BaggingClassifier` of `n_trees` members, each
+  `make_pipeline(StandardScaler(), base)`, with `max_features = bag_max_features` (default
+  0.7). Classification only, hard voting only, `max_depth` and `class_weight` must be
+  `"none"` (checked in `load_config`). `benchmark.data.base_estimator` parses the model name
+  (used by the config check too); `train_forest` takes `model` and `bag_max_features`.
+  `forest_variants` drops duplicate random-forest combos (`bag_max_features` is `None` there).
+- **New run columns `model`, `bag_max_features`** after `class_weight`: null for a random
+  forest, like missing columns in older files, so existing results keep their identity
+  (`--resume` verified against a file written before this change); no format bump.
+- **analysis2**: the cell is (dataset, `class_weight`, `model`, `bag_max_features`); null
+  values get the default-forest labels (`rf`, `none`) and only the default forest enters
+  the cross-dataset tests. Count caches without the new columns are rebuilt.
+- New `configs/check/bagging.toml` (three bagging models, 51 members, hard-voting methods).
+  It needs the library support for non-tree members (`FastTree` currently fails on a
+  `Pipeline`).
+
 # Changes: remove `analysis/` and `tuning/` (2026-12-17)
 
 - **Removed `analysis/`** (summary, report, binary analysis, metrics, statistical tests,

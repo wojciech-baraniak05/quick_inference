@@ -51,7 +51,9 @@
 # - **fold**: jedna z 5 części walidacji krzyżowej; **przebieg** = (seed, fold), 25 na zbiór.
 # - **class_weight**: wagi klas przy uczeniu lasu; „none” = las domyślny, „balanced” = drugi
 #   las dla zbiorów niezrównoważonych (imbalanced, rare_event).
-# - **komórka**: (zbiór danych, class_weight), razem 21.
+# - **model**, **bag_max_features**: „rf” / „none” = las losowy (jedyny w pliku zgodności);
+#   inne wartości to bagging modeli liniowych albo małych sieci.
+# - **komórka**: (zbiór danych, wariant lasu: class_weight, model, bag_max_features), razem 21.
 # - **metoda**: jeden z 12 wariantów z tabeli wyżej, jednostka każdego porównania;
 #   **rodzina** (IB, HYPER, …) służy tylko do kolorów na wykresach.
 # - **las domyślny**: las bez wag klas; tylko on wchodzi do testów między zbiorami.
@@ -79,7 +81,7 @@ import numpy as np
 import pandas as pd
 
 from analysis2.binary_analysis.data import FAMILY_ORDER, FULL, METHODS, PROPOSED
-from analysis2.common.data import SKLEARN
+from analysis2.common.data import CELL, SKLEARN, is_default_forest, variant_suffix
 from benchmark.paths import RESULTS_DIR
 
 try:
@@ -142,7 +144,7 @@ title(f"missing runs: {counts['missing'].sum()}")
 t2 = read("T2_main.csv")
 for metric in ["wr_mean [%]", "d_acc_mean [pp]", "dis_mean [%]"]:
     title(f"T2: {metric}")
-    table = t2.pivot(index=["type", "dataset", "class_weight"], columns="method", values=metric)
+    table = t2.pivot(index=["type", *CELL], columns="method", values=metric)
     display(table[SHOWN])
 
 # %% [markdown]
@@ -229,11 +231,11 @@ for name in ["S4_sensitivity.csv", "S4_pi_target.csv"]:
 WR_MIN = 95.0                                       # dolna granica osi WR [%]
 c = t2[t2["method"] != FULL]
 for kind in ["synthetic", "real"]:
-    cells = c.loc[c["type"] == kind, ["dataset", "class_weight"]].drop_duplicates()
+    cells = c.loc[c["type"] == kind, CELL].drop_duplicates()
     rows = int(np.ceil(len(cells) / 4))
     fig, axes = plt.subplots(rows, 4, figsize=(17, 3.6 * rows), squeeze=False)
     for ax, (_, cell) in zip(axes.flat, cells.iterrows()):
-        here = c[(c["dataset"] == cell["dataset"]) & (c["class_weight"] == cell["class_weight"])]
+        here = c[(c[CELL] == cell[CELL]).all(axis=1)]
         shown = here[here["wr_mean [%]"] >= WR_MIN]
         for _, r in shown.iterrows():
             ax.scatter(r["wr_mean [%]"], r["d_acc_mean [pp]"], s=40, color=COLORS[r["method"]],
@@ -241,8 +243,7 @@ for kind in ["synthetic", "real"]:
         ax.axhline(0, color="0.3", lw=0.8)
         ax.axhline(-0.5, color="0.6", ls="--", lw=0.8)
         ax.set_xlim(WR_MIN, 100)
-        suffix = "" if cell["class_weight"] == "none" else f" ({cell['class_weight']})"
-        ax.set_title(f"{cell['dataset']}{suffix}: {len(shown)} methods, "
+        ax.set_title(f"{cell['dataset']}{variant_suffix(cell)}: {len(shown)} methods, "
                      f"{len(here) - len(shown)} below {WR_MIN:g}%", fontsize=9)
         ax.set_xlabel("WR [%]", fontsize=8)
         ax.set_ylabel("ΔAcc [pp]", fontsize=8)
@@ -268,7 +269,7 @@ for kind in ["synthetic", "real"]:
 
 # %%
 t1 = read("T1_datasets.csv").set_index("dataset")
-synthetic = t2[(t2["type"] == "synthetic") & (t2["class_weight"] == "none")]
+synthetic = t2[(t2["type"] == "synthetic") & is_default_forest(t2)]
 order = t1.loc[synthetic["dataset"].unique(), "acc_full [%]"].sort_values(ascending=False).index
 fig, axes = plt.subplots(1, 2, figsize=(16, 4.5))
 for ax, metric, cmap in [(axes[0], "wr_mean [%]", "Blues"), (axes[1], "d_acc_mean [pp]", "RdBu")]:
