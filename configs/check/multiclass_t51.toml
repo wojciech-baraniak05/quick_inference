@@ -1,0 +1,81 @@
+# Mały przykład klasyfikacji wieloklasowej: las 51 drzew, mały zbiór (multi_small: 1000
+# próbek, 4 klasy), jeden seed. Do szybkiego sprawdzenia, nie do wniosków. Uruchomienie:
+#   python -m benchmark configs/check/multiclass_t51.toml
+# wyniki: benchmark.storage.read_results("data/results/check/multiclass_t51.parquet")
+# Liczby próbek nie ustawia się w configu: wynika ze zbioru (data_generate/generate.py).
+# Przy T = 51 pakiet ma tylko tablice IB T51_L2_pi95 i T51_L3_pi95, więc pi = 0.95, a IB
+# dla 4 klas tylko jako _top2 / _top3 (pełny wariant potrzebowałby T51_L4).
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+datasets = ["generated/multiclass", "real_data/multiclass"]
+
+out_file = "results/check/multiclass_t51.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch", "online"]
+seeds = [1]
+folds = 2                           # jeden podział train/test (300 próbek testowych)
+test_size = 0.3
+val_size = 0.1                      # 100 próbek na walidację (ścieżka calib = "val")
+n_online = 100
+n_repeats = 1
+
+sklearn_soft_voting = true
+
+
+[forest]
+n_trees = 201
+
+
+# ---------------------------------------------------------------------------
+# metody
+# ---------------------------------------------------------------------------
+[[methods]]
+type = "full_voting"                # odniesienie dla agree_full
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi95_top2 (tablica T51_L2_pi95)
+pi = 0.95
+multiclass = 2
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi95_top3 (tablica T51_L3_pi95)
+pi = 0.95
+multiclass = 3
+
+[[methods]]
+type = "hyper"                      # HYPER_pi95 (pełny wariant, 4 klasy)
+pi = 0.95
+
+[[methods]]
+type = "hyper"                      # HYPER_pi95_top2
+pi = 0.95
+multiclass = 2
+
+[[methods]]
+type = "hyper"                      # HYPER_pi95_val
+pi = 0.95
+calib = "val"
+
+[[methods]]
+type = "glee"                       # GLEE_pi95_rand
+pi = 0.95
+
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi95
+pi = 0.95
+lam = 0.5
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi95_top2
+pi = 0.95
+lam = 0.5
+multiclass = 2
