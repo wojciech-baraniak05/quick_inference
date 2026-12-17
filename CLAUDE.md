@@ -165,8 +165,14 @@ Things that aren't obvious from a single file:
   batch only, the full forest as the test control) and `configs/time/` (timing; `binary/real.toml`,
   `multiclass/all.toml` and `regression/all.toml` with the same methods as their agreement configs). Quick checks are in `configs/check/<task>.toml`. A new method option gets a block in
   the agreement configs (with `name` if the option isn't in the default name). Forest
-  settings (`n_trees`, `max_depth`, `class_weight`) accept a list = one forest per value on
-  the same split (`Config.forest_variants`); analysis tests between datasets use only the
-  default variant.
+  settings (`n_trees`, `max_depth`, `class_weight`, `model`, `bag_max_features`) accept a
+  list = one forest per value on the same split (`Config.forest_variants`); analysis tests
+  between datasets use only the default variant (random forest without class weights).
+  `model = "bagging_lr" | "bagging_linsvc" | "bagging_mlp<N>[x<M>...]"` trains a sklearn
+  `BaggingClassifier` of `StandardScaler` + base-model pipelines instead of a random forest
+  (classification, hard voting only; `configs/check/bagging.toml`); its run columns are null
+  for a random forest, so older result files keep their identity. With bagging,
+  `class_weight = "balanced"` goes to the linear base model (each member weights its own
+  bootstrap sample); `balanced_subsample` and weighted `bagging_mlp*` are config errors.
   Datasets and results (`data/generated/`, `data/real_data/`, `data/results/`) are not
   tracked by git.

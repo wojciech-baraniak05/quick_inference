@@ -153,6 +153,8 @@ bez zmian).
 
 ### SoftmaxStop._fit
 1. `super()._fit(data)` (drzewa, [[base#_init_order]], w tym `tree_ids`).
+   Przy `voting="soft"` na baggingu modeli liniowych / MLP (członkowie [[trees#FastNet]])
+   `ValueError` ([[base#ClassificationMethod._require_trees]]).
 2. `inv_temp` = `beta` albo [[#_calibrate]].
 3. `_weights = exp(−inv_temp · arange(T + 1))`, `_limit = 1 / pi`.
 

@@ -26,7 +26,7 @@ from numpy.typing import NDArray
 # pliki z innymi kolumnami grupują się poprawnie
 RUN_COLS = ["dataset", "dataset_path", "task", "seed", "folds", "fold", "stratified",
             "test_size", "val_size", "train_set", "drop_columns", "T", "max_depth",
-            "class_weight", "l",
+            "class_weight", "model", "bag_max_features", "l",
             "n_train", "n_test", "n_online", "n_repeats", "sklearn_soft_voting"]
 # metoda: scenariusz, nazwa (tożsamość wiersza) i opis. method_type i params: typ metody
 # (klucz rejestru) i wszystkie argumenty jej konstruktora jako JSON (base.params_json)

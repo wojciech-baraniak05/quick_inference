@@ -200,6 +200,34 @@ dla starych przebiegów.
 Wyniki przed i po zmianie są identyczne (poza czasami, datą i wersją kodu) dla
 `configs/{binary,multiclass,regression}_config_simple.toml` (dziś `configs/check/`).
 
+### Bagging modeli liniowych i MLP: tylko hard voting
+
+Część biblioteczna; strona benchmarku (model jako wariant lasu, puste kolumny dla lasu
+losowego, `bag_max_features = 0.7`) jest w [[#Cele: zgodność i czas]], akapit „Zespoły inne
+niż las”.
+
+**Członkowie baggingu jako `FastNet` (2026-12-17).** Reguły stopu korzystają tylko
+z `member.predict` (indeks klasy) i indeksów bootstrapu, więc działają na każdym zespole
+wymienialnych członków. `BaggingClassifier` z `LogisticRegression`, `LinearSVC` albo
+`MLPClassifier` dostaje opakowanie [[trees#FastNet]] przez to samo `fast_trees`, a metody
+się nie zmieniają. Model liniowy to sieć bez warstw ukrytych, więc jedna klasa obsługuje
+wszystkie trzy.
+
+- **Tylko hard voting.** Soft voting na drzewach czyta rozkłady klas liści (GLEE soft,
+  SOFTMAX soft z urnami liści OOB, `rf_sklearn`). Dla modelu liniowego odpowiednikiem byłby
+  `predict_proba`, ale SOFTMAX soft kalibruje się na tablicy liści, a `SVC(probability=True)`
+  daje rozkład z argmax niezgodnym z `predict`. Te warianty rzucają `ValueError` w `fit`
+  (`_require_trees`), a benchmark je pomija.
+- **Skaler w wagach.** Modele liniowe i MLP potrzebują standaryzacji, ale biblioteka dostaje
+  surowe `X`. Członek to `Pipeline(StandardScaler, model)`, a `FastNet` wlicza skaler
+  w pierwszą warstwę, więc predykcja to jedno mnożenie macierzy na warstwę.
+- **Różnorodność.** Na danych syntetycznych (51 członków) jednomyślnych jest ok. 3% próbek
+  w lesie losowym, 40–50% w baggingu LR / MLP przy `max_features = 0.7` i ok. 95% przy
+  `max_features = 1.0`; stąd `bag_max_features` w configu benchmarku.
+- **Odniesienie testów.** `predict` członka na jego kolumnach, na wejściu zaokrąglonym do
+  `float32` (biblioteka dostaje `float32` z `_X32`), a nie `BaggingClassifier.predict`, który
+  dla członków z `predict_proba` jest soft votingiem.
+
 ## Protokół badań: zbiory, podziały, testy
 
 Decyzje z przeglądu wyników `binary_full.parquet` (10 zbiorów × 10 seedów × 20 metod),
@@ -339,6 +367,34 @@ zbiorami liczą tylko las bez wag: wariant tego samego zbioru nie jest niezależ
 `agree_full` porównuje metodę z pełnym głosowaniem jej własnego lasu, więc różnica wariantów
 mówi, czy wczesne zatrzymanie zachowuje się inaczej na lesie z wagami (więcej drzew, inna
 zgodność na klasie rzadkiej), a jakość względem `y_true` porównuje się wprost.
+
+**Zespoły inne niż las (`model`, `bag_max_features`).** Metody wczesnego zatrzymania
+potrzebują tylko głosów członków, więc działają też na baggingu modeli liniowych i małych
+sieci (sklearn `BaggingClassifier`). Model jest parametrem lasu, nie metody, i dlatego jest
+wariantem lasu jak `class_weight`: lista modeli trenuje kilka zespołów na tym samym
+podziale, a kolumny `model` i `bag_max_features` są w tożsamości przebiegu, puste dla lasu
+losowego (jak brakujące kolumny w starszych plikach, więc bez podbijania formatu i z
+działającym `--resume`). Nazwy modeli są napisami (`bagging_mlp16x8`), a nie tabelą
+parametrów, bo wariant musi dać się zapisać w jednej kolumnie i w liście TOML. Każdy członek
+to `StandardScaler` + model: modele liniowe i sieci zależą od skali cech, a skaler uczony
+w członku nie widzi danych testowych. `bag_max_features = 0.7` domyślnie, bo przy wszystkich
+cechach członkowie baggingu regresji logistycznej zgadzają się na ~95% próbek, więc niemal
+każda metoda zatrzymałaby się po kilku głosach i benchmark nie rozróżniłby metod. Tylko
+głosowanie twarde: członek nie ma liści z rozkładami klas, więc warianty `voting = "soft"`
+i `rf_sklearn` (średnia `predict_proba`) nie mają tu odpowiednika. `max_depth` dotyczy
+drzew, więc przy baggingu jest błędem configu, a nie cichym pominięciem. `class_weight`
+(od 2026-12-17) przechodzi do modelu bazowego, tylko `"balanced"` i tylko dla modeli
+liniowych, z tego samego powodu co w lesie: porównanie w parach pokazuje, jak wczesne
+zatrzymanie zachowuje się, gdy granica decyzji przesuwa się ku klasie rzadkiej. W próbnym
+przebiegu (51 członków, `imbalanced`) wagi podniosły balanced accuracy LR z ~60 do ~74%, ale
+obniżyły macro-F1 i accuracy, a HYPER potrzebował 7% członków zamiast 2%; las z wagami
+(`multi_imbalanced`) podniósł też macro-F1. Członek liczy wagi ze swojej próbki bootstrapowej, więc `"balanced"` jest
+odpowiednikiem `"balanced_subsample"` lasu i drugiej nazwy na to samo nie ma (dwie nazwy
+dałyby dwie tożsamości przebiegu dla jednego zespołu). Sieci nie dostają wag:
+`MLPClassifier` ich nie ma, a ważenie przez `sample_weight` albo nadpróbkowanie wymagałoby
+własnego modelu bazowego; kombinacja z wagami jest błędem configu, a nie cichym
+pominięciem. Opakowanie członków i blokada soft votingu w bibliotece:
+[[#Bagging modeli liniowych i MLP: tylko hard voting]].
 
 ## Metody
 

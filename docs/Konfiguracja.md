@@ -62,10 +62,12 @@ skip_existing = false                 # true = jak --resume: pomiń wiersze już
 [forest]
 n_trees   = 501
 max_depth = 5                         # "none" albo brak klucza → bez limitu głębokości
-class_weight = "none"                 # klasyfikacja: "none" | "balanced" | "balanced_subsample"
+class_weight = "none"                 # klasyfikacja: "none" | "balanced" | "balanced_subsample" (bagging: "none" | "balanced")
+model = "rf"                          # "rf" | "bagging_lr" | "bagging_linsvc" | "bagging_mlp<N>[x<M>...]"
+bag_max_features = 0.7                # bagging: udział cech każdego członka, (0, 1]; przy "rf" bez znaczenia
 
 [forest.per_dataset.binary_multi_features]   # nadpisanie dla jednego zbioru (nazwa pliku bez .parquet)
-max_depth = "none"                    # klucze n_trees / max_depth / class_weight; brak → wartość z [forest]
+max_depth = "none"                    # klucze jak w [forest] (n_trees, max_depth, ...); brak → wartość z [forest]
 
 [forest.per_dataset.imbalanced]
 class_weight = ["none", "balanced"]   # lista = osobny las dla każdej wartości (warianty lasu)
@@ -97,8 +99,8 @@ Parametry każdej metody: notatki w [[Przegląd metod]].
 |---|---|
 | poziom główny | `seed`: ziarno generowania zbiorów syntetycznych |
 | `[benchmark]` | `task` (domyślnie `classification`), `datasets`, `drop_columns` (domyślnie pusta lista), `out_file`, `modes`, `seeds`, `folds` (domyślnie 0), `test_size` (wymagany tylko przy `folds = 0`), `val_size` (domyślnie 0), `val_forest`, `n_online`, `n_repeats`, `sklearn_soft_voting`, `save_proba` (domyślnie `true`), `skip_existing` (domyślnie `false`) |
-| `[forest]` | `n_trees`, `max_depth`, `class_weight` (domyślnie `"none"`) |
-| `[forest.per_dataset.<zbiór>]` | opcjonalne nadpisanie `n_trees`, `max_depth` i/lub `class_weight` dla jednego zbioru |
+| `[forest]` | `n_trees`, `max_depth`, `class_weight` (domyślnie `"none"`), `model` (domyślnie `"rf"`), `bag_max_features` (domyślnie `0.7`) |
+| `[forest.per_dataset.<zbiór>]` | opcjonalne nadpisanie dowolnego z kluczy `[forest]` dla jednego zbioru |
 | `[[methods]]` | `type`, opcjonalnie `name` i `enabled`, reszta to parametry konstruktora metody |
 
 Brak klucza w pliku daje `KeyError` w `load_config`, poza wymienionymi wyżej
@@ -123,7 +125,8 @@ wartościami domyślnymi.
   czasu ([[measure#ForestMethods.run]]), więc obejmuje te same drzewa co zapisane predykcje, także
   przy losowej kolejności, i nie wymaga drugiego przebiegu. Plik wyników rośnie
   kilkukrotnie; `false` to wyłącza.
-- **Warianty lasu.** Wartość klucza lasu (`n_trees`, `max_depth`, `class_weight`) może być
+- **Warianty lasu.** Wartość klucza lasu (`n_trees`, `max_depth`, `class_weight`, `model`,
+  `bag_max_features`) może być
   listą, w `[forest]` albo w `[forest.per_dataset.<zbiór>]`: wtedy na każdym podziale
   (seed, fold) trenuje się osobny las dla każdej wartości, z tym samym seedem
   ([[config#forest_variants]]). Wartość jest kolumną przebiegu, więc wiersze wariantów się nie
@@ -132,6 +135,26 @@ wartościami domyślnymi.
   (zbiór, `class_weight`) ([[binary_analysis#Jednostki i oznaczenia]]). `class_weight` działa jak
   w `RandomForestClassifier` (`"balanced"`: wagi odwrotnie proporcjonalne do częstości klas);
   `"none"` zapisuje się jako pusta wartość, tak jak w plikach sprzed tej kolumny.
+- **Zespoły inne niż las (`model`).** `"rf"` (domyślnie) to las losowy. Pozostałe wartości
+  to sklearn `BaggingClassifier` z `n_trees` członkami, z których każdy jest potokiem
+  `StandardScaler` + model bazowy ([[data#base_estimator]]): `"bagging_lr"` —
+  `LogisticRegression(max_iter=1000)`, `"bagging_linsvc"` — `LinearSVC()`,
+  `"bagging_mlp<N>[x<M>...]"` — `MLPClassifier` z warstwami ukrytymi `(N, M, ...)`
+  (np. `"bagging_mlp16x8"`, `max_iter=500`). Każdy członek uczy się na próbce bootstrapowej
+  i losowym udziale `bag_max_features` cech (domyślnie 0.7; przy `1.0` członkowie zgadzają
+  się na ~95% próbek i wczesne zatrzymanie nie ma czego pokazać). Tylko klasyfikacja,
+  tylko głosowanie twarde (bez liści nie ma `voting = "soft"` ani `rf_sklearn`, więc
+  `sklearn_soft_voting = false`) i `max_depth = "none"` — inaczej `load_config` zgłasza
+  błąd. `class_weight = "balanced"` działa dla `bagging_lr` i `bagging_linsvc`: wagi dostaje
+  model bazowy, a każdy członek liczy je ze swojej próbki bootstrapowej (odpowiednik
+  `"balanced_subsample"` lasu, którego tu nie ma). `MLPClassifier` nie ma wag klas, więc
+  `bagging_mlp*` z `class_weight` innym niż `"none"` to błąd configu; przy liście modeli
+  z siecią wagi ustawia się w `[forest.per_dataset.<zbiór>]` z listą samych modeli
+  liniowych. W pliku wyników `"rf"` i `bag_max_features` lasu losowego
+  zapisują się jako puste wartości, tak jak w plikach sprzed tych kolumn. Lista modeli
+  (np. `model = ["rf", "bagging_lr"]`) to warianty na tym samym podziale; kombinacje różniące
+  się tylko `bag_max_features` przy `"rf"` dają jeden las. Przykład:
+  `configs/check/bagging.toml`.
 - **Nowy parametr**: dopisz go do `config.toml` **i** jako pole `Config` (z walidacją
   w `load_config`) w `benchmark/config.py`.
 
@@ -195,6 +218,7 @@ posortowane).
 | `configs/time/multiclass/all.toml` | **cel czasu**, klasyfikacja wieloklasowa: te same zbiory (9 syntetycznych i 8 rzeczywistych), lasy i 25 bloków metod co w `configs/agreement/multiclass/all.toml` (bez drugiego lasu `class_weight = "balanced"` na `multi_rare_class`), 1 seed × 5 foldów, `batch` i `online` (`n_online = 500`), `n_repeats = 5`, `rf_sklearn`. Uruchamiać w jednej sesji, bez `--resume`. Plik `data/results/time/multiclass.parquet` |
 | `configs/time/regression/all.toml` | **cel czasu**, regresja: te same zbiory (6 syntetycznych i 10 rzeczywistych), lasy i 17 bloków metod co w `configs/agreement/regression/all.toml`, 1 seed × 5 foldów, `batch` i `online` (`n_online = 500`), `n_repeats = 5`, `rf_sklearn`. Uruchamiać w jednej sesji, bez `--resume`. Plik `data/results/time/regression.parquet` |
 | `configs/check/<zadanie>.toml` | szybkie sprawdzenie po zmianach w kodzie: jeden zbiór `generated/sanity/*_check`, jeden seed, `folds = 0`, podstawowe metody, oba scenariusze; wyniki w `data/results/check/` |
+| `configs/check/bagging.toml` | szybkie sprawdzenie zespołów innych niż las: `binary_small` i `imbalanced`, `model = ["bagging_lr", "bagging_linsvc", "bagging_mlp16"]` po 51 członków, `bag_max_features = 0.7`, na `imbalanced` modele liniowe z `class_weight = ["none", "balanced"]`, bez `rf_sklearn`, metody z głosowaniem twardym (IB przy `pi = 0.95`, bo dla T = 51 jest tylko ta tablica); wyniki w `data/results/check/bagging.parquet` |
 
 **Dlaczego dwa cele.** Zgodność i liczba drzew nie zależą od powtórzeń pomiaru ani od
 obciążenia komputera, a czas — tak. Wcześniejsze configi (`main`, `ablation`, `params`)

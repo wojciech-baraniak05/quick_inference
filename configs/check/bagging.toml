@@ -1,0 +1,93 @@
+# Szybkie sprawdzenie zespołów innych niż las losowy: bagging regresji logistycznej, liniowego
+# SVM i małej sieci MLP (sklearn BaggingClassifier, każdy członek to StandardScaler + model)
+# na małych zbiorach binarnych. Trzy modele = trzy zespoły na tym samym podziale (warianty
+# lasu, kolumna model); na imbalanced modele liniowe także z wagami klas (kolumna
+# class_weight). Do sprawdzenia, czy wszystko się liczy, nie do wniosków. Uruchomienie:
+#   python -m benchmark configs/check/bagging.toml
+# wyniki: benchmark.storage.read_results("data/results/check/bagging.parquet")
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+#
+# Tylko głosowanie twarde: członkowie nie są drzewami, więc nie ma liści z rozkładami klas
+# (GLEE / SOFTMAX z voting = "soft" i rf_sklearn odpadają).
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = ["generated/sanity/binary_small.parquet",
+            "generated/binary/imbalanced.parquet"]
+out_file = "results/check/bagging.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch", "online"]
+seeds = [1]
+folds = 0                           # jeden podział train/test na seed (szybko)
+test_size = 0.3
+# 10% całego zbioru na walidację: sprawdza też ścieżkę calib = "val" (drugi zespół)
+val_size = 0.1
+n_online = 200
+n_repeats = 1
+
+# rf_sklearn (rf.predict) uśrednia prawdopodobieństwa członków: bez odpowiednika tutaj
+sklearn_soft_voting = false
+
+
+[forest]
+n_trees = 51                        # liczba członków zespołu (nieparzysta: binarne)
+# max_depth zostaje domyślne ("none"): bagging go nie przyjmuje
+model = ["bagging_lr", "bagging_linsvc", "bagging_mlp16"]
+bag_max_features = 0.7              # udział cech losowany dla każdego członka
+
+# zbiór niezrównoważony (94% / 6%): członkowie liniowi z wagami klas i bez, na tym samym
+# podziale (porównanie w parach). Wagi liczy każdy członek ze swojej próbki bootstrapowej.
+# MLPClassifier nie ma class_weight, więc sieć tu odpada (kombinacja byłaby błędem configu)
+[forest.per_dataset.imbalanced]
+model = ["bagging_lr", "bagging_linsvc"]
+class_weight = ["none", "balanced"]
+
+
+# ---------------------------------------------------------------------------
+# metody: głosowanie twarde, po jednym wariancie każdego typu (+ calib = "val")
+# ---------------------------------------------------------------------------
+[[methods]]
+type = "full_voting"                # odniesienie dla agree_full
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi95 (dla T = 51 pakiet ma tylko tablicę pi = 0.95)
+pi = 0.95
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98
+pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_val
+pi = 0.98
+calib = "val"
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98
+pi = 0.98
+lam = 0.5
+
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98
+pi = 0.98
+
+[[methods]]
+type = "glee"                       # GLEE_pi98 (voting = "hard", domyślne)
+pi = 0.98
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98 (voting = "hard", domyślne)
+pi = 0.98

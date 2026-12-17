@@ -1,4 +1,6 @@
-"""Zbiory danych, podziały na część uczącą i testową oraz trening lasu do benchmarku."""
+"""Zbiory danych, podziały na część uczącą i testową oraz trening lasu (albo baggingu modeli
+liniowych / małych sieci) do benchmarku."""
+import re
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, get_args
@@ -7,8 +9,14 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 from numpy.typing import ArrayLike, NDArray
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.base import ClassifierMixin
+from sklearn.ensemble import BaggingClassifier, RandomForestClassifier, RandomForestRegressor
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
+from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import LinearSVC
 
 from quick_inference.types import FloatArray, Forest, Task
 
@@ -16,6 +24,14 @@ from .paths import DATA_DIR
 
 TASKS: tuple[Task, ...] = get_args(Task)
 IntIndex = NDArray[np.intp]             # indeksy wierszy zbioru
+# model zespołu poza lasem losowym ([forest] model): bagging regresji logistycznej, liniowego
+# SVM albo sieci MLP o warstwach ukrytych N, M, ... (np. "bagging_mlp16x8")
+BAGGING_MODEL = re.compile(r"^bagging_(lr|linsvc|mlp\d+(x\d+)*)$")
+# domyślny udział cech losowanych dla każdego członka baggingu ([forest] bag_max_features)
+BAG_MAX_FEATURES = 0.7
+# wagi klas członka baggingu (modele liniowe): None = bez wag; "balanced_subsample" nie ma
+# odpowiednika, bo "balanced" i tak liczy wagi z próbki bootstrapowej członka
+BAGGING_CLASS_WEIGHTS = (None, "balanced")
 
 
 def find_datasets(paths: Iterable[str]) -> list[Path]:
@@ -104,13 +120,66 @@ def val_split(train_idx: IntIndex, y: ArrayLike, val_size: float, test_size: flo
     return np.asarray(fit), np.asarray(val)
 
 
+def base_estimator(model: str, seed: int | None = None,
+                   class_weight: str | None = None) -> ClassifierMixin:
+    """Model bazowy członka baggingu z nazwy modelu (BAGGING_MODEL): "bagging_lr" ->
+    LogisticRegression, "bagging_linsvc" -> LinearSVC, "bagging_mlp<N>[x<M>...]" ->
+    MLPClassifier z warstwami ukrytymi (N, M, ...). Nieznana nazwa -> ValueError (config.py
+    sprawdza nią klucz model). seed ustawia random_state sieci; BaggingClassifier i tak nadaje
+    każdemu członkowi własne ziarno.
+
+    class_weight (BAGGING_CLASS_WEIGHTS): None albo "balanced", przekazane modelowi liniowemu.
+    Członek uczy się na swojej próbce bootstrapowej, więc "balanced" liczy wagi z niej (jak
+    "balanced_subsample" lasu); MLPClassifier nie ma class_weight, więc sieć z wagami albo
+    inna wartość -> ValueError (config.py sprawdza tym kombinacje model x class_weight)."""
+    match = BAGGING_MODEL.match(model) if isinstance(model, str) else None
+    if match is None:
+        raise ValueError(f'unknown model {model!r}, expected "rf", "bagging_lr", '
+                         f'"bagging_linsvc" or "bagging_mlp<N>[x<M>...]" (e.g. "bagging_mlp16x8")')
+    if class_weight not in BAGGING_CLASS_WEIGHTS:
+        raise ValueError(f'model {model!r}: class_weight must be "none" or "balanced" '
+                         f'(each member is weighted on its own bootstrap sample, as '
+                         f'"balanced_subsample" in a forest), got {class_weight!r}')
+    kind = match.group(1)
+    if kind == "lr":
+        return LogisticRegression(max_iter=1000, class_weight=class_weight)
+    if kind == "linsvc":
+        return LinearSVC(class_weight=class_weight)
+    if class_weight is not None:
+        raise ValueError(f'model {model!r}: MLPClassifier has no class_weight, '
+                         f'use class_weight = "none" (got {class_weight!r})')
+    sizes = tuple(int(n) for n in kind.removeprefix("mlp").split("x"))
+    if min(sizes) < 1:
+        raise ValueError(f"model {model!r}: hidden layer sizes must be positive, got {sizes}")
+    return MLPClassifier(hidden_layer_sizes=sizes, max_iter=500, random_state=seed)
+
+
 def train_forest(X_train: ArrayLike, y_train: ArrayLike, n_trees: int,
                  max_depth: int | None = None, seed: int | None = None,
-                 task: Task = "classification", class_weight: str | None = None) -> Forest:
+                 task: Task = "classification", class_weight: str | None = None,
+                 model: str | None = None,
+                 bag_max_features: float | None = None) -> Forest | BaggingClassifier:
     """Las klasyfikacyjny albo, dla task="regression", regresyjny. class_weight (tylko
-    klasyfikacja): None albo "balanced" / "balanced_subsample" jak w RandomForestClassifier."""
+    klasyfikacja): None albo "balanced" / "balanced_subsample" jak w RandomForestClassifier.
+
+    model (tylko klasyfikacja, bez max_depth): None = las losowy, inaczej BaggingClassifier
+    n_trees członków make_pipeline(StandardScaler(), base_estimator(model, seed, class_weight)),
+    każdy na próbce bootstrapowej i losowym udziale bag_max_features cech (None ->
+    BAG_MAX_FEATURES); class_weight trafia wtedy do modelu bazowego (base_estimator)."""
     if task not in TASKS:
         raise ValueError(f"unknown task {task!r}, expected one of {TASKS}")
+    if model is not None:
+        if task != "classification" or max_depth is not None:
+            raise ValueError(f"model {model!r} is a classification ensemble without max_depth "
+                             f"(got task={task!r}, max_depth={max_depth!r})")
+        member = make_pipeline(StandardScaler(), base_estimator(model, seed, class_weight))
+        ensemble = BaggingClassifier(
+            member, n_estimators=n_trees,
+            max_features=BAG_MAX_FEATURES if bag_max_features is None else bag_max_features,
+            random_state=seed, n_jobs=-1)
+        ensemble.fit(X_train, y_train)
+        ensemble.set_params(n_jobs=None)        # jak las niżej: predykcja w jednym wątku
+        return ensemble
     if task == "regression":
         if class_weight is not None:
             raise ValueError("class_weight applies to classification forests only")
