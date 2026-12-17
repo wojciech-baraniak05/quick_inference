@@ -1,3 +1,13 @@
+# Changes: timing config for bagging ensembles (2026-12-17)
+
+- **New `configs/time/binary/bagging.toml`**: the protocol, datasets (11 real binary) and 16
+  method blocks of `configs/time/binary/real.toml`, on bagging of logistic regression,
+  LinearSVC and MLP16 (501 members, `bag_max_features = 0.7`), without `rf_sklearn`.
+  Results in `data/results/time/binary_bagging.parquet`. A separate file because the random
+  forest has `max_depth = 5`; `speedup_vs_full` compares the models across files, absolute
+  times only when `real.toml` and `bagging.toml` run in one session (back to back).
+- Docs: `configs/time/README.md`, `docs/Konfiguracja.md`.
+
 # Changes: bagging in the agreement configs, regression_t51 check config (2026-12-17)
 
 - **New `configs/agreement/{binary,multiclass}/bagging.toml`**: bagging of logistic
