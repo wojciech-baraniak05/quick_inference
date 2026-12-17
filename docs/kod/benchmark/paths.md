@@ -17,8 +17,7 @@ roboczego. Moduł nie ma zależności i niczego nie tworzy na dysku. Do 2026-12-
 | `DATA_DIR` | `data/` | [[data#find_datasets]], [[run]] (`out_file` jest względem niego) |
 | `GENERATED_DIR` | `data/generated/` | [[generate]] |
 | `REAL_DIR` | `data/real_data/` | [[download]] |
-| `RESULTS_DIR` | `data/results/` | pliki wyników ([[storage]]), `analysis/binary.py`, [[report]] |
-| `REPORT_DIR` | `data/results/report/` | domyślny katalog wyjściowy [[report]] |
+| `RESULTS_DIR` | `data/results/` | pliki wyników ([[storage]]), wejście i wyjście `analysis2` ([[binary_analysis]], [[common]]) |
 
 Tablic progów IB tu nie ma: są w bibliotece (`TABLE_DIR` w [[ib_pruning]]). Skrypty
-`analysis/` importują moduł jako `benchmark.paths`.
+`analysis2/` importują moduł jako `benchmark.paths`.

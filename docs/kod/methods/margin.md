@@ -141,8 +141,8 @@ Predykcja: [[base#FixedVoting]] na `voters`.
 
 ## MarginPi
 Wariant własny (nie z artykułu). Nazwa: `MARGINPI_pi{pi}` + przyrostek rankingu + `_val`.
-Osobny przedrostek, żeby [[tradeoff#method_family]] nie łączył go w jedną rodzinę z
-`MARGIN_k…`. Ma atrybut `pi`, więc podsumowanie sprawdza `agree_full ≥ pi`.
+Osobny przedrostek odróżnia go w wynikach od `MARGIN_k…` (rodzinę `analysis2` bierze z
+`method_type`, `FAMILIES` w `data.py`). Ma atrybut `pi`, więc da się sprawdzić `agree_full ≥ pi`.
 
 ```python
 MarginPi(pi=0.98, ranking="mean_d_m", n_calib=20000, name=None, calib="oob")
@@ -161,7 +161,7 @@ i `voters` jak w `set_k`. Nazwa się nie zmienia.
 ## MarginWorstCase
 Wariant własny (nie z artykułu). Nazwa: `MARGINWC_pi{pi}` albo `MARGINWC_k{k}_norm`
 + przyrostek rankingu + `_val` (przyrostek reguły z `MarginWorstCase.SUFFIXES`, więc
-[[tradeoff#method_family]] daje osobne rodziny `MARGINWC` i `MARGINWC_norm`).
+nazwy wariantów `MARGINWC` i `MARGINWC_norm` się nie mylą).
 
 ```python
 MarginWorstCase(rule="quantile", pi=None, k=None, ranking="mean_d_m", n_calib=20000,

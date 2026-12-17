@@ -23,7 +23,7 @@ datasets = ["generated/binary"]
 # plik wyników (względem data/): wiersz na (przebieg, scenariusz, metoda) z ustawieniami
 # i surowymi predykcjami. Przebieg z tymi samymi ustawieniami zastępuje zapisany, z innymi
 # (np. inne max_depth, val_size) dopisuje się obok. Metryk w pliku nie ma: liczy je
-# analysis/, podsumowanie z katalogu głównego: python -m analysis.summary
+# analysis2/ (docs/kod/analysis2/)
 out_file = "results/binary.parquet"
 # kolumny zbiorów, które nie są cechami (pomijane, jeśli są w pliku); w gas_turbine
 # to rok pomiaru i drugi cel
@@ -71,7 +71,7 @@ sklearn_soft_voting = false
 
 # klasyfikacja: zapis rozkładu głosów drzew odpytanych przez każdą metodę (kolumny y_proba,
 # proba_classes; batch i online). Służy wyłącznie do metryk opartych na
-# prawdopodobieństwach (average precision w analysis/report.py). Liczony z głosów ostatniego
+# prawdopodobieństwach (np. average precision; analysis2 ich nie używa). Liczony z głosów ostatniego
 # mierzonego wywołania, poza pomiarem czasu (te same drzewa co zapisane predykcje, także przy
 # losowej kolejności, bez drugiego przebiegu). false = mniejszy plik
 save_proba = true
@@ -247,7 +247,7 @@ glee = true
 #               "normal" - normalnych, bez danych (nazwa z przyrostkiem _ncal),
 #               "none" (= false) - przedział wprost dla pi (przyrostek _nocal)
 #   n_calib   - ile próbek uczących daje wyjścia out-of-bag dla "oob" (domyślnie 5000)
-# porównanie przy tej samej zgodności (python -m analysis.summary): kilka bloków tej samej
+# porównanie przy tej samej zgodności: kilka bloków tej samej
 # metody z różnym pi (albo k w margin) daje krzywą koszt - zgodność
 [[methods]]
 type = "full_averaging"             # średnia wszystkich drzew (odniesienie dla agree_full)

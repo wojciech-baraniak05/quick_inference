@@ -8,8 +8,8 @@
 # Generowany siatką z sekcji niżej; nowa opcja metody = nowy blok z jej wartością niedomyślną.
 # Uruchomienie (trzy zadania mogą liczyć się równolegle, każde ma osobny out_file):
 #   python -m benchmark configs/agreement/binary/all.toml
-# raport z katalogu głównego (wszystkie trzy pliki celu zgodności):
-#   python -m analysis.report
+# analiza z katalogu głównego:
+#   python -m analysis2.binary_analysis
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
 
 seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)

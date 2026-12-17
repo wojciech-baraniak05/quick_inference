@@ -63,7 +63,7 @@ razu**, a nie po godzinie liczenia.
 wywołanie obejmuje więc zbiory o różnej liczbie klas.
 
 **Benchmark nie liczy metryk.** Do pliku idą tylko dane surowe (predykcje, liczby drzew,
-czasy); metryki liczy `analysis/`. Poprawka albo nowa metryka obejmuje więc stare
+czasy); metryki liczy `analysis2/`. Poprawka albo nowa metryka obejmuje więc stare
 przebiegi bez ponownego liczenia ([[Formaty danych#Plik wyników]]).
 
 **Kolumny porównawcze tylko, gdy jest punkt odniesienia.** `*_rf` tylko z `rf_sklearn`,
@@ -73,7 +73,7 @@ wartość, która nic nie znaczy.
 **Jeden seed na powtórzenie.** Ten sam seed steruje podziałem danych i losowością lasu,
 więc przebieg `(dataset, seed, fold)` jest w pełni powtarzalny.
 
-**Podział biblioteka (`quick_inference`) – `benchmark/` – `analysis/`.** Metody nie wiedzą nic o mierzeniu,
+**Podział biblioteka (`quick_inference`) – `benchmark/` – `analysis2/`.** Metody nie wiedzą nic o mierzeniu,
 pomiar w `benchmark/` nic o configu (zna go tylko pętla [[run]]), a benchmark nie zna
 metryk. Nową metodę dodaje się bez
 dotykania benchmarku; benchmarku można używać bez configu, np. w notebooku
@@ -100,8 +100,8 @@ pakietem, a tablice IB z `data/tablice/` nie trafiały do pakietu. Teraz:
 - `src/quick_inference/` to płaska biblioteka metod (`from quick_inference import Hyper`)
   z tablicami progów jako danymi pakietu (`tables/*.npz`); zależy tylko od numpy, scipy
   i scikit-learn,
-- `benchmark/`, `data_generate/` i `analysis/` są pakietami w katalogu głównym
-  repozytorium, uruchamianymi z niego (`python -m benchmark`, `python -m analysis.summary`).
+- `benchmark/`, `data_generate/` i `analysis2/` są pakietami w katalogu głównym
+  repozytorium, uruchamianymi z niego (`python -m benchmark`, `python -m analysis2.binary_analysis`).
   Nie są instalowane; Python znajduje je, bo katalog roboczy jest na ścieżce importu.
   Ścieżki configu są liczone od bieżącego katalogu albo od katalogu głównego, a [[paths]]
   liczy `data/` od położenia `benchmark/`,
@@ -246,7 +246,7 @@ zostają jako dodatkowe; Nemenyi i post-hoc odrzucają H0 tylko po odrzuceniu je
 Friedmana (decyzja z F Imana–Davenporta). Raport ostrzega, gdy przy N zbiorach Wilcoxon
 nie może odrzucić H0 (2/2ᴺ >= α/(k − 1)). `agree_full` kontroli to zawsze 1, więc dla tej
 metryki test z kontrolą nie ma sensu; zamiast niego w testach z kontrolą jest jakość
-(`balanced_accuracy` / `r2`) i przyspieszenie ([[stat_tests]], [[report]]).
+(`balanced_accuracy` / `r2`) i przyspieszenie (usunięty pakiet `analysis/`; `analysis2` testuje względem metody własnej, [[common]]).
 
 **Jedna metoda z rodziny w głównym porównaniu.** 8 porównań z kontrolą zamiast 171 par:
 przy N = 16–19 zbiorach Wilcoxon może odrzucić H0 (2/2¹⁶ ≪ 0,05/8). Warianty (kolejność
@@ -301,7 +301,7 @@ na seed; w pandas to ~28 B na predykcję, czyli ~3,3 GB na seed, ~17 GB przy pi�
 a dawne scalanie (`pd.concat` pliku i części) chwilowo podwajało
 to przy 31 GB RAM. Dlatego `store_runs` czyta z pliku i części tylko kolumny tożsamości,
 a wiersze przepisuje przebieg po przebiegu (`ParquetWriter`, przebieg = grupa wierszy),
-a analiza ([[evaluation#load_metrics]], [[summary]]) liczy metryki przebieg po przebiegu
+a analiza (dziś `analysis2`, [[common]]) czyta plik przebieg po przebiegu
 ([[storage#iter_runs]]). Pomiar: scalenie do pliku 30 i 60 przebiegów po 80 metod × 40 000
 próbek — szczyt pamięci 0,74 i 0,81 GB (pełny odczyt pierwszego: 5,6 GB). Wyniki raportu
 i podsumowania są identyczne jak przy pełnym odczycie, z jednym wyjątkiem przy `--target`:
@@ -442,6 +442,13 @@ więc żadna metoda z rejestru jej nie ma.
 
 ## Analiza analysis2
 
+**Jedyna analiza; `analysis/` usunięte (2026-12-17).** Pakiet `analysis/` (podsumowanie
+w konsoli, raport z testami, krzywe koszt–zgodność, kontrola gwarancji) nie był już używany:
+`analysis2` liczy metryki i testy dla wszystkich trzech zadań. Żeby nie utrzymywać dwóch
+warstw liczących to samo, `analysis/` i jego notatki zostały usunięte (są w historii gita).
+Wyników szybkich sprawdzeń (`configs/check/`) nie podsumowuje już żadne polecenie: czyta się
+je czytnikami [[storage]] ([[Badania#Analiza interaktywna]]).
+
 **Osobny pakiet bez kodu `analysis/`** (2026-12-05). [[binary_analysis]] liczy wszystko od
 nowa z liczników pliku wyników i nie dzieli kodu z `analysis/`, więc może służyć do
 sprawdzenia tamtej warstwy. Czytelność ma pierwszeństwo przed szybkością.
@@ -459,7 +466,7 @@ wcześniejszej wersji z rodzinami i nie są już liczone.
 bez osobnej części walidacyjnej (`val_size = 0.1` służy tylko wariantom `calib = "val"`).
 Wariant dla foldu f jest więc wybierany na pozostałych foldach tego samego seeda: wybór
 i ocena są na rozłącznych próbkach, a zbiór oceny się nie zmniejsza (podział testu na pół,
-jak w `analysis.evaluation.calibrate`, zmniejszałby go o połowę).
+jak w usuniętym `analysis.evaluation.calibrate`, zmniejszałby go o połowę).
 
 **Warunek wyboru: zgodność ≥ 0.98, a nie ΔAcc ≥ −0.5 pp.** Metody gwarantują zgodność
 z pełnym lasem, a ΔAcc może być bliskie 0 przy dużej niezgodności, bo błędy metody
@@ -483,7 +490,7 @@ obok średniej jest mediana i IQR, bo kilka zbiorów z bardzo wczesnym stopem za
 - korelacje właściwości zbiorów (przy n = 8 tylko opisowe);
 - zbiory skrajne;
 - wybór „oracle”;
-- marginesy głosowania (to samo liczy [[guarantee]]);
+- marginesy głosowania (to samo liczył `analysis/guarantee.py`);
 - histogramy liczby drzew;
 - osobne pliki `*_fmt.csv`.
 
@@ -501,38 +508,11 @@ przez odchylenie standardowe celu nie zależy od delty i daje się uśredniać p
 
 ## Strojenie hiperparametrów
 
-**Tylko raport (2026-12-14).** [[tuning]] szuka najlepszych parametrów lasu (501 drzew)
-dla każdego zbioru, ale ich nie wpisuje do configów: lasy benchmarku zostają takie, jak
-w `[forest]`. Dzięki temu strojenie na całym zbiorze nie przecieka do walidacji 5 × 5
-benchmarku. Wynik CV najlepszego trialu jest optymistyczny (maksimum z 50 ocen na tych
-samych foldach), więc służy do porównania z `default_score`, a nie jako oszacowanie jakości.
-
-**Optuna z TPE, nie proces gaussowski.** TPE radzi sobie z przestrzenią warunkową
-(`max_depth = None` albo liczba) i kategoriami (`class_weight`), a Optuna daje pruning
-i zapis triali do SQLite, czyli wznawianie. scikit-optimize (GP) jest praktycznie porzucony.
-
-**Wewnętrzna walidacja 3-fold, nie OOB.** Wynik out-of-bag kosztuje jeden las na trial,
-ale zależy od `max_samples` (inna liczba drzew OOB na próbkę przy różnych triali), więc
-porównanie triali byłoby nierówne. Trzy foldy to trzy lasy; `MedianPruner` przerywa słabe
-triale po pierwszym albo drugim foldzie, co oddaje część kosztu.
-
-**Te same foldy i ziarno lasu we wszystkich trialach.** Triale różnią się wtedy tylko
-parametrami (wspólne liczby losowe), więc różnice wyników nie są szumem podziału.
-
-**Przycięcie do 50 000 wierszy.** Zbiory po 100–500 tys. wierszy przy 501 drzewach i 150
-lasach na zbiór liczyłyby się wielokrotnie dłużej niż reszta razem; 50 000 wierszy wystarcza
-do porównania ustawień.
-
-**Domyślny las jako pierwszy trial.** Raport ma wtedy zawsze odniesienie (`default_score`)
-z tej samej walidacji, a najlepszy wynik nie jest gorszy od domyślnego.
-
-**Zadanie wynika z metryki.** Config podaje tylko `metric` (nazwa scorera sklearn), a
-`task` jest z niej wyznaczany: osobny klucz `task` wymagał sprawdzania zgodności z metryką,
-a niezgodnej pary nie da się teraz w ogóle zapisać.
-
-**Bez flagi `--resume`.** Wznawianie robi baza SQLite: zbiór z kompletem triali tylko
-odtwarza wiersz raportu. Flaga pomijająca zbiory obecne w CSV oszczędzałaby jedynie
-wczytanie danych, a przy większym `n_trials` po cichu nie doliczyłaby triali.
+**Usunięte (2026-12-17).** Pakiet `tuning/` (2026-12-14: bayesowskie strojenie parametrów
+lasu na każdym zbiorze, Optuna z TPE, wewnętrzna walidacja 3-fold, tylko raport CSV, bez
+wpływu na lasy benchmarku) i jego configi `configs/tuning/` zostały usunięte razem
+z zależnością `optuna`. Nic w repozytorium z niego nie korzystało; kod i uzasadnienie
+decyzji są w historii gita.
 
 ## Testy biblioteki
 

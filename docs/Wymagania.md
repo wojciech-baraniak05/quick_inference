@@ -29,9 +29,9 @@ Sprawdzone przy tej analizie:
 | WF-02 | Binarna, wieloklasowa, regresja           | ✅                                                                               |
 | WF-03 | Cztery metody z literatury                | ✅                                                                               |
 | WF-04 | Metoda własna                             | ✅                                                                               |
-| WF-05 | Metryki jakości                           | ✅ ([[report]]; AP z rozkładu głosów `y_proba`)                                  |
-| WF-06 | Metryki kosztu inferencji                 | 🟡 (analiza ✅ [[report]]; rozgrzewka i rozrzut po powtórzeniach w benchmarku ❌) |
-| WF-07 | Testy statystyczne                        | ✅ ([[report]], [[stat_tests]])                                                  |
+| WF-05 | Metryki jakości                           | 🟡 (`analysis2`: accuracy, balanced accuracy, MCC / macro-F1, R², RMSE; AP nie jest liczona) |
+| WF-06 | Metryki kosztu inferencji                 | 🟡 (analiza ✅ `analysis2`; rozgrzewka i rozrzut po powtórzeniach w benchmarku ❌) |
+| WF-07 | Testy statystyczne                        | 🟡 (`analysis2`: Friedman + Nemenyi, Wilcoxon z Holmem, Nadeau–Bengio; brak McNemara) |
 | WF-08 | Wieloetykietowa                           | ➖ (brak, zgodnie z planem)                                                      |
 | NF-01 | Powtarzalność wyników                     | 🟡                                                                              |
 | NF-02 | Pokrycie testami ≥ 50%                    | ✅ (73% biblioteki `quick_inference`)                                            |
@@ -39,8 +39,17 @@ Sprawdzone przy tej analizie:
 | MVP   | Katalog 20 zbiorów                        | 🟡                                                                              |
 | MVP   | Publikacja w PyPI                         | ⏳ / ❌                                                                           |
 
+### Aktualizacja: analiza tylko w `analysis2/` (17.12.2026)
+Pakiet `analysis/` (z nim `report.py`, `summary.py`, `binary.py`, `stat_tests.py`) i strojenie
+`tuning/` zostały usunięte ([[Decyzje projektowe#Analiza analysis2]]). Analizę liczy teraz
+tylko `analysis2/` ([[binary_analysis]], [[multiclass_analysis]], [[regression_analysis]]),
+osobno dla każdego zadania i dla wybranych wariantów metod. Odpadły: average precision,
+McNemar per zbiór, TOST, Wilcoxon wszystkich par, kalibracja progów do `--target`
+i podsumowanie dowolnego pliku w konsoli. Opisy niżej z datą sprzed 17.12.2026 dotyczą
+usuniętego kodu.
+
 ### Aktualizacja: `analysis/report.py` (24.11.2026)
-Raport [[report]] ([[evaluation]], [[stat_tests]]) zamyka po stronie analizy braki
+Raport `report.py` (`evaluation.py`, `stat_tests.py`) zamyka po stronie analizy braki
 opisane niżej w WF-05–WF-07:
 - **WF-05**: balanced accuracy, average precision (binarna: klasa mniejszościowa,
   wieloklasowa: makro), MSE / MAE / R² dla regresji — dla wszystkich grup zbiorów. AP
@@ -85,9 +94,8 @@ benchmark (WF-01), siatka `pi` w configach (kalibracja potrzebuje kilku progów 
 
 **Brakuje:**
 - tabele zbiorcze **nie** powstają w tym samym poleceniu co benchmark: trzeba osobno
-  uruchomić `python -m analysis.report` ([[report]], zapisuje tabele w
-  `data/results/report/`), `python -m analysis.summary <plik>` ([[summary]], tylko
-  konsola) albo `analysis/binary.py` ([[binary]]);
+  uruchomić `python -m analysis2.<zadanie>_analysis` ([[binary_analysis]], zapisuje CSV
+  w `data/results/analysis2/<zadanie>/`);
 - metryki nie są wybierane w konfiguracji (scenariusz akceptacyjny wymienia „metryki”
   w pliku konfiguracyjnym) — liczone są zawsze wszystkie.
 
@@ -131,8 +139,7 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
   `pi` ([[Metoda SOFTMAX]]);
 - regresja: `OwnRegression` (`own_regression.py`) — GLEE z rozrzutem startującym od mediany wariancji OOB (`t_oob`, `sigmaoob_2`);
 - próg ufności `pi`; kilka coraz bardziej restrykcyjnych progów = kilka bloków `[[methods]]`
-  z różnym `pi`, a krzywą koszt–zgodność czyta [[tradeoff]] (`at_agreement`,
-  `analysis/tradeoff.py`);
+  z różnym `pi` (krzywą koszt–zgodność czytał usunięty `analysis/tradeoff.py`);
 - zwraca predykcję i liczbę drzew dla każdej próbki (kolumny `y_pred`, `n_used` w pliku wyników);
 - testy: `lam = 0` ≡ IB (`test_own_lam0_equals_ib`), przedrostek głosów i gwarancja
   zgodności (`test_prefix_and_guarantee`) w `tests/test_hyper_own.py`; `own_reg`: wartość startowa z wariancji out-of-bag i reguła ze wzoru
@@ -141,68 +148,54 @@ IB, GLEE i metoda własna). Warto to jawnie zapisać w dokumencie modelowania ja
 Scenariusz „kilka progów”: `configs/agreement/<zadanie>/all.toml` liczą każdą rodzinę (także
 metodę własną) dla `pi` 0,95 i 0,98 (MARGIN: `k` −1 / 0 / 1 / 2).
 
-### WF-05 — Metryki jakości predykcji ✅
+### WF-05 — Metryki jakości predykcji 🟡
 | Metryka | Gdzie | Status |
 |---|---|---|
-| accuracy, precision, recall, F1 (makro) | `method_metrics` (`analysis/metrics.py`), `classification_quality` ([[evaluation]]) | ✅ |
-| balanced accuracy | `classification_quality` ([[evaluation]], wszystkie grupy), `quality` w `analysis/binary.py` | ✅ ([[metrics]] go nie liczy) |
-| average precision | `proba_average_precision` ([[evaluation]]) z rozkładu głosów `y_proba` | ✅ |
-| MAE, R² | `metrics.py` | ✅ |
-| MSE | `regression_quality` ([[evaluation]]); [[metrics]] liczy RMSE | ✅ |
+| accuracy, balanced accuracy, MCC | `acc`, `bal_acc`, `mcc` i różnice z pełnym lasem ([[binary_analysis]]) | ✅ |
+| macro-F1 | `macro_f1` ([[multiclass_analysis]]) | ✅ (tylko wieloklasowa) |
+| R², RMSE | `r2`, `rmse`, `rmse_rel` ([[regression_analysis]]) | ✅ |
+| MAE, MSE | — | ❌ (liczył je usunięty `analysis/`) |
+| average precision | — | ❌ (benchmark dalej zapisuje `y_proba`, ale nic go nie czyta) |
 
-Average precision liczona jest z rozkładu głosów odpytanych drzew (patrz „Wizja systemu”):
+Average precision da się policzyć z rozkładu głosów odpytanych drzew (patrz „Wizja systemu”):
 metody klasyfikacyjne mają `predict_proba_batch` / `predict_proba_one`, a benchmark zapisuje
 rozkład w kolumnie `y_proba` (`save_proba = true`) z głosów mierzonego `predict_votes_*`,
-poza pomiarem czasu ([[measure#ForestMethods.run]]); dla starszych plików AP z twardych predykcji.
-
-Dodatkowo (ponad wymaganie) `analysis/binary.py` liczy MCC, F1 klasy rzadkiej i zgodność
-zbalansowaną.
+poza pomiarem czasu ([[measure#ForestMethods.run]]).
 
 ### WF-06 — Metryki kosztu inferencji 🟡
 **Spełnione:**
 - tryb predykcji pojedynczej próbki: scenariusz `online` — [[modes#Scenariusze]],
   `ForestMethods._predict` (`benchmark/measure.py`);
 - wielokrotne powtórzenia i mediana czasu: `n_repeats`, `ForestMethods.run`;
-- średnia / mediana / maksymalna liczba drzew i `trees_frac` — `metrics.py`;
-- przyspieszenie względem pełnego zespołu we własnej implementacji (`speedup_vs_full`)
-  i względem `rf.predict` (`speedup_vs_rf`, gdy `sklearn_soft_voting = true`) — `metrics.py`;
-- odsetek predykcji zgodnych z pełnym zespołem (`agree_full`, w regresji w tolerancji `delta`);
+- oszczędność drzew `wr = 1 − n_used / T` — [[common]] (T2);
+- przyspieszenie względem pełnego zespołu we własnej implementacji (`T6_speed.csv`: średnia,
+  mediana, IQR po lasach, z pliku celu czasu) — [[binary_analysis#Pliki]];
+- odsetek predykcji zgodnych z pełnym zespołem (`agree`, w regresji w tolerancji `delta`);
 - predykcja w jednym wątku (`rf.set_params(n_jobs=None)` po treningu, `train_forest` (`data.py`)).
 
 **Brakuje:**
 - **rozgrzewki** (warm-up) przed pomiarem — w `ForestMethods.run` pierwszy powtórzony pomiar
   wchodzi do mediany;
 - **rozrzutu czasu** z powtórzeń: zapisywana jest tylko mediana (`time_s`), pojedyncze czasy
-  są odrzucane; `analysis/binary.py` podaje odchylenie po seedach, a nie po powtórzeniach;
+  są odrzucane; analiza podaje rozrzut po lasach, a nie po powtórzeniach;
 - czas w trybie `online` obejmuje pętlę Pythona po `n_online` próbkach jako całość
   (czas na próbkę = `time_s / n`), bez rozkładu czasu pojedynczych predykcji.
 
-### WF-07 — Testy statystyczne ✅
-Pełny zestaw jest w [[report]] ([[stat_tests]], [[evaluation#calibrate]]): McNemar metoda
-vs pełny zespół na każdym zbiorze klasyfikacyjnym, Wilcoxon dla wszystkich par metod,
-Friedman + Nemenyi, Holm, kalibracja progów do `--target`, poziom istotności `--alpha`;
-osobno klasyfikacja i regresja, na przyspieszeniu i zgodności; statystyki, p-wartości
-i decyzje w tabelach. Wcześniejsza analiza w `analysis/binary.py` (rozdział 9, [[binary]])
-dotyczy **tylko klasyfikacji binarnej**:
+### WF-07 — Testy statystyczne 🟡
+`analysis2` ([[common]]) liczy testy osobno dla klasyfikacji binarnej, wieloklasowej
+i regresji, na oszczędności drzew (`wr`), różnicy jakości z pełnym lasem i niezgodności
+(`dis` / w regresji `dev`), z poziomem istotności `--alpha`:
 
-| Test                            | Wymaganie                                                                       | Stan w kodzie                                                                                                                       |
-| ------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| McNemar                         | metoda vs pełny zespół, każdy zbiór                                             | ✅ dokładny, per przejście (zbiór × seed, foldy zsumowane), Holm per metoda i seed (9.2, `stat_tests.mcnemar_table`)                 |
-| Friedman + Nemenyi              | wszystkie metody, osobno klasyfikacja i regresja, na przyspieszeniu i zgodności | 🟡 jest (9.4: F Imana–Davenporta, post-hoc z kontrolą, diagram CD), ale na `bal_accuracy`, `trees_frac`, `ms_per_sample` — **brak zgodności**; brak regresji i wieloklasowej |
-| Wilcoxon                        | pary metod, przyspieszenie i zgodność                                           | 🟡 tylko metoda vs `full_voting` (test główny, Holm po k − 1), na balanced accuracy i czasie — **brak zgodności** (9.5)             |
-| Korekta Holma                   | porównania parami                                                               | ✅ `holm` w `stat_tests.py`                                                                                                          |
-| statystyki, p-wartości, decyzja | —                                                                               | 🟡 p-wartości i decyzje są; statystyki testowe wypisywane tylko dla Friedmana                                                       |
+| Test | Wymaganie | Stan w kodzie |
+|---|---|---|
+| McNemar | metoda vs pełny zespół, każdy zbiór | ❌ (był w usuniętym `analysis/`) |
+| Friedman + Nemenyi | wszystkie metody, osobno klasyfikacja i regresja, na przyspieszeniu i zgodności | ✅ `T3_friedman.csv`, `T3_ranks.csv` z CD (na `wr` i zgodności; przyspieszenie tylko opisowo w T6) |
+| Wilcoxon | pary metod, przyspieszenie i zgodność | 🟡 metoda własna vs każda metoda (`T3_wilcoxon.csv`), nie wszystkie pary |
+| Korekta Holma | porównania parami | ✅ `holm` w `analysis2/common/stats.py` |
+| statystyki, p-wartości, decyzja | — | ✅ w tabelach CSV |
 
-**W `binary.py` brakuje (uzupełnia to [[report]]):**
-- analizy statystycznej dla klasyfikacji wieloklasowej i regresji (odpowiedniki
-  `analysis/binary.py`);
-- **kalibracji progów** metod progowych na zbiorze walidacyjnym do zadanej zgodności przed
-  testami — [[tradeoff]] odczytuje koszt przy zadanej zgodności z krzywej na **zbiorze
-  testowym**, a `calib = "val"` dotyczy a priori HYPER / `own` / MARGIN, a nie doboru `pi`;
-- zadawanego poziomu istotności z konfiguracji (`ALPHA` jest stałą w skrypcie).
-
-Ponad wymaganie: test dwumianowy `agree_full ≥ pi` (9.1 w `binary.py`) i TOST równoważności
-accuracy / balanced accuracy.
+Ponad wymaganie: porównanie na każdej komórce z wariancją Nadeau–Bengio
+(`T3_within_dataset.csv`, `T3_wtl.csv`) i zgodność z celem `pi` (`S4_pi_target.csv`).
 
 ### WF-08 — Klasyfikacja wieloetykietowa ➖
 Poza MVP; nie zaimplementowano (`FastTree` odrzuca drzewa wielowyjściowe, `trees.py`).
@@ -228,7 +221,7 @@ predykcje). Uwaga: trening z `n_jobs=-1` jest deterministyczny w scikit-learn pr
   `quick_inference`: 18 funkcji, 43 przypadki, ok. 4 s (zestaw celowo odchudzony z 535
   przypadków i 96% pokrycia do najważniejszych testów). Każda wartość oczekiwana pochodzi
   ze źródła niezależnego od kodu (scikit-learn, wzory z artykułów, dokumentacja, gwarancje
-  metod); z 23 wstrzykniętych błędów obecny zestaw wykrywa 14 (sprawdzenie mutacyjne). `benchmark/`, `analysis/` i `data_generate/` nie są testowane
+  metod); z 23 wstrzykniętych błędów obecny zestaw wykrywa 14 (sprawdzenie mutacyjne). `benchmark/`, `analysis2/` i `data_generate/` nie są testowane
   ([[Testy#Decyzje]]);
 - pomiar: `python -m pytest --cov` (`.coveragerc` mierzy tylko `src/quick_inference`,
   `pytest-cov` w `requirements-dev.txt`), stan na 2.12.2026:
@@ -306,20 +299,19 @@ są przypięte tylko w `requirements.txt` (brak zakresów wersji dla biblioteki)
   konfiguracja i runner — **zrobione**;
 - M2: repozytorium ✅, **CI ❌** (brak `.github/` ani innej konfiguracji CI);
 - M4 (03.12.2026) częściowo wyprzedzone: testy jednostkowe, metryki, testy statystyczne
-  (wszystkie zadania, [[report]]), pomiar pokrycia, kalibracja progów (`--target`).
+  (wszystkie zadania; dziś `analysis2`), pomiar pokrycia, kalibracja progów (`--target`, usunięta 17.12.2026).
 
 ## Do zrobienia (priorytet wg najbliższych terminów)
-1. ~~Pomiar pokrycia~~ (24.11.2026: 63% / 87%, 29.11.2026: 71% / 92%); dodać test
-   `analysis/summary.py` i `benchmarking/data.py` — NF-02, M4.
-2. ~~Kalibracja `pi` do zadanej zgodności~~ ([[report]] `--target`, na części zbioru
-   testowego) — WF-07, M4.
+1. ~~Pomiar pokrycia~~ (24.11.2026: 63% / 87%, 29.11.2026: 71% / 92%) — NF-02, M4.
+2. Kalibracja `pi` do zadanej zgodności (była w `analysis/report.py --target`, usunięta
+   17.12.2026) — WF-07, M4.
 3. ~~Testy statystyczne dla wieloklasowej i regresji; Wilcoxon dla par metod; Friedman /
-   Wilcoxon na zgodności i przyspieszeniu~~ ([[report]]) — WF-07, M4.
-4. ~~Balanced accuracy, MSE, zapis rozkładu głosów i average precision~~ ([[evaluation]],
-   `save_proba`) — WF-05.
+   Wilcoxon na zgodności i przyspieszeniu~~ (`analysis2`; brak McNemara i par wszystkich metod) — WF-07, M4.
+4. ~~Balanced accuracy, zapis rozkładu głosów~~ (`analysis2`, `save_proba`); MSE i average
+   precision znowu do zrobienia po usunięciu `analysis/` — WF-05.
 5. Rozgrzewka i zapis rozrzutu czasu z powtórzeń — WF-06.
 6. Zbiory z brakami danych + test zgodności z `rf.predict` na `NaN` — MVP, założenia.
 7. CI (np. GitHub Actions z `pytest`) — M2.
 8. `pyproject.toml` i publikacja w PyPI — M5.
-9. Zapis tabel zbiorczych w tym samym poleceniu co benchmark (osobno robi to [[report]])
+9. Zapis tabel zbiorczych w tym samym poleceniu co benchmark (osobno robi to `analysis2`)
    — WF-01.

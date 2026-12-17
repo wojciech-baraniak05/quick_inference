@@ -21,7 +21,7 @@ Python 3.12+ is required (the pinned numpy/scipy don't support 3.11). Only the m
 an installable library: `quick_inference` (`src/quick_inference/`, flat, with the IB tables
 as package data; depends on numpy, scipy, scikit-learn), installed editable with
 `pip install -e .` (included in `requirements-dev.txt`). `benchmark/`, `data_generate/` and
-`analysis/` are top-level packages that are never installed: run them with `python -m`
+`analysis2/` are top-level packages that are never installed: run them with `python -m`
 from the repo root (no `sys.path` edits anywhere). Setup on Windows: `setup_windows.bat` (creates `.venv`, installs
 `requirements-dev.txt`, generates synthetic data and downloads the UCI datasets).
 
@@ -39,15 +39,10 @@ python -m benchmark configs/check/binary.toml           # quick check
 python -m benchmark configs/agreement/binary/all.toml --resume  # skip methods already in out_file
 
 # analysis: run from the repo root
-python -m analysis.summary        # metrics + agree_full >= pi check
-python -m analysis.report         # statistical report from data/results/agreement/*.parquet
-python -m analysis2.binary_analysis          # independent binary analysis -> CSVs in data/results/analysis2/binary/
+python -m analysis2.binary_analysis          # binary analysis -> CSVs in data/results/analysis2/binary/
 python -m analysis2.binary_analysis.view     # notebook (# %% cells) that displays those CSVs
 python -m analysis2.multiclass_analysis      # same for multiclass (+ .view); input file set in its data.py
 python -m analysis2.regression_analysis      # same for regression (+ .view)
-
-# hyperparameter tuning (Optuna TPE, 501 trees, 3-fold CV) -> data/results/tuning/<task>.csv (+ .db)
-python -m tuning configs/tuning/binary.toml
 
 # data
 python -m data_generate.generate
@@ -87,35 +82,25 @@ The layers are strictly separated:
   `<out_file>.parts/`, merged once in `save()`), `store_runs` (a streaming merge: identity
   columns only, then rows rewritten run by run, one Parquet row group per run), and the
   readers `read_results` (reads any format and maps old column names), `iter_runs` (one run
-  at a time) and `read_identity` (no array columns). Analysis computes metrics run by run
-  (`evaluation.load_metrics`, `summary.main`), so file size doesn't bound memory; keep it
+  at a time) and `read_identity` (no array columns). Analysis reads the file one run / forest at a
+  time (`analysis2` counts forest by forest), so file size doesn't bound memory; keep it
   that way, since a 5-seed agreement file is ~17 GB in pandas.
   `benchmark/methods.py` holds the config-dependent part of method building
   (`build_methods`, `rf_sklearn` via `sklearn_soft_voting`, `methods_for_forest`).
   `benchmark/__init__.py` re-exports nothing: import from the module
   (`from benchmark.storage import iter_runs`), so `benchmark.paths` and the storage readers
   stay light.
-- **`analysis/`** (repo root, not installed; a package with absolute imports,
-  `from analysis.metrics import ...`): computes all metrics from the results file,
-  so a new metric also covers old runs. `stat_tests.py` holds every statistical test;
-  `report.py` and `binary.py` call it.
-- **`analysis2/`** (repo root, not installed): an independent re-analysis that imports
-  nothing from `analysis/` (only `benchmark.storage` readers and `benchmark.paths`); code is
-  written for readability over speed. `analysis2/binary_analysis/` reads the binary agreement
+- **`analysis2/`** (repo root, not installed): computes all metrics and statistical tests
+  from the results file, so a new metric also covers old runs. It imports only the
+  `benchmark.storage` readers and `benchmark.paths`; code is written for readability over
+  speed. (The older `analysis/` package and the `tuning/` hyperparameter search were removed
+  on 2026-12-17.) `analysis2/binary_analysis/` reads the binary agreement
   file forest by forest into counts (cached in `<out>/cache/`) and writes only CSVs in
   readable units (`[%]`, `[pp]` in column names); `view.py` displays them.
   `multiclass_analysis/` and `regression_analysis/` hold only the task's methods and per-forest
   metrics (results file, tree count and method list at the top of their `data.py`); tests,
   tables, cache, CSV output and plots are shared in `analysis2/common/` through `Setup`.
   Docs: `docs/kod/analysis2/`.
-- **`tuning/`** (repo root, not installed): Bayesian search of random forest hyperparameters
-  per dataset (Optuna TPE, `max_depth`/`min_samples_leaf`/`max_features`/`max_samples`/
-  `class_weight`, objective F1 of class 1 / macro-F1 / R² by inner CV). Report only: it
-  never changes configs or the benchmark's forests. Own TOML format (`configs/tuning/`,
-  `[tuning]`), trials stored in SQLite next to the CSV so an interrupted run resumes; the
-  study records its settings and refuses to resume with others (no `--resume` flag; the
-  task follows from `metric`). Imports only `benchmark.data`, `benchmark.paths`,
-  `benchmark.config.config_path` and `quick_inference.params` / `.types`. Doc: `docs/kod/tuning/tuning.md`.
 - **`benchmark/config.py`**: `load_config(path) -> Config` (frozen dataclass, lower-case
   fields like `cfg.folds`) reads and validates a TOML file; nothing happens at import time.
   Only `benchmark/run.py` uses it. `run.py` (`python -m benchmark`) is the
@@ -152,7 +137,7 @@ Things that aren't obvious from a single file:
   `finished_at`, `test_idx` and `y_proba` are not part of the identity. `--resume` relies on this.
 - Use an odd number of trees for binary tasks (ties: `full_voting` picks the lower index,
   IB/HYPER count a tie as a leader loss).
-- Tests cover only the `quick_inference` library (`benchmark/`, `analysis/`, `tuning/`,
+- Tests cover only the `quick_inference` library (`benchmark/`, `analysis2/`,
   `data_generate/` and the configs are not tested). Every expected value must come from a
   source independent of the code under test (sklearn public API, a formula from the paper
   computed with scipy, brute force, a hand-worked case, the docs, or a method's guarantee

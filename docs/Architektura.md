@@ -30,7 +30,7 @@ flowchart LR
 
 Instalowana biblioteka `quick_inference` (`src/quick_inference/`) zawiera **tylko metody**
 i tablice progów IB. Benchmark (`benchmark/`), skrypty danych (`data_generate/`) i analiza
-(`analysis/`) to narzędzia badań w repozytorium: nie są instalowane i uruchamia się je
+(`analysis2/`) to narzędzia badań w repozytorium: nie są instalowane i uruchamia się je
 z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.path`
 ([[Decyzje projektowe#Pakiet quick_inference]]).
 
@@ -43,7 +43,7 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
 - **Pomiar w `benchmark`** ([[measure]], [[storage]], [[data]]) nie zna
   configu: uruchamia metody, mierzy czas i zapisuje **tylko surowe dane** (predykcje,
   liczby drzew, czasy).
-- **`analysis/`** (katalog główny, poza biblioteką) liczy metryki z pliku wyników, więc nowa metryka obejmuje też stare
+- **`analysis2/`** (katalog główny, poza biblioteką) liczy metryki i testy z pliku wyników, więc nowa metryka obejmuje też stare
   przebiegi.
 
 | Warstwa | Pliki | Odpowiedzialność |
@@ -51,9 +51,7 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
 | konfiguracja | `config.toml`, [[config]] | jedyne miejsce z parametrami badania ([[Konfiguracja]]) |
 | metody (biblioteka) | `src/quick_inference/` | *jak* przewidywać; każda metoda zwraca predykcję i liczbę odpytanych drzew ([[Przegląd metod]]) |
 | benchmark | `benchmark/` | *jak mierzyć*: predykcje, liczby drzew, czasy do pliku wyników; nie liczy metryk; config i pętla ([[run]]) łączą ustawienia z pomiarem |
-| analiza | `analysis/` | metryki z pliku wyników, podsumowanie, koszt przy tej samej zgodności, raport i testy statystyczne |
-| analiza niezależna | `analysis2/` | ta sama warstwa napisana od nowa, bez kodu `analysis/` ([[binary_analysis]], [[multiclass_analysis]], [[regression_analysis]]): pliki CSV z pliku wyników |
-| strojenie | `tuning/` | bayesowskie strojenie hiperparametrów lasu (Optuna), raport CSV; nie zmienia benchmarku ([[tuning]]) |
+| analiza | `analysis2/` | metryki i testy statystyczne z pliku wyników, osobno dla zadania ([[binary_analysis]], [[multiclass_analysis]], [[regression_analysis]], wspólny kod: [[common]]): pliki CSV i notatniki `view.py` |
 | dane | `data_generate/` | generowanie i pobieranie zbiorów |
 
 ## Jeden przebieg krok po kroku
@@ -82,7 +80,7 @@ z katalogu głównego przez `python -m ...`; nic nie dopisuje ścieżek do `sys.
    niczego do policzenia nie powstaje — [[storage#StoredRuns]].)
 7. [[storage#save]] → [[storage#store_runs]]: wszystkie części scalone z plikiem wyników
    jednym strumieniowym zapisem (przebieg = grupa wierszy Parquet).
-8. Analiza: `python -m analysis.summary` ([[summary#main]]) albo [[binary]].
+8. Analiza: `python -m analysis2.binary_analysis` ([[binary_analysis]]; wieloklasowa i regresja analogicznie).
 
 ## Diagram sekwencji
 
@@ -154,20 +152,20 @@ sequenceDiagram
   Note over S: store_runs scala wszystkie części z plikiem wyników jednym zapisem<br/>(te same ustawienia, scenariusz i metoda zastępują zapisany wiersz)
 ```
 
-Metryki nie są częścią benchmarku — liczy je potem `analysis/` z pliku:
+Metryki nie są częścią benchmarku — liczy je potem `analysis2/` z pliku:
 
 ```mermaid
 sequenceDiagram
-  participant U as python<br/>analysis/summary.py
-  participant P as data/results/<br/>binary.parquet
-  participant A as analysis<br/>metrics
+  participant U as python -m<br/>analysis2.binary_analysis
+  participant P as data/results/agreement/<br/>binary.parquet
+  participant C as analysis2<br/>common
 
-  U->>P: pd.read_parquet
-  P-->>U: surowe wiersze (ustawienia, mode, method, time_s, y_true, y_pred, n_used)
-  U->>A: compute_metrics(raw)
-  Note over A: dla przebiegu i scenariusza: method_metrics<br/>(accuracy, f1, agree_*, speedup_vs_*, trees_*)
-  A-->>U: te same wiersze z kolumnami metryk
-  Note over U: summary: średnie po seedach dla zbioru i metody<br/>check_pi: przebiegi z agree_full < pi
+  U->>C: counts(results, forest_counts, cache)
+  C->>P: iter_runs (las po lesie)
+  P-->>C: surowe wiersze (ustawienia, mode, method, y_true, y_pred, n_used)
+  Note over C: liczniki lasu (trafienia, zgodność z pełnym lasem, drzewa)<br/>zapisane w cache/counts.parquet
+  C-->>U: liczniki wszystkich lasów
+  Note over U: metryki przebiegów, T2 (przedziały Nadeau–Bengio / BCa),<br/>Friedman, Wilcoxon, S4, T6 → pliki CSV
 ```
 
 ### Co płynie po strzałkach
@@ -185,7 +183,7 @@ sequenceDiagram
 | rozkład głosów `proba` (klasyfikacja, `save_proba = true`) | [[measure#ForestMethods.run]] z głosów mierzonego `predict_votes_*`, poza pomiarem czasu (`proba_from_votes`) | [[measure#measure_forest]] (kolumny `y_proba`, `proba_classes`) |
 | metadane przebiegu (tożsamość + pochodzenie) | [[run#run_metadata]] przed treningiem | `--resume` ([[storage#StoredRuns]]) i kolumny przebiegu wierszy |
 | surowe wiersze | [[measure#measure_forest]] + metadane przebiegu | [[storage#add]] → [[storage#store_runs]] → plik `.parquet` |
-| tabela metryk | [[metrics#compute_metrics]] z pliku | [[summary]], własna analiza |
+| liczniki i metryki przebiegów | `analysis2/common/data.py` (`counts`) z pliku | tabele CSV `analysis2` ([[common]]), własna analiza |
 
 ## Kontrakt metody
 

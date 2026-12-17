@@ -65,7 +65,7 @@ etykiet.
 w ramach modelu, HYPER/OWN: średnio, GLEE: w przybliżeniu normalnym, MARGIN: brak `pi`,
 MARGINPI / MARGINWC / SOFTMAX: zgodność zmierzona na zbiorze kalibracyjnym).
 Uczciwe porównanie to **koszt przy tej samej zgodności** (`agree_full`), patrz
-[[tradeoff]] i [[Badania#Jak czytać wyniki]].
+[[Badania#Jak czytać wyniki]].
 
 ## Który wybrać
 
