@@ -320,6 +320,23 @@ zbiorami liczą tylko las bez wag: wariant tego samego zbioru nie jest niezależ
 mówi, czy wczesne zatrzymanie zachowuje się inaczej na lesie z wagami (więcej drzew, inna
 zgodność na klasie rzadkiej), a jakość względem `y_true` porównuje się wprost.
 
+**Zespoły inne niż las (`model`, `bag_max_features`).** Metody wczesnego zatrzymania
+potrzebują tylko głosów członków, więc działają też na baggingu modeli liniowych i małych
+sieci (sklearn `BaggingClassifier`). Model jest parametrem lasu, nie metody, i dlatego jest
+wariantem lasu jak `class_weight`: lista modeli trenuje kilka zespołów na tym samym
+podziale, a kolumny `model` i `bag_max_features` są w tożsamości przebiegu, puste dla lasu
+losowego (jak brakujące kolumny w starszych plikach, więc bez podbijania formatu i z
+działającym `--resume`). Nazwy modeli są napisami (`bagging_mlp16x8`), a nie tabelą
+parametrów, bo wariant musi dać się zapisać w jednej kolumnie i w liście TOML. Każdy członek
+to `StandardScaler` + model: modele liniowe i sieci zależą od skali cech, a skaler uczony
+w członku nie widzi danych testowych. `bag_max_features = 0.7` domyślnie, bo przy wszystkich
+cechach członkowie baggingu regresji logistycznej zgadzają się na ~95% próbek, więc niemal
+każda metoda zatrzymałaby się po kilku głosach i benchmark nie rozróżniłby metod. Tylko
+głosowanie twarde: członek nie ma liści z rozkładami klas, więc warianty `voting = "soft"`
+i `rf_sklearn` (średnia `predict_proba`) nie mają tu odpowiednika. `max_depth`
+i `class_weight` dotyczą drzew, więc przy baggingu są błędem configu, a nie cichym
+pominięciem.
+
 ## Metody
 
 ### softmax: temperatura kalibrowana na urnach z głosów OOB
