@@ -161,6 +161,8 @@ class Glee(SequentialPruning):
 
     def _fit(self, data: FitData) -> None:
         super()._fit(data)
+        if self.voting == "soft":
+            self._require_trees("voting='soft'")
         self.rule = GleeRule.build(self.T, self.pi, self.min_votes, self.interval, self.fpc,
                                    self.one_sided)
 

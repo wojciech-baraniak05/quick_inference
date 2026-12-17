@@ -6,14 +6,16 @@ aliases: [trees.py]
 
 # trees — `src/quick_inference/trees.py`
 
-Drzewa lasu bez narzutu walidacji scikit-learn (`FastTree`, `FastRegTree`), wspólne dla
-wszystkich metod tego samego lasu.
+Drzewa lasu bez narzutu walidacji scikit-learn (`FastTree`, `FastRegTree`) oraz członkowie
+baggingu modeli liniowych i sieci MLP (`FastNet`), wspólni dla wszystkich metod tego samego
+zespołu.
 
 ## Stałe
 
 | Nazwa | Wartość / rola |
 |---|---|
-| `_FAST_TREES` | `WeakKeyDictionary` las → `(estimators_, lista FastTree)`; cache [[#_fast_trees]] |
+| `_FAST_TREES` | `WeakKeyDictionary` zespół → `(estimators_, lista członków)`; cache [[#_cached]] |
+| `ACTIVATIONS` | aktywacje warstw ukrytych `MLPClassifier`: `relu`, `tanh`, `logistic` (`scipy.special.expit`, bez ostrzeżenia o przepełnieniu `np.exp`), `identity` |
 
 ## Funkcje
 
@@ -24,20 +26,23 @@ def to_float32(X) -> Features
 `np.ascontiguousarray(X, dtype=float32)` — format, którego oczekuje `tree_.apply`
 w sklearn (bez kopiowania, jeśli już jest w tym formacie).
 
-### _fast_trees
+### _cached
 ```python
-def _fast_trees(rf, tree_cls) -> list
+def _cached(rf, build) -> list
 ```
-Cache list szybkich drzew per las. Jeśli las jest nowy **albo** `rf.estimators_` to już
-inny obiekt (las uczony ponownie), buduje `[tree_cls(e) for e in rf.estimators_]`
-i zapamiętuje. Dzięki temu wszystkie metody jednego lasu dzielą te same obiekty drzew,
-a `WeakKeyDictionary` nie trzyma lasu w pamięci.
+Cache list szybkich członków per zespół. Jeśli zespół jest nowy **albo** `rf.estimators_`
+to już inny obiekt (zespół uczony ponownie), woła `build()` i zapamiętuje wynik. Dzięki temu
+wszystkie metody jednego zespołu dzielą te same obiekty, a `WeakKeyDictionary` nie trzyma
+zespołu w pamięci.
 
 ### fast_trees
 ```python
-def fast_trees(rf: RandomForestClassifier) -> list[FastTree]
+def fast_trees(rf: RandomForestClassifier | BaggingClassifier) -> list
 ```
-[[#_fast_trees]] z `FastTree` — lista w kolejności `rf.estimators_`.
+[[#_cached]] — lista w kolejności `rf.estimators_`: `FastTree` dla lasu losowego,
+[[#FastNet]] dla `BaggingClassifier` (członek i jego kolumny z `rf.estimators_features_`).
+Nazwa została, więc [[base#ClassificationMethod._bind_forest]] i [[calib_data]] obsługują
+bagging bez zmian.
 
 ### fast_reg_trees
 ```python
@@ -68,6 +73,26 @@ Używa jej [[glee#Glee]] z `voting="soft"`.
 ### FastRegTree
 Jak [[#FastTree]], ale `leaf_value = tree_.value[:, 0, 0]` (wartość liścia),
 `predict` zwraca `float64`.
+
+### FastNet
+Członek `BaggingClassifier` bez narzutu walidacji `predict`: model liniowy
+(`LogisticRegression`, `LinearSVC`: sieć bez warstw ukrytych) albo `MLPClassifier`, sam albo
+w `Pipeline(StandardScaler, model)`. Ma tylko `predict`, więc nadaje się wyłącznie do hard
+votingu (szczegóły: [[#FastNet — członek baggingu]]).
+
+#### FastNet — konstruktor
+`FastNet(estimator, features, n_features)`:
+- skaler wchodzi w pierwszą warstwę: `W0 / s`, `b0 − mu · (W0 / s)`,
+- wagi z `coefs_` / `intercepts_` (MLP, aktywacja z [[#Stałe|ACTIVATIONS]]) albo
+  `coef_.T` / `intercept_` (model liniowy); brak obu albo inny krok Pipeline → `ValueError`,
+- pierwsza warstwa rozwinięta na wszystkie `n_features` cech zespołu: wiersz `j` dodany do
+  cechy `features[j]` (zera dla cech, których członek nie widział; suma, gdy
+  `bootstrap_features` powtórzy cechę),
+- `classes = estimator.classes_` jako indeksy klas zespołu.
+
+#### FastNet.predict
+Przejście w `float64`, aktywacja między warstwami. Jedno wyjście (członek zna dwie klasy):
+`classes[z > 0]`; więcej: `classes[argmax z]`. **Indeksy** klas zespołu, jak `FastTree.predict`.
 
 ## Szczegóły implementacji
 
@@ -101,6 +126,27 @@ Skutki dla reszty kodu:
 `SklearnRF` (`rf_sklearn`) też liczy na `FastTree` (od 2026-12-02): soft voting z
 `leaf_proba`, identyczny z `rf.predict_proba`, ale bez narzutu wywołania scikit-learn
 ([[reference#SklearnRF]]).
+
+### FastNet — członek baggingu
+
+`BaggingClassifier` uczy członków na `y` zakodowanym `0..l-1`, więc `classes_` członka to
+od razu indeksy klas zespołu. Członek, którego bootstrap nie trafił jakiejś klasy, zna ich
+mniej (i przy dwóch klasach ma jedno wyjście), stąd mapa `classes`. Wyjątek: model
+przyjmujący `sample_weight` bez Pipeline (sama `LogisticRegression`) dostaje od baggingu
+wszystkie wiersze z wagami = krotności w bootstrapie, więc zna każdą klasę.
+
+Przy `max_features < 1` członek widzi tylko kolumny `estimators_features_` (w dowolnej
+kolejności). Rozwinięcie pierwszej warstwy na pełne `X` sprawia, że `predict` bierze to samo
+wejście co `FastTree`, bez wycinania kolumn przy każdym wywołaniu.
+
+Wyjście: `logistic(z) > 0,5` (MLP, `LogisticRegression`) i `decision_function > 0`
+(`LinearSVC`) to to samo co `z > 0`; softmax jest monotoniczny, więc `argmax` wyjść to
+`argmax` prawdopodobieństw (remis → niższy indeks, jak w sklearn). Liczone w `float64`
+na wejściu `float32` z [[base#_X32]]: w `float32` próbki tuż przy granicy decyzji mogłyby
+dostać inną klasę niż `estimator.predict`. Test porównuje z `predict` członka na tym samym
+wejściu zaokrąglonym do `float32`.
+
+Koszt: ok. 7 µs na członka i próbkę dla MLP z 16 neuronami (FastTree: ok. 2,6 µs).
 
 `FastRegTree` to to samo dla drzewa regresyjnego: `leaf_value[liść]` jest wyjściem drzewa
 (`tree_.value[:, 0, 0]`), a `predict(X)` zwraca wartości `float64`. `fast_reg_trees(rf)`

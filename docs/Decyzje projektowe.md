@@ -200,6 +200,31 @@ dla starych przebiegów.
 Wyniki przed i po zmianie są identyczne (poza czasami, datą i wersją kodu) dla
 `configs/{binary,multiclass,regression}_config_simple.toml` (dziś `configs/check/`).
 
+### Bagging modeli liniowych i MLP: tylko hard voting
+
+**Członkowie baggingu jako `FastNet` (2026-12-17).** Reguły stopu korzystają tylko
+z `member.predict` (indeks klasy) i indeksów bootstrapu, więc działają na każdym zespole
+wymienialnych członków. `BaggingClassifier` z `LogisticRegression`, `LinearSVC` albo
+`MLPClassifier` dostaje opakowanie [[trees#FastNet]] przez to samo `fast_trees`, a metody
+się nie zmieniają. Model liniowy to sieć bez warstw ukrytych, więc jedna klasa obsługuje
+wszystkie trzy.
+
+- **Tylko hard voting.** Soft voting na drzewach czyta rozkłady klas liści (GLEE soft,
+  SOFTMAX soft z urnami liści OOB, `rf_sklearn`). Dla modelu liniowego odpowiednikiem byłby
+  `predict_proba`, ale SOFTMAX soft kalibruje się na tablicy liści, a `SVC(probability=True)`
+  daje rozkład z argmax niezgodnym z `predict`. Te warianty rzucają `ValueError` w `fit`
+  (`_require_trees`), a benchmark je pomija.
+- **Skaler w wagach.** Modele liniowe i MLP potrzebują standaryzacji, ale biblioteka dostaje
+  surowe `X`. Członek to `Pipeline(StandardScaler, model)`, a `FastNet` wlicza skaler
+  w pierwszą warstwę, więc predykcja to jedno mnożenie macierzy na warstwę.
+- **Różnorodność.** Na danych syntetycznych (51 członków) jednomyślnych jest ok. 3% próbek
+  w lesie losowym, 40–50% w baggingu LR / MLP przy `max_features = 0.7` i ok. 95% przy
+  `max_features = 1.0`. Bez losowania cech wczesny stop jest trywialny, dlatego odsetek cech
+  członka jest parametrem zespołu.
+- **Odniesienie testów.** `predict` członka na jego kolumnach, na wejściu zaokrąglonym do
+  `float32` (biblioteka dostaje `float32` z `_X32`), a nie `BaggingClassifier.predict`, który
+  dla członków z `predict_proba` jest soft votingiem.
+
 ## Protokół badań: zbiory, podziały, testy
 
 Decyzje z przeglądu wyników `binary_full.parquet` (10 zbiorów × 10 seedów × 20 metod),

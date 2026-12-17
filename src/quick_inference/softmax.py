@@ -269,6 +269,8 @@ class SoftmaxStop(SequentialPruning):
 
     def _fit(self, data: FitData) -> None:
         super()._fit(data)
+        if self.voting == "soft":
+            self._require_trees("voting='soft'")
         self.inv_temp = float(self.beta) if self.beta is not None else self._calibrate(data)
         # exp(-beta d) dla przewag d = 0..T: reguła bez exp w predykcji
         self._weights = np.exp(-self.inv_temp * np.arange(self.T + 1))

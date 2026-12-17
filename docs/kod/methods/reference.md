@@ -32,6 +32,10 @@ głosowania (501 drzew, `max_depth = 5`: 12,8 ms zamiast 1,4 ms na próbkę; w b
 mierzył głównie wywołanie scikit-learn. Teraz porównuje reguły głosowania przy tej samej
 implementacji drzew.
 
+### SklearnRF._fit
+[[base#ClassificationMethod._require_trees]]: na baggingu (członkowie [[trees#FastNet]] bez
+rozkładów klas) `ValueError`.
+
 ### SklearnRF._votes_batch / _votes_one
 W miejscu głosów rozkład z [[#mean_proba]], `n_used = T`
 ([[base#_votes_batch / _votes_one]]), więc predykcja `classes[argmax]` to `rf.predict`.

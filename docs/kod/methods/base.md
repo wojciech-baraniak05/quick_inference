@@ -139,7 +139,14 @@ Baza [[#FixedVoting]], [[#SequentialPruning]] i [[reference#SklearnRF]].
 
 #### ClassificationMethod._bind_forest
 Sprawdza, że las ma `classes_` (czyli jest klasyfikacyjny), [[#_bind]] z
-[[trees#fast_trees]], ustawia `classes` i `l`.
+[[trees#fast_trees]], ustawia `classes` i `l`. Las losowy albo `BaggingClassifier`
+(członkowie [[trees#FastNet]]).
+
+#### ClassificationMethod._require_trees
+`ValueError`, gdy członkowie zespołu nie są `FastTree` (bagging modeli liniowych / MLP).
+Wołają ją w `_fit` warianty soft votingu, które czytają rozkłady klas liści:
+[[glee#Glee]] i [[softmax]] z `voting="soft"` oraz [[reference#SklearnRF]]. Benchmark
+pomija wtedy metodę z ostrzeżeniem ([[run#BenchmarkRun]] `fit_methods`).
 
 #### _votes_batch / _votes_one
 Haki podklasy, na cechach po [[#_X32]]: `_votes_batch(X) -> (votes (n, l), n_used (n,))`

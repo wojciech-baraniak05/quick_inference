@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.ensemble import BaggingClassifier, RandomForestClassifier, RandomForestRegressor
 
 from .base import FitData
 from .memo import array_key, forest_memo
@@ -124,8 +124,11 @@ def oob_predictions(rf: Forest, X_train: ArrayLike,
 def _oob_positions(rf: Forest, n: int, rows: IntArray) -> Iterator[tuple[Any, IntArray]]:
     """Dla każdego drzewa (FastTree albo FastRegTree, kolejność rf.estimators_): drzewo
     i pozycje w rows próbek, których nie widziało przy uczeniu (n: liczba próbek uczących)."""
-    # indeksy bootstrapu każdego drzewa; generator sklearn nie trzyma ich naraz w pamięci
-    if hasattr(rf, "_get_estimators_indices"):
+    # indeksy bootstrapu każdego drzewa; generator sklearn nie trzyma ich naraz w pamięci.
+    # BaggingClassifier też ma _get_estimators_indices, ale daje pary (cechy, próbki)
+    if isinstance(rf, BaggingClassifier):
+        bootstrap_indices = rf.estimators_samples_
+    elif hasattr(rf, "_get_estimators_indices"):
         bootstrap_indices = rf._get_estimators_indices()
     else:
         bootstrap_indices = rf.estimators_samples_

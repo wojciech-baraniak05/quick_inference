@@ -1,3 +1,30 @@
+# Changes: bagging of linear models and MLPs as ensembles (library, hard voting) (2026-12-17)
+
+- **New member wrapper `FastNet`** (`src/quick_inference/trees.py`, exported): a member of a
+  `BaggingClassifier` of `LogisticRegression`, `LinearSVC` or `MLPClassifier`, alone or in
+  `Pipeline(StandardScaler, model)`. The scaler is folded into the first layer, the first
+  layer is expanded to all ensemble features (`estimators_features_`, summed for repeated
+  features), and the member's `classes_` map its outputs to ensemble class indices (a member
+  whose bootstrap missed a class knows fewer classes). Hidden activations `relu`, `tanh`,
+  `logistic` (`scipy.special.expit`), `identity`; forward pass in float64. Only `predict`,
+  so bagging supports hard voting only.
+- **`fast_trees(rf)`** returns `FastNet` members for a `BaggingClassifier` (`_fast_trees`
+  became `_cached(rf, build)`); `Forest` includes `BaggingClassifier`. All hard-voting
+  methods (IB, HYPER, OWN, MARGIN*, GLEE, SOFTMAX, `full_voting`) run unchanged.
+- **Out-of-bag indices for bagging** (`calib_data._oob_positions`): `rf.estimators_samples_`,
+  because `BaggingClassifier._get_estimators_indices()` yields (features, samples) pairs.
+- **Soft voting refuses bagging.** New `ClassificationMethod._require_trees`; `Glee` and
+  `SoftmaxStop` with `voting = "soft"` and `SklearnRF` raise `ValueError` in `fit` on a
+  non-tree ensemble (the benchmark skips such methods with a warning).
+- **Tests.** New `tests/test_bagging.py` (every member against its sklearn `predict` on its
+  columns, for LR with and without a scaler, LinearSVC, MLPs with relu / tanh / logistic,
+  two classes and three classes with a rare class 0; repeated features; `FullVoting` against
+  hand-counted member votes; out-of-bag votes against `estimators_samples_`; soft variants
+  and unsupported members raise). Fixtures `bagging_binary` (LR) and `bagging_three` (MLP,
+  12 of 51 members miss class 0) also run the IB, MarginPi and SOFTMAX contract checks.
+  All 10 injected mutations are caught.
+- The benchmark side (config key, run columns, check config) is not part of this change.
+
 # Changes: `softmax` with soft voting (`voting = "soft"`) (2026-12-17)
 
 - **New option `voting = "soft"`** in `SoftmaxStop` (own suggestion, name suffix `_soft`).

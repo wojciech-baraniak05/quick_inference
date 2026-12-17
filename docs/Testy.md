@@ -46,15 +46,18 @@ Funkcje pomocnicze odniesienia (`conftest.py`) korzystają tylko z API scikit-le
 | `binary` | 2 klasy, etykiety `"neg"`, `"pos"` | indeks klasy zamiast etykiety ma inny typ |
 | `three` | 3 klasy, etykiety `3, 7, 10` | indeksy 0, 1, 2 nie są etykietami |
 | `regression` | `make_regression`, las `max_depth=5` | metody regresyjne |
+| `bagging_binary` | bagging `Pipeline(StandardScaler, LogisticRegression)`, etykiety `"neg"`, `"pos"` | członkowie [[trees#FastNet]] zamiast drzew |
+| `bagging_three` | bagging `Pipeline(StandardScaler, MLPClassifier((8,)))`, etykiety `3, 7, 10`, klasa `3` ma dwie próbki uczące | 12 z 51 członków nie zna klasy o indeksie 0: ich indeksy klas nie są indeksami zespołu |
 
-Wszystkie lasy mają `T = 51` drzew, a dane `flip_y = 0.05` (część próbek z niepewnym głosowaniem, więc metody naprawdę przerywają w różnych miejscach).
+Wszystkie lasy i baggingi mają `T = 51` członków (bagging: `max_features = 0.7`), a dane `flip_y = 0.05` (część próbek z niepewnym głosowaniem, więc metody naprawdę przerywają w różnych miejscach).
 
 ## test_contract.py — kontrakt metod
 
 Każda metoda jest opisana jedną fabryką, a każda fabryka przechodzi oba testy. Fabryki to
 po jednym przedstawicielu każdej ścieżki kodu: IB (`SequentialPruning`), MarginPi
 (`FixedVoting`) na zbiorze `three` i GLEEREG (pętla regresyjna), a także SOFTMAX
-(kalibracja OOB) i SOFTMAX z `voting = "soft"` (pętla soft) na `binary` i `three`.
+(kalibracja OOB) i SOFTMAX z `voting = "soft"` (pętla soft) na `binary` i `three`. IB,
+MarginPi i SOFTMAX (hard) przechodzą też oba testy na `bagging_binary` i `bagging_three`.
 
 | Test | Wejście → oczekiwane | Wykrywa |
 |---|---|---|
@@ -76,6 +79,21 @@ po jednym przedstawicielu każdej ścieżki kodu: IB (`SequentialPruning`), Marg
 |---|---|---|
 | `test_fast_tree_equals_sklearn` | SK: każde drzewo, `predict` / `predict_proba` na wejściu float64 | rozjazd progów float32, zła mapa liść → klasa |
 | `test_full_voting_and_sklearn_rf`, `test_full_averaging_equals_rf_predict` | SK: hard voting wszystkich drzew, `rf.predict`, `rf.predict_proba` | błąd metod odniesienia benchmarku (i FastTree drzew regresyjnych) |
+
+## test_bagging.py — bagging modeli liniowych i MLP
+
+Odniesienie: publiczne `predict` każdego członka na jego kolumnach
+(`estimators_features_`, wejście zaokrąglone do `float32` jak w bibliotece:
+`conftest.member_preds`) i `estimators_samples_` (`oob_mask`).
+
+| Test | Odniesienie | Wykrywa |
+|---|---|---|
+| `test_fast_net_equals_member_predict` | SK: `predict` członka; LR (z i bez skalera), LinearSVC, MLP relu / tanh 2 warstwy / logistic, 2 klasy i 3 klasy z rzadką klasą 0 | brak mapy klas, skalera, rozwinięcia cech, aktywacji, zły znak przy dwóch klasach |
+| `test_fast_net_repeated_features` | jak wyżej, `bootstrap_features=True` | nadpisanie zamiast sumy wag powtórzonej cechy |
+| `test_full_voting_on_bagging` | ręczne zliczenie `predict` członków | `fast_trees` baggingu, etykiety zespołu |
+| `test_oob_votes_on_bagging` | głosy członków spoza `estimators_samples_` | indeksy OOB z `_get_estimators_indices` baggingu (pary cechy / próbki) |
+| `test_soft_voting_refuses_bagging` | `ValueError` w `fit` | SOFTMAX soft, GLEE soft, `rf_sklearn` liczące na członkach bez liści |
+| `test_fast_net_refuses_unsupported_member` | `ValueError` | SVC z jądrem, Pipeline z innym skalerem |
 
 ## test_ib_pruning.py — IB
 
@@ -229,6 +247,14 @@ błędzie, uruchamiano wskazane testy i przywracano plik (pełny zestaw, przed o
 | SOFTMAX soft: średnia poprawki po wszystkich krokach zamiast głosach próbki | `test_calibrate_beta_scaled_brute_force` |
 | SOFTMAX soft: licznik głosów poprawki rośnie dla wszystkich próbek | `test_calibrate_beta_scaled_brute_force` |
 | SOFTMAX soft: `scale` pominięte przy sumach | `test_calibrate_beta_scaled_brute_force` |
+| FastNet: indeksy członka bez mapy na klasy zespołu | `test_fast_net_equals_member_predict` (`rare`), `test_output_types` |
+| FastNet: skaler pominięty | `test_fast_net_equals_member_predict` |
+| FastNet: wiersz `j` zamiast cechy `features[j]` | `test_fast_net_equals_member_predict` |
+| FastNet: przypisanie zamiast sumy wag cechy | `test_fast_net_repeated_features` |
+| FastNet: bez aktywacji między warstwami | `test_fast_net_equals_member_predict` (MLP) |
+| FastNet: `z < 0` przy dwóch klasach | `test_fast_net_equals_member_predict` |
+| bagging: OOB z `_get_estimators_indices` | `test_oob_votes_on_bagging` |
+| bagging: brak `_require_trees` w SOFTMAX / GLEE / `rf_sklearn` | `test_soft_voting_refuses_bagging` |
 | brak kontroli kształtu | — (usunięty `test_bad_shape`) |
 | wynik wspólny nie tylko do odczytu | — (usunięty `test_shared_results_readonly`) |
 | pamięć drzew po ponownym uczeniu | — (usunięty `test_cache_invalidated_on_refit`) |
