@@ -1,3 +1,24 @@
+# Changes: class weights for bagging members (2026-12-17)
+
+- **`class_weight = "balanced"` with `model = "bagging_lr"` / `"bagging_linsvc"`** (was a
+  config error). The weight goes to the base model (`base_estimator(model, seed,
+  class_weight)`), not to `BaggingClassifier`, which has none. The pipeline declares no
+  `sample_weight`, so each member is fitted on the rows of its bootstrap sample and weights
+  classes by their counts there: the equivalent of a forest's `"balanced_subsample"`
+  (checked: every member matches `clone(member)` refitted on
+  `X[estimators_samples_][:, estimators_features_]`).
+- **Still config errors**, reported per forest variant by `_check_ensembles` through
+  `base_estimator`: `"balanced_subsample"` with bagging (same model as `"balanced"`, two
+  names would give two run identities) and any weight with `bagging_mlp*` (`MLPClassifier`
+  has no `class_weight`). New constant `benchmark.data.BAGGING_CLASS_WEIGHTS`.
+- **No format change.** `class_weight` is an existing run column; earlier bagging rows hold
+  null there, so their identity is unchanged.
+- `configs/check/bagging.toml`: on `imbalanced`, `bagging_lr` and `bagging_linsvc` with
+  `class_weight = ["none", "balanced"]` (`bagging_mlp16` runs only on `binary_small`).
+- Docs: `docs/Konfiguracja.md`, `docs/kod/benchmark/{data,config}.md`,
+  `docs/Decyzje projektowe.md` (with a trial on 51 members: balanced accuracy up, macro-F1 and
+  accuracy down, more members queried), `docs/Formaty danych.md`, `config.toml`, CLAUDE.md.
+
 # Changes: bagging of linear models and MLPs as ensembles (library, hard voting) (2026-12-17)
 
 - **New member wrapper `FastNet`** (`src/quick_inference/trees.py`, exported): a member of a

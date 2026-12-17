@@ -369,8 +369,18 @@ w członku nie widzi danych testowych. `bag_max_features = 0.7` domyślnie, bo p
 cechach członkowie baggingu regresji logistycznej zgadzają się na ~95% próbek, więc niemal
 każda metoda zatrzymałaby się po kilku głosach i benchmark nie rozróżniłby metod. Tylko
 głosowanie twarde: członek nie ma liści z rozkładami klas, więc warianty `voting = "soft"`
-i `rf_sklearn` (średnia `predict_proba`) nie mają tu odpowiednika. `max_depth`
-i `class_weight` dotyczą drzew, więc przy baggingu są błędem configu, a nie cichym
+i `rf_sklearn` (średnia `predict_proba`) nie mają tu odpowiednika. `max_depth` dotyczy
+drzew, więc przy baggingu jest błędem configu, a nie cichym pominięciem. `class_weight`
+(od 2026-12-17) przechodzi do modelu bazowego, tylko `"balanced"` i tylko dla modeli
+liniowych, z tego samego powodu co w lesie: porównanie w parach pokazuje, jak wczesne
+zatrzymanie zachowuje się, gdy granica decyzji przesuwa się ku klasie rzadkiej. W próbnym
+przebiegu (51 członków, `imbalanced`) wagi podniosły balanced accuracy LR z ~60 do ~74%, ale
+obniżyły macro-F1 i accuracy, a HYPER potrzebował 7% członków zamiast 2%; las z wagami
+(`multi_imbalanced`) podniósł też macro-F1. Członek liczy wagi ze swojej próbki bootstrapowej, więc `"balanced"` jest
+odpowiednikiem `"balanced_subsample"` lasu i drugiej nazwy na to samo nie ma (dwie nazwy
+dałyby dwie tożsamości przebiegu dla jednego zespołu). Sieci nie dostają wag:
+`MLPClassifier` ich nie ma, a ważenie przez `sample_weight` albo nadpróbkowanie wymagałoby
+własnego modelu bazowego; kombinacja z wagami jest błędem configu, a nie cichym
 pominięciem. Opakowanie członków i blokada soft votingu w bibliotece:
 [[#Bagging modeli liniowych i MLP: tylko hard voting]].
 

@@ -171,6 +171,8 @@ Things that aren't obvious from a single file:
   `model = "bagging_lr" | "bagging_linsvc" | "bagging_mlp<N>[x<M>...]"` trains a sklearn
   `BaggingClassifier` of `StandardScaler` + base-model pipelines instead of a random forest
   (classification, hard voting only; `configs/check/bagging.toml`); its run columns are null
-  for a random forest, so older result files keep their identity.
+  for a random forest, so older result files keep their identity. With bagging,
+  `class_weight = "balanced"` goes to the linear base model (each member weights its own
+  bootstrap sample); `balanced_subsample` and weighted `bagging_mlp*` are config errors.
   Datasets and results (`data/generated/`, `data/real_data/`, `data/results/`) are not
   tracked by git.

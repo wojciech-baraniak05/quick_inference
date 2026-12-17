@@ -29,6 +29,9 @@ IntIndex = NDArray[np.intp]             # indeksy wierszy zbioru
 BAGGING_MODEL = re.compile(r"^bagging_(lr|linsvc|mlp\d+(x\d+)*)$")
 # domyślny udział cech losowanych dla każdego członka baggingu ([forest] bag_max_features)
 BAG_MAX_FEATURES = 0.7
+# wagi klas członka baggingu (modele liniowe): None = bez wag; "balanced_subsample" nie ma
+# odpowiednika, bo "balanced" i tak liczy wagi z próbki bootstrapowej członka
+BAGGING_CLASS_WEIGHTS = (None, "balanced")
 
 
 def find_datasets(paths: Iterable[str]) -> list[Path]:
@@ -117,21 +120,34 @@ def val_split(train_idx: IntIndex, y: ArrayLike, val_size: float, test_size: flo
     return np.asarray(fit), np.asarray(val)
 
 
-def base_estimator(model: str, seed: int | None = None) -> ClassifierMixin:
+def base_estimator(model: str, seed: int | None = None,
+                   class_weight: str | None = None) -> ClassifierMixin:
     """Model bazowy członka baggingu z nazwy modelu (BAGGING_MODEL): "bagging_lr" ->
     LogisticRegression, "bagging_linsvc" -> LinearSVC, "bagging_mlp<N>[x<M>...]" ->
     MLPClassifier z warstwami ukrytymi (N, M, ...). Nieznana nazwa -> ValueError (config.py
     sprawdza nią klucz model). seed ustawia random_state sieci; BaggingClassifier i tak nadaje
-    każdemu członkowi własne ziarno."""
+    każdemu członkowi własne ziarno.
+
+    class_weight (BAGGING_CLASS_WEIGHTS): None albo "balanced", przekazane modelowi liniowemu.
+    Członek uczy się na swojej próbce bootstrapowej, więc "balanced" liczy wagi z niej (jak
+    "balanced_subsample" lasu); MLPClassifier nie ma class_weight, więc sieć z wagami albo
+    inna wartość -> ValueError (config.py sprawdza tym kombinacje model x class_weight)."""
     match = BAGGING_MODEL.match(model) if isinstance(model, str) else None
     if match is None:
         raise ValueError(f'unknown model {model!r}, expected "rf", "bagging_lr", '
                          f'"bagging_linsvc" or "bagging_mlp<N>[x<M>...]" (e.g. "bagging_mlp16x8")')
+    if class_weight not in BAGGING_CLASS_WEIGHTS:
+        raise ValueError(f'model {model!r}: class_weight must be "none" or "balanced" '
+                         f'(each member is weighted on its own bootstrap sample, as '
+                         f'"balanced_subsample" in a forest), got {class_weight!r}')
     kind = match.group(1)
     if kind == "lr":
-        return LogisticRegression(max_iter=1000)
+        return LogisticRegression(max_iter=1000, class_weight=class_weight)
     if kind == "linsvc":
-        return LinearSVC()
+        return LinearSVC(class_weight=class_weight)
+    if class_weight is not None:
+        raise ValueError(f'model {model!r}: MLPClassifier has no class_weight, '
+                         f'use class_weight = "none" (got {class_weight!r})')
     sizes = tuple(int(n) for n in kind.removeprefix("mlp").split("x"))
     if min(sizes) < 1:
         raise ValueError(f"model {model!r}: hidden layer sizes must be positive, got {sizes}")
@@ -146,18 +162,17 @@ def train_forest(X_train: ArrayLike, y_train: ArrayLike, n_trees: int,
     """Las klasyfikacyjny albo, dla task="regression", regresyjny. class_weight (tylko
     klasyfikacja): None albo "balanced" / "balanced_subsample" jak w RandomForestClassifier.
 
-    model (tylko klasyfikacja, bez max_depth i class_weight): None = las losowy, inaczej
-    BaggingClassifier n_trees członków make_pipeline(StandardScaler(), base_estimator(model)),
+    model (tylko klasyfikacja, bez max_depth): None = las losowy, inaczej BaggingClassifier
+    n_trees członków make_pipeline(StandardScaler(), base_estimator(model, seed, class_weight)),
     każdy na próbce bootstrapowej i losowym udziale bag_max_features cech (None ->
-    BAG_MAX_FEATURES)."""
+    BAG_MAX_FEATURES); class_weight trafia wtedy do modelu bazowego (base_estimator)."""
     if task not in TASKS:
         raise ValueError(f"unknown task {task!r}, expected one of {TASKS}")
     if model is not None:
-        if task != "classification" or max_depth is not None or class_weight is not None:
+        if task != "classification" or max_depth is not None:
             raise ValueError(f"model {model!r} is a classification ensemble without max_depth "
-                             f"and class_weight (got task={task!r}, max_depth={max_depth!r}, "
-                             f"class_weight={class_weight!r})")
-        member = make_pipeline(StandardScaler(), base_estimator(model, seed))
+                             f"(got task={task!r}, max_depth={max_depth!r})")
+        member = make_pipeline(StandardScaler(), base_estimator(model, seed, class_weight))
         ensemble = BaggingClassifier(
             member, n_estimators=n_trees,
             max_features=BAG_MAX_FEATURES if bag_max_features is None else bag_max_features,
