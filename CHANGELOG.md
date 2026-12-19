@@ -1,3 +1,28 @@
+# Changes: cheaper multiclass MLP agreement config, MLP batch size 512 (2026-12-19)
+
+- **`configs/agreement/multiclass/mlp.toml` runs seeds 1-2 and skips `multi_large`.** Measured
+  on 64 members scaled to 501 (16 cores), the full config was about 45 h of training, 18 h of
+  it on `multi_large` (43 min per ensemble); members stop after 50-160 epochs, not the 30-50
+  seen on phishing / magic. Now 160 ensembles (16 datasets x 10 runs), about 8.3 h of training.
+  The splits are those of seeds 1-2 in `all.toml`, so predictions still pair with the forest;
+  the (`multi_large`, `bagging_mlp16`) cell stays empty.
+- **`bagging_mlp*` members train with `batch_size=512`** instead of sklearn's 200
+  (`benchmark.data.base_estimator`): 15-30% more epochs, but cheaper ones, so 1.1-1.5x
+  (mean 1.24x) faster per ensemble. Applies to binary MLP configs too. No new model name: no
+  full `bagging_mlp*` results existed yet (rows from `configs/check/bagging.toml` now differ
+  from a rerun).
+- Docs: `docs/Decyzje projektowe.md`, `docs/Konfiguracja.md`, `docs/kod/benchmark/data.md`,
+  config headers (`configs/agreement/{binary,multiclass}/mlp.toml`, `configs/time/binary/mlp.toml`).
+
+# Changes: no multiclass LinearSVC bagging on the two slowest datasets (2026-12-18)
+
+- **`configs/agreement/multiclass/bagging.toml` trains only `bagging_lr` on `sensorless_drive`
+  and `covertype`** (`[forest.per_dataset.<dataset>]`). One LinearSVC member trains in 108 s /
+  47 s there versus 1-5 s elsewhere, about 18 h / 8 h for 25 runs. The two
+  (dataset, `bagging_linsvc`) cells stay empty; every other run, and the run identity, is
+  unchanged, so `--resume` continues an interrupted run.
+- Docs: `docs/Decyzje projektowe.md`.
+
 # Changes: MLP bagging in its own configs (2026-12-17)
 
 - **`bagging_mlp16` moved out of the bagging configs** into

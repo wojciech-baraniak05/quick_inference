@@ -18,7 +18,8 @@
 # z n_repeats = 5 uruchomień, 1 seed x 5 foldów. Bez rf_sklearn (bagging ma tylko głosowanie
 # twarde) i bez zbioru walidacyjnego (jeden zespół na przebieg). Trening nie wchodzi do
 # time_s, ale wydłuża sesję: zespół 501 sieci MLP16 (early_stopping) uczy się ok. 1-1,5 min
-# na 16 rdzeniach na małych zbiorach (phishing 65 s, magic 77 s), na większych dłużej, więc 11
+# na 16 rdzeniach na małych zbiorach (phishing 65 s, magic 77 s przy batch_size 200; 512 jest
+# ok. 1,2x szybsze), na większych dłużej, więc 11
 # zbiorów x 5 foldów = 55 zespołów to ok. 1,5-3 h; pomiar czasu ok. 0,5-1 min na zespół.
 #
 # Zasady sesji (docs/Badania.md): cały plik w jednej sesji, bez --resume i ze

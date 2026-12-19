@@ -413,6 +413,14 @@ pytaniem jest, czy ranking metod przenosi się na inne zespoły, a nie wpływ ka
 Bez `class_weight` per zbiór, bo `MLPClassifier` nie ma wag klas (porównanie wag dla modeli
 liniowych: `configs/check/bagging.toml`).
 
+**Wieloklasowy bagging bez LinearSVC na sensorless_drive i covertype (2026-12-18).** Trening
+zespołu, a nie metody, zajmuje prawie cały czas przebiegu baggingu. Na tych dwóch zbiorach
+jeden członek `LinearSVC` (postać prymalna, zbieżny w 5–8 iteracjach, bez ostrzeżeń) uczy się
+108 s i 47 s, na pozostałych 1–5 s. To ok. 18 h i 8 h na 25 przebiegów. Dlatego
+`[forest.per_dataset]` w `configs/agreement/multiclass/bagging.toml` zostawia tam tylko
+`bagging_lr` i te dwie komórki są puste. Zmiana `tol` albo `dual` członka zmieniłaby znaczenie
+`bagging_linsvc` między zbiorami, a podpróbkowanie danych zmieniłoby zbiór uczący wobec lasu.
+
 **MLP z `early_stopping` (2026-12-17).** Członek MLP16 domyślnego `MLPClassifier` (adam,
 `tol = 1e-4` na stracie uczącej) robił 100–400 epok, a zespół 501 sieci uczył się ok. 6 min
 (phishing 355 s, magic 321 s, 16 rdzeni), co dawało kilka dni na config zgodności.
@@ -428,6 +436,23 @@ nie zmieniają (HYPER_pi98: 5,2 → 6,1 i 11,1 → 9,4 członka). Badanie dotycz
 zatrzymania na danym zespole, nie najlepszej sieci, więc szybszy trening jest wart tej straty.
 Zmiana bez nowej nazwy modelu, bo przed nią nie było wyników `bagging_mlp*` poza
 `configs/check/bagging.toml`.
+
+**Wieloklasowy MLP: 2 seedy, bez multi_large, `batch_size = 512` (2026-12-19).** Na zbiorach
+wieloklasowych członkowie MLP16 z `early_stopping` robią 50–160 epok, a nie 30–50 jak na
+phishing i magic. Pomiar (64 członki, seed 1 / fold 0, przeskalowany do 501, 16 rdzeni): zespół
+uczy się od 0,6 min (multi_imbalanced) do 43 min (multi_large, 400 tys. wierszy uczących)
+i 15 min (multi_rare_class). Cały `configs/agreement/multiclass/mlp.toml` (17 zbiorów x 25
+przebiegów) to ok. 45 h samego treningu, z czego multi_large ok. 18 h. Dlatego config bierze
+seedy 1–2 (10 zespołów na zbiór; podziały te same co w `all.toml`, więc predykcje parują się
+z lasem) i pomija multi_large (pusta komórka, jak `bagging_linsvc` na dwóch zbiorach wyżej).
+Pytaniem jest przeniesienie rankingu metod na inny zespół, a do tego wystarcza 10 zespołów na
+zbiór; traci się porównanie rozrzutu między seedami z lasem. Członek MLP ma też `batch_size =
+512` zamiast domyślnych 200 (przy sieci 16 neuronów krok adama to głównie narzut Pythona):
+epok jest o 15–30% więcej, ale epoka jest tańsza, więc zespół uczy się 1,1–1,5x (średnio
+1,24x) szybciej. Razem: 160 zespołów, ok. 8,3 h treningu. Podpróbkowanie danych członka
+(`max_samples`) odrzucone z tego samego powodu co przy LinearSVC; mniej członków nie, bo
+tablice IB są dla T = 501. `batch_size` dotyczy każdego `bagging_mlp*` (także binarnego),
+bez nowej nazwy modelu, bo pełnych wyników MLP jeszcze nie było.
 
 ## Metody
 

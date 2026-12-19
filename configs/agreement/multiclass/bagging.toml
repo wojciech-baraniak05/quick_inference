@@ -52,6 +52,15 @@ max_depth = "none"                  # wymagane przy baggingu (max_depth dotyczy 
 model = ["bagging_lr", "bagging_linsvc"]
 bag_max_features = 0.7              # udział cech losowany dla każdego członka
 
+# Bez bagging_linsvc na dwóch zbiorach: jeden członek LinearSVC trenuje się tam 108 s
+# (sensorless_drive) i 47 s (covertype), czyli ok. 18 h i 8 h na 25 przebiegów, wobec
+# ok. 1-5 s na pozostałych zbiorach. Te dwie komórki (zbiór x bagging_linsvc) zostają puste.
+[forest.per_dataset.sensorless_drive]
+model = "bagging_lr"
+
+[forest.per_dataset.covertype]
+model = "bagging_lr"
+
 
 # -------------------------------------------------------------------------------------------
 # metody: 23 bloki, tylko głosowanie twarde i kalibracja out-of-bag

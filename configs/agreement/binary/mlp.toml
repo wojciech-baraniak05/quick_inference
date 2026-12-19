@@ -21,7 +21,8 @@
 #   i podstawowe warianty pozostałych rodzin przy pi = 0.95 / 0.98.
 #
 # Koszt: zespół 501 sieci MLP16 (early_stopping) uczy się ok. 1-1,5 min na 16 rdzeniach na
-# małych zbiorach (zmierzone: phishing 65 s, magic 77 s), na większych dłużej.
+# małych zbiorach (zmierzone przy batch_size 200: phishing 65 s, magic 77 s; batch_size 512
+# na zbiorach wieloklasowych średnio 1,24x szybciej), na większych dłużej.
 # 475 zespołów (19 zbiorów x 25 przebiegów), więc całość to rząd doby, prawie
 # w całości trening sieci. --resume po przerwaniu jest bezpieczne.
 # Uruchomienie z katalogu głównego:

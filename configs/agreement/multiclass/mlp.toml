@@ -4,7 +4,8 @@
 # jak drzew w all.toml. Ustawienia i metody jak w bagging.toml (modele liniowe); osobny plik,
 # bo trening sieci trwa o rzędy wielkości dłużej niż reszta.
 #
-# Zbiory, seedy i foldy jak w all.toml, wyniki do tego samego out_file: przebieg odtwarza się
+# Zbiory jak w all.toml bez multi_large, seedy 1-2 z all.toml (10 zespołów na zbiór zamiast
+# 25), foldy jak w all.toml; wyniki do tego samego out_file: przebieg odtwarza się
 # z seeda, więc zbiór testowy jest ten sam co lasu losowego, a model jest wariantem lasu
 # (kolumny model, bag_max_features), czyli osobną komórką w analysis2. Testy między zbiorami
 # biorą tylko las domyślny (model = "rf"). NIE uruchamiać równolegle z all.toml
@@ -18,9 +19,11 @@
 # - IB / HYPER / OWN tylko jako _top2 (działa przy każdej liczbie klas), warianty
 #   z analysis2.multiclass_analysis (pi = 0.95) i podstawowe przy pi = 0.98.
 #
-# Koszt: jak w configs/agreement/binary/mlp.toml (ok. 1-1,5 min i więcej na zespół),
-# 425 zespołów (17 zbiorów x 25 przebiegów), czyli rząd doby, prawie w całości trening
-# sieci; --resume po przerwaniu jest bezpieczne.
+# Koszt (zmierzone 2026-12-19 na 64 członkach, przeskalowane do 501, 16 rdzeni, batch_size
+# 512): zespół uczy się od 0,4 min (dry_bean) do 11,5 min (multi_rare_class); 160 zespołów
+# (16 zbiorów x 10 przebiegów) to ok. 8,3 h treningu, razem z metodami ok. 9-10 h.
+# multi_large (43 min na zespół, 18 h na 25 przebiegów) i seedy 3-5 odpadły z tego powodu
+# (docs/Decyzje projektowe.md). --resume po przerwaniu jest bezpieczne.
 # Uruchomienie z katalogu głównego:
 #   python -m benchmark configs/agreement/multiclass/mlp.toml
 # Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
@@ -31,12 +34,26 @@ seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany p
 [benchmark]
 task = "classification"
 
-datasets = ["generated/multiclass", "real_data/multiclass"]
+# wszystkie zbiory zadania poza multi_large (400 tys. wierszy uczących: ok. 2/5 czasu całego
+# configu); pliki wypisane osobno, bo folder wziąłby wszystkie
+datasets = [
+    "generated/multiclass/multi_collinear_unscaled.parquet",
+    "generated/multiclass/multi_hard_nonlinear.parquet",
+    "generated/multiclass/multi_imbalanced.parquet",
+    "generated/multiclass/multi_many_classes.parquet",
+    "generated/multiclass/multi_multi_features.parquet",
+    "generated/multiclass/multi_noisy_labels.parquet",
+    "generated/multiclass/multi_outliers.parquet",
+    "generated/multiclass/multi_rare_class.parquet",
+    "real_data/multiclass",
+]
 out_file = "results/agreement/multiclass.parquet"
 drop_columns = ["year", "CO"]
 
 modes = ["batch"]
-seeds = [1, 2, 3, 4, 5]
+# 2 seedy x 5 foldów = 10 zespołów na zbiór (las i modele liniowe: 25); te same podziały co
+# seedy 1-2 w all.toml, więc predykcje parują się z lasem
+seeds = [1, 2]
 folds = 5
 val_size = 0.0                      # żaden wariant nie ma calib = "val": jeden zespół na przebieg
 n_online = 500                      # wymagany klucz, bez scenariusza online nieużywany
