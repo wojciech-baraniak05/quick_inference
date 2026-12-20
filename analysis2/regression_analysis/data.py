@@ -14,15 +14,15 @@ from benchmark.paths import RESULTS_DIR
 # ------------------------------------------------------------------------------------------
 # ustawienia pliku wyników: przy innym pliku zmienia się tylko ta część
 # ------------------------------------------------------------------------------------------
-RESULTS = RESULTS_DIR / "report" / "regression_t201.parquet"     # plik testowy: 1 seed x 2 foldy
+# configs/agreement/regression/t51.toml: 5 seedów x 5 foldów, lasy po 51 drzew, głębokość 5
+RESULTS = RESULTS_DIR / "agreement" / "regression_t51.parquet"
 TIME_RESULTS = RESULTS                  # docelowo osobny plik celu CZAS (n_repeats > 1)
-TREES = 201                             # tylko lasy z tyloma drzewami
-PI = 95                                 # poziom pi wariantów [%]
+TREES = 51                              # tylko lasy z tyloma drzewami
+PI = 95                                 # poziom pi wariantów [%] (w pliku także 98)
+# siatka configu: GLEEREG i OWNREG (t_oob 5 / 20 / 50) z delta_std 0.05 / 0.1;
 # kolejność = kolejność w tabelach i na wykresach
-METHODS = [f"GLEEREG_pi{PI}_ds0.01", f"GLEEREG_pi{PI}_ds0.05", f"GLEEREG_pi{PI}_ds0.1",  # delta
-           f"OWNREG_toob5_pi{PI}_ds0.05", f"OWNREG_toob10_pi{PI}_ds0.05",                # t_oob
-           f"OWNREG_toob20_pi{PI}_ds0.05", f"OWNREG_toob50_pi{PI}_ds0.05",
-           "metoda"]                                             # own_reg: t_oob = 5, t_min = 10
+METHODS = [f"GLEEREG_pi{PI}_ds{ds}" for ds in ("0.05", "0.1")] + \
+          [f"OWNREG_toob{t}_pi{PI}_ds{ds}" for ds in ("0.05", "0.1") for t in (5, 20, 50)]
 PROPOSED = f"OWNREG_toob5_pi{PI}_ds0.05"    # metoda własna: porównania parami są względem niej
 
 FULL = "full_averaging"                 # pełny las (średnia wszystkich drzew)

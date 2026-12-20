@@ -1,3 +1,13 @@
+# Changes: regression agreement config with 51-tree forests (2026-12-18)
+
+- **New `configs/agreement/regression/t51.toml`**: a copy of
+  `configs/agreement/regression/all.toml` (same datasets, 5 x 5 CV, 17 method blocks, depth 5)
+  with 51 trees per forest instead of 501, written to
+  `data/results/agreement/regression_t51.parquet`. One seed took 25 min, so the full run is
+  about 2 h, mostly forest training.
+- `analysis2/regression_analysis/data.py` now reads that file: `TREES = 51`, 8 variants at
+  `pi = 0.95` (GLEEREG and OWNREG with `t_oob` 5 / 20 / 50, `delta_std` 0.05 / 0.1).
+
 # Changes: multiclass configs with a chosen set of five methods (2026-12-17)
 
 - **`configs/agreement/multiclass/all.toml` rewritten.** 25 method blocks instead of 79: IB

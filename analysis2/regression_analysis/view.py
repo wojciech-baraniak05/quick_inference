@@ -6,8 +6,8 @@
 # Uruchomienie: komórkami (# %%) w VS Code z katalogu głównego repozytorium albo całość:
 # `python -m analysis2.regression_analysis.view`.
 #
-# **Plik testowy** (1 seed × 2 foldy): liczby pokazują, że wszystko się liczy, ale przedziały
-# ufności i testy W/T/L nic jeszcze nie znaczą.
+# Plik wyników: configs/agreement/regression/t51.toml (5 seedów × 5 foldów, lasy po 51 drzew,
+# głębokość 5). Czasy (T6) to pojedyncze pomiary z tego samego pliku (`n_repeats = 1`).
 #
 # ## Słownik
 #

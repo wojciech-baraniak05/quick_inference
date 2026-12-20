@@ -20,12 +20,13 @@ Wyniki: `data/results/analysis2/regression/`.
 ## Ustawienia pliku wyników
 
 Początek `data.py`: `RESULTS`, `TIME_RESULTS`, `TREES`, `PI`, `METHODS`, `PROPOSED`. Teraz
-opisują plik testowy `data/results/report/regression_t201.parquet` (1 seed × 2 foldy,
-201 drzew, `pi = 0.95`); lasy z 51 drzewami są pomijane. Przy docelowym pliku zmienia się tylko
-ta część.
+opisują `data/results/agreement/regression_t51.parquet` z `configs/agreement/regression/t51.toml`
+(5 seedów × 5 foldów, 51 drzew, głębokość 5) przy `pi = 0.95`. Przy innym pliku zmienia się tylko
+ta część; `PI = 98` bierze warianty `pi = 0.98` z tego samego pliku.
 
-Metody: `GLEEREG` z deltą 0.01 / 0.05 / 0.1, `OWNREG` z `t_oob` 5 / 10 / 20 / 50 i `metoda`
-(`own_reg` z `t_oob = 5`, `t_min = 10`). Odniesienie: `OWNREG_toob5_pi95_ds0.05`.
+Metody: `GLEEREG` z deltą (`delta_std`) 0.05 / 0.1 i `OWNREG` z `t_oob` 5 / 20 / 50 przy obu
+deltach, 8 wariantów. Odniesienie: `OWNREG_toob5_pi95_ds0.05`. Czasy (T6) pochodzą z tego samego
+pliku, więc to pojedyncze pomiary (`n_repeats = 1`).
 
 ## Metryki
 
