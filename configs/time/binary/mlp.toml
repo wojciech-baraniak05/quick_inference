@@ -1,0 +1,147 @@
+# Cel CZAS, klasyfikacja binarna, zespoły inne niż las losowy: szybkość predykcji baggingu
+# sieci MLP z jedną warstwą ukrytą 16 neuronów (bagging_mlp16, early_stopping), 501 członków,
+# 70% cech na członka; modele liniowe: bagging.toml obok (osobno, bo trening sieci wydłuża
+# sesję o godziny). Zgodność i liczbę członków liczy configs/agreement/binary/mlp.toml; tu te
+# same zbiory, protokół i 16 wariantów metod
+# co w configs/time/binary/real.toml (las losowy), więc te pliki razem dają
+# porównanie modeli: czas pełnego zespołu na próbkę i przyspieszenie każdej metody względem
+# pełnego zespołu (speedup_vs_full, iloraz z jednego zespołu i scenariusza).
+#
+# Osobny config, bo las losowy ma max_depth = 5, którego bagging nie przyjmuje ([forest] to
+# iloczyn kartezjański kluczy). Czasy bezwzględne (us na próbkę) lasu i baggingu są
+# porównywalne tylko z jednej sesji: przy porównaniu modeli uruchomić wszystkie trzy
+# pliki jeden po drugim, np. w PowerShell:
+#   python -m benchmark configs/time/binary/real.toml; python -m benchmark configs/time/binary/bagging.toml; python -m benchmark configs/time/binary/mlp.toml
+# Speedup_vs_full nie zależy od sesji (pełny zespół i metoda są mierzone razem).
+#
+# Pomiar: oba scenariusze (batch i online, n_online pierwszych próbek testu), czas = mediana
+# z n_repeats = 5 uruchomień, 1 seed x 5 foldów. Bez rf_sklearn (bagging ma tylko głosowanie
+# twarde) i bez zbioru walidacyjnego (jeden zespół na przebieg). Trening nie wchodzi do
+# time_s, ale wydłuża sesję: zespół 501 sieci MLP16 (early_stopping) uczy się ok. 1-1,5 min
+# na 16 rdzeniach na małych zbiorach (phishing 65 s, magic 77 s), na większych dłużej, więc 11
+# zbiorów x 5 foldów = 55 zespołów to ok. 1,5-3 h; pomiar czasu ok. 0,5-1 min na zespół.
+#
+# Zasady sesji (docs/Badania.md): cały plik w jednej sesji, bez --resume i ze
+# skip_existing = false, zasilanie sieciowe, bez innego obciążenia komputera (nie równolegle
+# z celem zgodności).
+# Uruchomienie z katalogu głównego:
+#   python -m benchmark configs/time/binary/mlp.toml
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = ["real_data/binary"]
+out_file = "results/time/binary_mlp.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch", "online"]
+seeds = [1]
+folds = 5
+val_size = 0                        # żaden wariant nie ma calib = "val": jeden zespół na przebieg
+n_online = 500
+n_repeats = 5                       # czas = mediana z 5 uruchomień
+skip_existing = false               # czasy tylko z jednej sesji
+
+# rf_sklearn uśrednia predict_proba członków: przy baggingu bez odpowiednika (tylko hard voting)
+sklearn_soft_voting = false
+save_proba = false
+
+
+[forest]
+n_trees = 501                       # liczba członków zespołu
+max_depth = "none"                  # wymagane przy baggingu (max_depth dotyczy tylko drzew)
+model = "bagging_mlp16"
+bag_max_features = 0.7              # udział cech losowany dla każdego członka
+
+
+# -------------------------------------------------------------------------------------------
+# metody: 16 bloków, te same co configs/time/binary/real.toml
+# -------------------------------------------------------------------------------------------
+# --- odniesienie -------------------------------------------------------------------------
+[[methods]]
+type = "full_voting"                # full_voting
+
+
+# --- IB pruning --------------------------------------------------------------------------
+[[methods]]
+type = "ib_pruning"                 # IB_pi98
+pi = 0.98
+
+
+# --- HYPER (out-of-bag): wpływ prior_balance ---------------------------------------------
+[[methods]]
+type = "hyper"                      # HYPER_pi98
+pi = 0.98
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_bal
+pi = 0.98
+prior_balance = "balanced"
+
+
+# --- OWN (bez reguły GLEE): lam = 0.25 / 0.5 / 0.75 --------------------------------------
+[[methods]]
+type = "own"                        # OWN_lam0.25_pi98
+pi = 0.98
+lam = 0.25
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98
+pi = 0.98
+lam = 0.5
+
+[[methods]]
+type = "own"                        # OWN_lam0.75_pi98
+pi = 0.98
+lam = 0.75
+
+
+# --- GLEE (kolejność "fixed"; min_votes domyślne = 15 przy pi = 0.98) --------------------
+[[methods]]
+type = "glee"                       # GLEE_pi98
+pi = 0.98
+order = "fixed"
+
+
+# --- MARGIN (k zamiast pi) ---------------------------------------------------------------
+[[methods]]
+type = "margin"                     # MARGIN_k-1
+k = -1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k1
+k = 1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k2
+k = 2.0
+
+
+# --- MARGIN_WC z regułą normalną: te same k co MARGIN ------------------------------------
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k-1_norm
+rule = "normal"
+k = -1.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k0_norm
+rule = "normal"
+k = 0.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k1_norm
+rule = "normal"
+k = 1.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm
+rule = "normal"
+k = 2.0

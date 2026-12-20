@@ -1,0 +1,182 @@
+# Cel ZGODNOŚĆ, klasyfikacja wieloklasowa, zespoły inne niż las losowy: bagging regresji
+# logistycznej (bagging_lr) i liniowego SVM (bagging_linsvc, jeden kontra reszta). Każdy
+# członek to StandardScaler + model na próbce bootstrapowej i 70% cech (bag_max_features),
+# 501 członków jak drzew w all.toml. Bagging sieci MLP: mlp.toml obok (te same ustawienia
+# i metody, osobno, bo jego trening trwa o rzędy wielkości dłużej).
+#
+# Zbiory, seedy i foldy jak w all.toml, wyniki do tego samego out_file: przebieg odtwarza się
+# z seeda, więc zbiór testowy jest ten sam co lasu losowego, a model jest wariantem lasu
+# (kolumny model, bag_max_features), czyli osobną komórką w analysis2. Testy między zbiorami
+# biorą tylko las domyślny (model = "rf"). NIE uruchamiać równolegle z all.toml
+# ani z mlp.toml (ten sam plik wyników).
+#
+# Różnice wobec all.toml:
+# - max_depth = "none" (bagging nie ma drzew) i bez class_weight per zbiór, jak w mlp.toml
+#   (MLPClassifier nie ma wag klas);
+# - val_size = 0: tylko kalibracja out-of-bag, jeden zespół na przebieg, jak w mlp.toml;
+# - tylko głosowanie twarde: bez rf_sklearn i wariantów voting = "soft";
+# - IB / HYPER / OWN tylko jako _top2 (działa przy każdej liczbie klas), warianty
+#   z analysis2.multiclass_analysis (pi = 0.95) i podstawowe przy pi = 0.98.
+#
+# Koszt: trening zespołu LR / LinearSVC to sekundy, więc czas zajmują predykcje metod, jak
+# w all.toml. --resume po przerwaniu jest bezpieczne.
+# Uruchomienie z katalogu głównego:
+#   python -m benchmark configs/agreement/multiclass/bagging.toml
+# Opis kluczy: config.toml w katalogu głównym i docs/Konfiguracja.md.
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = ["generated/multiclass", "real_data/multiclass"]
+out_file = "results/agreement/multiclass.parquet"
+drop_columns = ["year", "CO"]
+
+modes = ["batch"]
+seeds = [1, 2, 3, 4, 5]
+folds = 5
+val_size = 0.0                      # żaden wariant nie ma calib = "val": jeden zespół na przebieg
+n_online = 500                      # wymagany klucz, bez scenariusza online nieużywany
+n_repeats = 1                       # bez powtórzeń: czas nie jest tu mierzony
+
+# rf_sklearn uśrednia predict_proba członków: przy baggingu bez odpowiednika (tylko hard voting)
+sklearn_soft_voting = false
+save_proba = false
+
+
+[forest]
+n_trees = 501                       # liczba członków zespołu
+max_depth = "none"                  # wymagane przy baggingu (max_depth dotyczy tylko drzew)
+model = ["bagging_lr", "bagging_linsvc"]
+bag_max_features = 0.7              # udział cech losowany dla każdego członka
+
+
+# -------------------------------------------------------------------------------------------
+# metody: 23 bloki, tylko głosowanie twarde i kalibracja out-of-bag
+# -------------------------------------------------------------------------------------------
+# --- odniesienie -------------------------------------------------------------------------
+[[methods]]
+type = "full_voting"                # full_voting
+
+
+# --- IB pruning (_top2: lider i druga klasa) ---------------------------------------------
+[[methods]]
+type = "ib_pruning"                 # IB_pi95_top2
+pi = 0.95
+multiclass = 2
+
+[[methods]]
+type = "ib_pruning"                 # IB_pi98_top2
+pi = 0.98
+multiclass = 2
+
+
+# --- HYPER, _top2 ------------------------------------------------------------------------
+[[methods]]
+type = "hyper"                      # HYPER_pi95_top2
+pi = 0.95
+multiclass = 2
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2
+pi = 0.98
+multiclass = 2
+
+[[methods]]
+type = "hyper"                      # HYPER_pi98_top2_bal
+pi = 0.98
+multiclass = 2
+prior_balance = "balanced"
+
+
+# --- OWN, _top2 --------------------------------------------------------------------------
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi95_top2
+pi = 0.95
+lam = 0.5
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.25_pi98_top2
+pi = 0.98
+lam = 0.25
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_top2
+pi = 0.98
+lam = 0.5
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.75_pi98_top2
+pi = 0.98
+lam = 0.75
+multiclass = 2
+
+[[methods]]
+type = "own"                        # OWN_lam0.5_pi98_glee_top2
+pi = 0.98
+lam = 0.5
+glee = true
+multiclass = 2
+
+
+# --- GLEE (głosowanie twarde) ------------------------------------------------------------
+[[methods]]
+type = "glee"                       # GLEE_pi95_rand
+pi = 0.95
+
+[[methods]]
+type = "glee"                       # GLEE_pi98_rand
+pi = 0.98
+
+[[methods]]
+type = "glee"                       # GLEE_pi98
+pi = 0.98
+order = "fixed"
+
+
+# --- MARGIN (k zamiast pi) ---------------------------------------------------------------
+[[methods]]
+type = "margin"                     # MARGIN_k-1
+k = -1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k0
+k = 0.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k1
+k = 1.0
+
+[[methods]]
+type = "margin"                     # MARGIN_k2
+k = 2.0
+
+
+# --- MARGIN_PI i MARGIN_WC ---------------------------------------------------------------
+[[methods]]
+type = "margin_pi"                  # MARGINPI_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_pi98
+pi = 0.98
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k2_norm
+rule = "normal"
+k = 2.0
+
+
+# --- SOFTMAX (głosowanie twarde) ---------------------------------------------------------
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi95
+pi = 0.95
+
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98
+pi = 0.98

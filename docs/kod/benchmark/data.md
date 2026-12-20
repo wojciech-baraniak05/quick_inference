@@ -88,7 +88,10 @@ def base_estimator(model, seed=None, class_weight=None) -> ClassifierMixin
 Model bazowy członka baggingu z nazwy (`BAGGING_MODEL`): `"bagging_lr"` →
 `LogisticRegression(max_iter=1000, class_weight=class_weight)`, `"bagging_linsvc"` →
 `LinearSVC(class_weight=class_weight)`, `"bagging_mlp<N>[x<M>...]"` →
-`MLPClassifier(hidden_layer_sizes=(N, M, ...), max_iter=500, random_state=seed)`.
+`MLPClassifier(hidden_layer_sizes=(N, M, ...), max_iter=500, early_stopping=True,
+random_state=seed)`. `early_stopping` odkłada stratyfikowane 10% próbki członka na walidację
+(każda klasa potrzebuje w niej co najmniej 2 próbek) i działa tylko z solverem `adam`
+(domyślny) / `sgd`; uzasadnienie: [[Decyzje projektowe#Bagging w celu zgodności (2026-12-17)]].
 `class_weight`: `None` albo `"balanced"` (`BAGGING_CLASS_WEIGHTS`). Nieznana nazwa, warstwa
 o rozmiarze 0, inna wartość `class_weight` (np. `"balanced_subsample"`) albo sieć z wagami
 (`MLPClassifier` nie ma `class_weight`) → `ValueError`. Tej funkcji używa też walidacja
