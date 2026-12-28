@@ -19,7 +19,8 @@ from benchmark.paths import DATA_DIR, GENERATED_DIR
 
 FULL = "full_voting"                # pełny las (głosowanie twarde): odniesienie porównań
 FAMILIES = {"ib_pruning": "IB", "hyper": "HYPER", "glee": "GLEE", "margin": "MARGIN",
-            "margin_pi": "MARGIN_PI", "margin_wc": "MARGIN_WC", "own": "OWN"}
+            "margin_pi": "MARGIN_PI", "margin_wc": "MARGIN_WC", "own": "OWN",
+            "softmax": "SOFTMAX"}
 FAMILY_ORDER = list(FAMILIES.values())
 # analizowane warianty (pi = 0.98, kolejność drzew "fixed", kalibracja out-of-bag);
 # kolejność listy = kolejność w tabelach i na wykresach
@@ -28,7 +29,8 @@ METHODS = ["IB_pi98",
            "OWN_lam0.25_pi98", "OWN_lam0.5_pi98", "OWN_lam0.75_pi98",     # lambda, bez GLEE
            "GLEE_pi98",                                                   # min_votes = 15
            "MARGIN_k-1", "MARGIN_k0", "MARGIN_k1", "MARGIN_k2",           # k
-           "MARGINWC_k2_norm"]                                            # WC, reguła normal
+           "MARGINWC_k2_norm",                                            # WC, reguła normal
+           "SOFTMAX_pi98"]                                                # beta z out-of-bag
 PROPOSED = "OWN_lam0.5_pi98"        # metoda własna: porównania parami są względem niej
 SETUP = Setup(full=FULL, methods=METHODS, proposed=PROPOSED,
               metrics=["acc", "d_acc", "bal_acc", "d_bal_acc", "mcc", "d_mcc",

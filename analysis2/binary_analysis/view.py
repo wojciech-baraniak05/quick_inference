@@ -1,5 +1,5 @@
 # %% [markdown]
-# # Przegląd wyników analizy binarnej (analysis2), 12 wybranych wariantów
+# # Przegląd wyników analizy binarnej (analysis2), 13 wybranych wariantów
 #
 # Czyta pliki CSV z data/results/analysis2/binary/ (najpierw
 # `python -m analysis2.binary_analysis`) i pokazuje tabele oraz wykresy; nic nie zapisuje.
@@ -8,7 +8,7 @@
 #
 # **Pytanie badawcze:** ile ewaluacji drzew lasu losowego można zaoszczędzić, zatrzymując
 # głosowanie wcześniej, ile kosztuje to w zgodności z pełnym lasem i w trafności, i o ile
-# szybsza jest wtedy predykcja? Porównujemy 12 wariantów przy pi = 0,98, z kolejnością drzew
+# szybsza jest wtedy predykcja? Porównujemy 13 wariantów przy pi = 0,98, z kolejnością drzew
 # stałą (bez „shuffled” i „random”) i kalibracją out-of-bag; każdy wariant to osobna metoda.
 #
 # ## Analizowane warianty
@@ -24,6 +24,7 @@
 # | `GLEE_pi98` | GLEE | kolejność stała, `min_votes` = 15 (domyślne przy pi = 0,98) |
 # | `MARGIN_k-1` … `MARGIN_k2` | MARGIN | stała liczba drzew z marginesu, k = −1, 0, 1, 2 |
 # | `MARGINWC_k2_norm` | MARGIN_WC | margines pesymistyczny, reguła normalna, k = 2 |
+# | `SOFTMAX_pi98` | SOFTMAX | softmax głosów z temperaturą kalibrowaną out-of-bag |
 # | `full_voting` | — | pełny las (głosowanie twarde), odniesienie |
 #
 # ## Słownik
@@ -56,7 +57,7 @@
 #   i mlp.toml, ten sam plik zgodności, mf 0.7).
 # - **komórka**: (zbiór danych, wariant lasu: class_weight, model, bag_max_features): 21 dla
 #   lasu losowego i 3 na zbiór (57) po przeliczeniu baggingu.
-# - **metoda**: jeden z 12 wariantów z tabeli wyżej, jednostka każdego porównania;
+# - **metoda**: jeden z 13 wariantów z tabeli wyżej, jednostka każdego porównania;
 #   **rodzina** (IB, HYPER, …) służy tylko do kolorów na wykresach.
 # - **las domyślny**: las bez wag klas; tylko on wchodzi do testów między zbiorami.
 # - Prefiksy plików: **00_** = krok 0 (kontrole), **T1–T3**, **T6** = tabele, **S4** = krok 4.

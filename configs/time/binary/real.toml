@@ -43,7 +43,7 @@ max_depth = 5
 
 
 # -------------------------------------------------------------------------------------------
-# metody: 16 bloków (+ rf_sklearn)
+# metody: 17 bloków (+ rf_sklearn)
 # -------------------------------------------------------------------------------------------
 # --- odniesienie -------------------------------------------------------------------------
 [[methods]]
@@ -129,3 +129,9 @@ k = 1.0
 type = "margin_wc"                  # MARGINWC_k2_norm
 rule = "normal"
 k = 2.0
+
+
+# --- SOFTMAX (metoda własna; beta kalibrowana na głosach out-of-bag) ---------------------
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98
+pi = 0.98

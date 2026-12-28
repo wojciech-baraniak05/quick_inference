@@ -65,6 +65,7 @@ python -m benchmark configs/agreement/binary/all.toml   # cel zgodności (wszyst
 python -m benchmark configs/agreement/binary/all.toml --resume  # bez zapisanych
 python -m analysis2.binary_analysis                     # analiza z testami -> CSV w data/results/analysis2/binary/
 python -m analysis2.binary_analysis.view                # notatnik z tabelami i wykresami tych CSV
+python -m analysis2.binary_analysis.tradeoff            # wykresy WR a zgodność -> data/plots/ (PDF i PNG)
 ```
 
 Configi mają dwa cele. **Zgodność** — `configs/agreement/{binary,multiclass,regression}/all.toml`:

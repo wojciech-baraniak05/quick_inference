@@ -2,7 +2,7 @@
 # sieci MLP z jedną warstwą ukrytą 16 neuronów (bagging_mlp16, early_stopping), 501 członków,
 # 70% cech na członka; modele liniowe: bagging.toml obok (osobno, bo trening sieci wydłuża
 # sesję o godziny). Zgodność i liczbę członków liczy configs/agreement/binary/mlp.toml; tu te
-# same zbiory, protokół i 16 wariantów metod
+# same zbiory, protokół i 17 wariantów metod
 # co w configs/time/binary/real.toml (las losowy), więc te pliki razem dają
 # porównanie modeli: czas pełnego zespołu na próbkę i przyspieszenie każdej metody względem
 # pełnego zespołu (speedup_vs_full, iloraz z jednego zespołu i scenariusza).
@@ -59,7 +59,7 @@ bag_max_features = 0.7              # udział cech losowany dla każdego członk
 
 
 # -------------------------------------------------------------------------------------------
-# metody: 16 bloków, te same co configs/time/binary/real.toml
+# metody: 17 bloków, te same co configs/time/binary/real.toml
 # -------------------------------------------------------------------------------------------
 # --- odniesienie -------------------------------------------------------------------------
 [[methods]]
@@ -145,3 +145,9 @@ k = 1.0
 type = "margin_wc"                  # MARGINWC_k2_norm
 rule = "normal"
 k = 2.0
+
+
+# --- SOFTMAX (metoda własna; beta kalibrowana na głosach out-of-bag) ---------------------
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98
+pi = 0.98

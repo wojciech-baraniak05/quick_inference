@@ -571,6 +571,11 @@ zestaw co w `configs/time/binary/real.toml`. Odniesieniem testów par jest
 `OWN_lam0.5_pi98`. Strojenie leave-one-fold-out i stały budżet (niżej) dotyczą
 wcześniejszej wersji z rodzinami i nie są już liczone.
 
+**SOFTMAX jako 13. wariant (2026-12-23).** Plik zgodności ma już metodę własną SOFTMAX, więc
+`SOFTMAX_pi98` (domyślne opcje, te same zasady wyboru) dołącza do zestawu, także w configach
+`configs/time/binary/`: T6 wymaga w pliku czasów każdej metody z `METHODS`. Friedman, rangi
+i korekta Holma są liczone po 13 wariantach, więc nie są porównywalne z wynikami dla 12.
+
 **Strojenie leave-one-fold-out (do 2026-12-07).** Plik zgodności ma predykcje tylko na foldach testowych,
 bez osobnej części walidacyjnej (`val_size = 0.1` służy tylko wariantom `calib = "val"`).
 Wariant dla foldu f jest więc wybierany na pozostałych foldach tego samego seeda: wybór

@@ -1,7 +1,7 @@
 # Cel CZAS, klasyfikacja binarna, zespoły inne niż las losowy: szybkość predykcji baggingu
 # regresji logistycznej (bagging_lr) i liniowego SVM (bagging_linsvc), 501 członków, 70% cech
 # na członka; bagging sieci MLP: mlp.toml obok. Zgodność i liczbę członków liczy
-# configs/agreement/binary/bagging.toml; tu te same zbiory, protokół i 16 wariantów metod
+# configs/agreement/binary/bagging.toml; tu te same zbiory, protokół i 17 wariantów metod
 # co w configs/time/binary/real.toml (las losowy), więc te pliki razem dają
 # porównanie modeli: czas pełnego zespołu na próbkę i przyspieszenie każdej metody względem
 # pełnego zespołu (speedup_vs_full, iloraz z jednego zespołu i scenariusza).
@@ -57,7 +57,7 @@ bag_max_features = 0.7              # udział cech losowany dla każdego członk
 
 
 # -------------------------------------------------------------------------------------------
-# metody: 16 bloków, te same co configs/time/binary/real.toml
+# metody: 17 bloków, te same co configs/time/binary/real.toml
 # -------------------------------------------------------------------------------------------
 # --- odniesienie -------------------------------------------------------------------------
 [[methods]]
@@ -143,3 +143,9 @@ k = 1.0
 type = "margin_wc"                  # MARGINWC_k2_norm
 rule = "normal"
 k = 2.0
+
+
+# --- SOFTMAX (metoda własna; beta kalibrowana na głosach out-of-bag) ---------------------
+[[methods]]
+type = "softmax"                    # SOFTMAX_pi98
+pi = 0.98

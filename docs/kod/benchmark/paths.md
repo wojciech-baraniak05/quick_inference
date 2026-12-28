@@ -18,6 +18,7 @@ roboczego. Moduł nie ma zależności i niczego nie tworzy na dysku. Do 2026-12-
 | `GENERATED_DIR` | `data/generated/` | [[generate]] |
 | `REAL_DIR` | `data/real_data/` | [[download]] |
 | `RESULTS_DIR` | `data/results/` | pliki wyników ([[storage]]), wejście i wyjście `analysis2` ([[binary_analysis]], [[common]]) |
+| `PLOTS_DIR` | `data/plots/` | wykresy do pracy (`analysis2/binary_analysis/tradeoff.py`, [[binary_analysis]]) |
 
 Tablic progów IB tu nie ma: są w bibliotece (`TABLE_DIR` w [[ib_pruning]]). Skrypty
 `analysis2/` importują moduł jako `benchmark.paths`.

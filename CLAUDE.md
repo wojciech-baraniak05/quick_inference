@@ -41,6 +41,7 @@ python -m benchmark configs/agreement/binary/all.toml --resume  # skip methods a
 # analysis: run from the repo root
 python -m analysis2.binary_analysis          # binary analysis -> CSVs in data/results/analysis2/binary/
 python -m analysis2.binary_analysis.view     # notebook (# %% cells) that displays those CSVs
+python -m analysis2.binary_analysis.tradeoff # savings vs agreement plots -> data/plots/ (PDF, PNG)
 python -m analysis2.multiclass_analysis      # same for multiclass (+ .view); input file set in its data.py
 python -m analysis2.regression_analysis      # same for regression (+ .view)
 

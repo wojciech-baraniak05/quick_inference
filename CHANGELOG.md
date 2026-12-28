@@ -1,3 +1,21 @@
+# Changes: savings vs agreement plots (2026-12-28)
+
+- **New `python -m analysis2.binary_analysis.tradeoff`**: plots the mean share of saved trees
+  against the mean agreement with the full forest (from `S4_sensitivity.csv`), separately for
+  methods with and without `pi`, as PDF and PNG in the new `data/plots/`
+  (`benchmark.paths.PLOTS_DIR`).
+- Docs: `docs/kod/analysis2/binary_analysis.md`, `docs/kod/benchmark/paths.md`, README.md, CLAUDE.md.
+
+# Changes: SOFTMAX in the binary analysis (2026-12-23)
+
+- **`SOFTMAX_pi98` added to `analysis2/binary_analysis`** (`METHODS`, new family `SOFTMAX`), so
+  the analysis covers 13 variants. Friedman, ranks / CD and Holm corrections now run over 13
+  variants and differ from earlier outputs. The counts cache does not need `--rebuild`.
+- **`configs/time/binary/{real,bagging,mlp}.toml`**: a `SOFTMAX_pi98` block (17 blocks), because
+  T6 requires every analysed method in the timing file.
+- Docs: `docs/kod/analysis2/binary_analysis.md`, `docs/Decyzje projektowe.md`,
+  `docs/Konfiguracja.md`, `configs/time/README.md`.
+
 # Changes: regression agreement config with 51-tree forests (2026-12-18)
 
 - **New `configs/agreement/regression/t51.toml`**: a copy of

@@ -8,19 +8,20 @@ aliases: [analysis2, binary_analysis]
 
 Druga, niezależna analiza pliku zgodności dla klasyfikacji binarnej
 (`data/results/agreement/binary.parquet`, [[Konfiguracja]]: `configs/agreement/binary/all.toml`),
-zawężona do 12 wybranych wariantów (`data.METHODS`), oraz ich czasów predykcji
+zawężona do 13 wybranych wariantów (`data.METHODS`), oraz ich czasów predykcji
 (`data/results/time/binary_real.parquet`, `configs/time/binary/real.toml`).
 Powstała jako niezależna od dawnego pakietu `analysis/` (usuniętego 2026-12-17). Kod jest napisany od nowa, z czytelnością przed
 szybkością. Z reszty repozytorium bierze tylko czytniki [[storage]] (`iter_runs`,
 `read_identity`), katalogi
 [[paths]] i opis zbiorów syntetycznych z `data/generated/manifest.csv` ([[generate]]).
-Wynikiem są wyłącznie pliki CSV: bez raportu i bez zapisanych wykresów.
+Wynikiem analizy są wyłącznie pliki CSV. Wykresy do pracy zapisuje osobny skrypt `tradeoff.py`.
 
 ```powershell
 python -m analysis2.binary_analysis
 python -m analysis2.binary_analysis --rebuild --target 0.98 --alpha 0.05
 python -m analysis2.binary_analysis --time-results data/results/time/binary_real.parquet
 python -m analysis2.binary_analysis.view
+python -m analysis2.binary_analysis.tradeoff   # wykresy do data/plots/
 ```
 
 Wyniki trafiają do `data/results/analysis2/binary/`. Liczniki z pliku wyników (jedno
@@ -44,6 +45,7 @@ kalibracja out-of-bag (bez `*_val`).
 | GLEE | `GLEE_pi98` (`min_votes = 15`, domyślne przy `pi = 0.98`) |
 | MARGIN | `MARGIN_k-1`, `MARGIN_k0`, `MARGIN_k1`, `MARGIN_k2` |
 | MARGIN_WC | `MARGINWC_k2_norm` |
+| SOFTMAX | `SOFTMAX_pi98` (temperatura kalibrowana out-of-bag) |
 
 Odniesienia: `full_voting` (głosowanie twarde) w każdej tabeli, `rf_sklearn` tylko w T6.
 `data.PROPOSED = "OWN_lam0.5_pi98"` to odniesienie Wilcoxona i W/T/L. Wariant, którego nie
@@ -58,6 +60,7 @@ więc zmiana `METHODS` nie wymaga `--rebuild`.
 | `tables.py` | kontrole poprawności i T1 |
 | `__main__.py` | kolejność kroków |
 | `view.py` | notatnik do przeglądania wyników |
+| `tradeoff.py` | wykres kompromisu WR a zgodność z `S4_sensitivity.csv` |
 
 Testy, pozostałe tabele, cache, czasy i zapis CSV są wspólne z [[multiclass_analysis]]
 i [[regression_analysis]]: [[common]].
@@ -96,6 +99,19 @@ i [[regression_analysis]]: [[common]].
 
 Pliki poprzedniej wersji (`C_configs`, `A_tuned_runs`, `T4_fixed_budget`, `T5_defaults`)
 są usuwane z katalogu wyjściowego przy każdym uruchomieniu.
+
+## Wykres kompromisu
+
+`tradeoff.py` rysuje średnie WR (oś X) i średnią zgodność z pełnym lasem (oś Y) każdej metody
+z `METHODS`, uśrednione po zbiorach na lesie domyślnym (`S4_sensitivity.csv`). Zapisuje do
+`data/plots/` ([[paths]]) dwa wykresy, każdy jako PDF i PNG:
+
+- `binary_tradeoff_pi`: metody z parametrem `pi`, z linią obiecanej zgodności;
+- `binary_tradeoff_no_pi`: MARGIN i MARGIN_WC.
+
+Są osobno, bo zakresy WR (94–98% i 0–43%) nie mieszczą się czytelnie na jednej osi. Linia łączy
+warianty różniące się jednym parametrem (`lambda`, `k`). Napisy są po polsku, bo wykresy
+trafiają do pracy. Nowa metoda w `METHODS` wymaga podpisu w `LABELS`.
 
 ## Szczegóły implementacji
 
