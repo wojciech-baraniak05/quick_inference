@@ -1,0 +1,88 @@
+# Cel ZGODNOŚĆ, klasyfikacja binarna: warianty, których nie ma w all.toml, dopisywane do jego
+# przebiegów:
+# - MARGIN_WC z regułą normal, N* = T (1 - mu + k sigma), dla k = 1, 0, -1. Razem
+#   z MARGINWC_k2_norm z all.toml dają te same wartości k co MARGIN (-1 / 0 / 1 / 2);
+# - OWN (w pracy: MIX) z lam = 0.9, między lam = 0.75 a 1 (= HYPER) z all.toml.
+#
+# Ten sam out_file, a sekcje [benchmark] i [forest]
+# są przepisane z all.toml bez zmian (poza skip_existing). Inna wartość dałaby osobne
+# przebiegi, bez full_voting do porównania.
+# Lasy nie są zapisywane, więc uczą się od nowa (te same z seeda): 525 lasów, ok. 5,5 h na
+# 8 rdzeniach, najdłużej binary_large (ok. 1,8 h) i rare_event (ok. 1,6 h). Tylko las "train"
+# (brak wariantów calib = "val").
+#
+# Nie uruchamiać równolegle z all.toml, bagging.toml ani mlp.toml (ten sam plik wyników).
+# Po przerwaniu wystarczy uruchomić ponownie: policzone przebiegi są pomijane.
+#   python -m benchmark configs/agreement/binary/extra.toml
+
+seed = 1   # seed generowania zbiorów syntetycznych (tu nieużywany, wymagany przez config.py)
+
+
+[benchmark]
+task = "classification"
+
+datasets = ["generated/binary", "real_data/binary"]
+out_file = "results/agreement/binary.parquet"
+skip_existing = true                # jak --resume: pomija metody, które już są w out_file
+drop_columns = ["year", "CO"]
+
+# tylko batch: predykcje online są takie same (metody deterministyczne) albo są innym
+# losowaniem z tego samego rozkładu (order = "random"); czas online mierzy configs/time/
+modes = ["batch"]
+# 5 powtórzeń x 5 foldów = 25 lasów na zbiór, las na 80% danych (docs/Decyzje projektowe.md)
+seeds = [1, 2, 3, 4, 5]
+folds = 5
+# 10% całego zbioru na walidację dla wariantów calib = "val": drugi las na przebieg, uczony
+# bez niej (train_no_val, 70%); metody out-of-bag dostają las z całej części uczącej (80%)
+val_size = 0.1
+val_forest = "separate"
+n_online = 500                      # wymagany klucz, bez scenariusza online nieużywany
+n_repeats = 1                       # bez powtórzeń: czas nie jest tu mierzony
+
+# rf_sklearn (rf.predict, soft voting): zgodność z nim (agree_rf) to też metryka zgodności
+sklearn_soft_voting = true
+# bez rozkładu głosów: AP z twardych predykcji (ap_source = "hard"), plik ~5x mniejszy
+save_proba = false
+
+
+[forest]
+n_trees = 501
+max_depth = 5
+
+# zbiór ze 100 cechami (50 informatywnych): drzewa bez limitu głębokości. Przy max_depth = 5
+# drzewa są słabe, głosy bliskie remisu i las traci dokładność (seed 1: accuracy 0.82 -> 0.94)
+[forest.per_dataset.binary_multi_features]
+max_depth = "none"
+
+# zbiory niezrównoważone: drugi las z class_weight = "balanced" na tym samym podziale (te same
+# seedy i foldy), czyli porównanie w parach; raport: tabela class_weight_variants, testy między
+# zbiorami tylko na lesie bez wag
+[forest.per_dataset.imbalanced]               # klasa mniejszościowa 5.8%
+class_weight = ["none", "balanced"]
+
+[forest.per_dataset.rare_event]               # klasa mniejszościowa 0.5%
+class_weight = ["none", "balanced"]
+
+
+# -------------------------------------------------------------------------------------------
+# metody: 4 bloki (full_voting i rf_sklearn są już w out_file)
+# -------------------------------------------------------------------------------------------
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k1_norm
+rule = "normal"
+k = 1.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k0_norm
+rule = "normal"
+k = 0.0
+
+[[methods]]
+type = "margin_wc"                  # MARGINWC_k-1_norm
+rule = "normal"
+k = -1.0
+
+[[methods]]
+type = "own"                        # OWN_lam0.9_pi98
+pi = 0.98
+lam = 0.9

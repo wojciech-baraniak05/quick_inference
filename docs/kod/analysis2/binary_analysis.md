@@ -60,7 +60,7 @@ więc zmiana `METHODS` nie wymaga `--rebuild`.
 | `tables.py` | kontrole poprawności i T1 |
 | `__main__.py` | kolejność kroków |
 | `view.py` | notatnik do przeglądania wyników |
-| `tradeoff.py` | wykres kompromisu WR a zgodność z `S4_sensitivity.csv` |
+| `tradeoff.py` | wykresy kompromisu WR a zgodność (z `cache/counts.parquet`) |
 
 Testy, pozostałe tabele, cache, czasy i zapis CSV są wspólne z [[multiclass_analysis]]
 i [[regression_analysis]]: [[common]].
@@ -102,16 +102,24 @@ są usuwane z katalogu wyjściowego przy każdym uruchomieniu.
 
 ## Wykres kompromisu
 
-`tradeoff.py` rysuje średnie WR (oś X) i średnią zgodność z pełnym lasem (oś Y) każdej metody
-z `METHODS`, uśrednione po zbiorach na lesie domyślnym (`S4_sensitivity.csv`). Zapisuje do
-`data/plots/` ([[paths]]) dwa wykresy, każdy jako PDF i PNG:
+`tradeoff.py` rysuje średnie WR (oś X) i średnią zgodność z pełnym lasem (oś Y) każdej metody,
+uśrednione po zbiorach na lesie domyślnym (te same liczby co w `S4_sensitivity.csv`).
+Zapisuje do `data/plots/` ([[paths]]) dwa wykresy, każdy jako PDF i PNG:
 
-- `binary_tradeoff_pi`: metody z parametrem `pi`, z linią obiecanej zgodności;
-- `binary_tradeoff_no_pi`: MARGIN i MARGIN_WC.
+- `binary_tradeoff_pi`: metody dobierające liczbę drzew do próbki (IB, HYPER, OWN, GLEE,
+  SOFTMAX; słownik `ADAPTIVE`). OWN ma podpis **MIX**, bo tak metoda nazywa się w pracy;
+  w kodzie i plikach wyników zostaje `OWN`;
+- `binary_tradeoff_margin`: rodzina MARGIN, czyli stała liczba drzew dla wszystkich próbek
+  (słownik `MARGIN`); pusty znacznik = wariant `_norank`.
 
-Są osobno, bo zakresy WR (94–98% i 0–43%) nie mieszczą się czytelnie na jednej osi. Linia łączy
-warianty różniące się jednym parametrem (`lambda`, `k`). Napisy są po polsku, bo wykresy
-trafiają do pracy. Nowa metoda w `METHODS` wymaga podpisu w `LABELS`.
+Są osobno, bo zakresy WR (94–98% i 1–96%) nie mieszczą się czytelnie na jednej osi. Linia
+przerywana to obiecana zgodność metod z `pi`, a ciągła łączy warianty różniące się jednym
+parametrem (`lambda`, `k`). Napisy są po polsku, bo wykresy trafiają do pracy.
+
+Dane pochodzą z `cache/counts.parquet`, który ma wszystkie metody pliku wyników. Dzięki temu
+na wykresie są warianty spoza `data.METHODS` (`MARGINPI_pi98`, `MARGINWC_pi98`, `*_norank` oraz
+`OWN_lam0.9_pi98` i `MARGINWC_k1/k0/k-1_norm` z `configs/agreement/binary/extra.toml`):
+nie wchodzą one do tabel ani testów. Nowy wariant = wpis w `ADAPTIVE` albo `MARGIN`.
 
 ## Szczegóły implementacji
 

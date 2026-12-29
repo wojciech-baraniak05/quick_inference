@@ -1,9 +1,20 @@
+# Changes: config for extra binary variants, OWN shown as MIX in plots (2026-12-28)
+
+- **New `configs/agreement/binary/extra.toml`**: `MARGINWC_k1_norm`, `MARGINWC_k0_norm`,
+  `MARGINWC_k-1_norm` and `OWN_lam0.9_pi98`, added to the runs of `binary/all.toml` (same `out_file` and settings,
+  `skip_existing = true`). About 5.5 h, mostly forest training. Run on
+  2026-12-29; the four variants are in the savings vs agreement plots, not in `data.METHODS`.
+- `analysis2.binary_analysis.tradeoff` labels OWN as MIX, its name in the thesis. Code, method
+  names and result files keep `OWN`.
+- Docs: `docs/Konfiguracja.md`, `docs/kod/analysis2/binary_analysis.md`.
+
 # Changes: savings vs agreement plots (2026-12-28)
 
 - **New `python -m analysis2.binary_analysis.tradeoff`**: plots the mean share of saved trees
-  against the mean agreement with the full forest (from `S4_sensitivity.csv`), separately for
-  methods with and without `pi`, as PDF and PNG in the new `data/plots/`
-  (`benchmark.paths.PLOTS_DIR`).
+  against the mean agreement with the full forest (from the counts cache), separately for the
+  per-sample methods and for the MARGIN family, as PDF and PNG in the new `data/plots/`
+  (`benchmark.paths.PLOTS_DIR`). The MARGIN plot also shows variants outside `data.METHODS`
+  (`MARGINPI_pi98`, `MARGINWC_pi98` and the `_norank` ones); tables and tests are unchanged.
 - Docs: `docs/kod/analysis2/binary_analysis.md`, `docs/kod/benchmark/paths.md`, README.md, CLAUDE.md.
 
 # Changes: SOFTMAX in the binary analysis (2026-12-23)
